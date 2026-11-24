@@ -1,0 +1,14 @@
+PKG_CXXFLAGS = $(SHLIB_OPENMP_CXXFLAGS)
+PKG_LIBS = $(SHLIB_OPENMP_CXXFLAGS) $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
+
+# Windows is outside the verified native envelope and retains the R fallback.
+all: $(SHLIB)
+
+fs_reduction.o: fs_reduction.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c fs_reduction.cpp -o $@
+
+fs_split.o: fs_split.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c fs_split.cpp -o $@
+
+fs_pair.o: fs_pair.cpp
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c fs_pair.cpp -o $@

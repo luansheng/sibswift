@@ -1,0 +1,403 @@
+---
+title: "Offspring-Only Sibship Reconstruction"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Offspring-Only Sibship Reconstruction}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+This vignette shows how to use `sibswift_reconstruct_sibs()` when the only
+available material is a same-generation set of offspring genotypes. The function
+infers anonymous full-sib families and block-inferred, direction-independent
+shared-parent groups. It does not assign registered family IDs, identify sires or
+dams, or reconstruct a multi-generation pedigree.
+
+The method is intended for diploid, biallelic SNP dosages. Input validation
+checks the dosage values and identifiers; it does not infer ploidy, detect
+clones, or validate a mating design.
+
+## Inputs
+
+The genotype input is a base R matrix with individuals in rows and markers in
+columns:
+
+- values are dosages `0`, `1`, `2`, or `NA`;
+- row names are unique individual IDs;
+- column names are unique marker IDs;
+- a marker's dosage-allele orientation must be the same for every individual.
+
+`NA` means the genotype was not observed. It is not a fourth genotype. The
+function marginalizes missing observations; it does not impute or filter them.
+All-missing individuals or markers are rejected rather than silently removed.
+
+There are no parent, reference-sibling, family-label, or test-individual
+arguments. Every row of the matrix is analysed. If you have registered parents
+or reference siblings, use `sibswift_check_references()` and `sibswift_assign()`
+instead.
+
+## Genetic model and scope
+
+The likelihood treats the data as:
+
+- diploid, biallelic SNP markers, with dosage `0/1/2` counting copies of one
+  allele;
+- unrelated founder individuals in Hardy-Weinberg equilibrium;
+- Mendelian transmission from the parental pair to each offspring;
+- markers conditionally independent given the parental genotypes;
+- a fixed genotype error/dropout model (`e = delta = 0.001`), with missing
+  genotypes marginalized rather than imputed.
+
+These are working assumptions, not tests that the function performs. Population
+structure, inbreeding, related founders, and strong linkage disequilibrium (LD)
+or amplicon correlation can violate them. In such data, treat the inferred
+groups as evidence-supported partitions, not as a complete pedigree; use
+external allele frequencies and independent markers where possible.
+
+Linked markers are not independent evidence. If markers are grouped into LD or
+amplicon blocks, pass a named block vector to `qc_filter()` so one marker per
+block is retained; an executable example follows the simulated data below.
+
+## A self-contained example
+
+The package simulation is used here only to create a small, reproducible
+offspring set. The founder rows provide a reference frequency vector for the
+example. In a real analysis, the frequencies should come from an independent
+population or training set, not from the animals being grouped.
+
+```{r example-data}
+library(sibswift)
+
+sim <- simulate_sibswift_data(
+  n_families = 3,
+  n_snps = 500,
+  n_offspring_per_family = 6,
+  n_ref_sibs_per_family = 0,
+  n_unknown = 2,
+  n_shared_sire_families = 1,
+  seed = 20261120
+)
+
+offspring_ids <- grep("_OFF[0-9]+$", rownames(sim$genotype))
+founder_ids <- grep("^(SIRE|DAM)", rownames(sim$genotype))
+
+genotype <- sim$genotype[offspring_ids, , drop = FALSE]
+population_af <- colMeans(
+  sim$genotype[founder_ids, , drop = FALSE],
+  na.rm = TRUE
+) / 2
+
+dim(genotype)
+length(population_af)
+```
+
+Two of the three simulated families share a sire, so they form a
+shared-parent group; the third family does not. The example is a usage
+demonstration, not an accuracy benchmark.
+
+## Allele frequencies
+
+`population_af` is a named vector of **dosage-allele** frequencies aligned to
+the marker names. It counts the allele represented by dosage `2`. It is not the
+folded minor-allele frequency used by `qc_filter()`: a dosage-allele frequency
+can be above 0.5.
+
+When `population_af = NULL`, the function estimates frequencies from the same
+offspring. That estimate is confounded with the family structure being tested,
+especially for a single family or a small related cohort. Supply external or
+training-population frequencies when they are available.
+
+If quality control removes markers, subset the frequency vector by the retained
+marker names before reconstruction:
+
+```{r qc-pattern}
+qc <- qc_filter(genotype, verbose = FALSE)
+af_qc <- population_af[colnames(qc$genotype)]
+
+length(population_af)
+length(af_qc)
+
+qc_result <- sibswift_reconstruct_sibs(
+  qc$genotype,
+  af_qc,
+  pairs = "fs",
+  n_cores = 1L,
+  verbose = FALSE
+)
+nrow(qc_result$fs_groups)
+```
+
+A linked-marker example with explicit LD/amplicon blocks:
+
+```{r marker-blocks}
+blocks <- rep(seq_len(ceiling(ncol(genotype) / 5)), each = 5)[seq_len(ncol(genotype))]
+names(blocks) <- colnames(genotype)
+qc_blocks <- qc_filter(genotype, marker_blocks = blocks, verbose = FALSE)
+af_blocks <- population_af[colnames(qc_blocks$genotype)]
+
+length(colnames(qc_blocks$genotype))
+length(af_blocks)
+```
+
+Use the actual LD or amplicon map in place of the five-marker example. The block
+filter keeps one deterministic high-information marker per block; it is not a
+phased block likelihood.
+
+Do not pass the original frequency vector to a reduced marker matrix, and do not
+use the folded MAF from `qc_filter()` as `population_af`.
+
+## Full-sib pairs
+
+The default returns only confirmed full-sib pairs. The membership table and the
+`fs_groups` and `hs_groups` tables are still returned in full.
+
+```{r fs-pairs}
+fs <- sibswift_reconstruct_sibs(
+  genotype,
+  population_af,
+  pairs = "fs",
+  n_cores = 1L,
+  verbose = FALSE
+)
+
+fs$membership
+fs$fs_groups
+fs$hs_groups
+nrow(fs$pairs)
+table(fs$pairs$relation_status)
+```
+
+`n_cores = 1L` is used in this vignette so the document builds serially. The
+function default is `n_cores = 2L`; accepted requests are 1, 2 or 4. The request
+and the actual number of worker processes are recorded separately in
+`params$n_cores_requested` and `params$n_cores`.
+
+## Full-sib and half-sib pairs
+
+`pairs = "fs_hs"` adds block-inferred half-sib pair rows to the confirmed
+full-sib pairs. The relation is undirected: it means that the pair is assigned
+to a shared-parent hypothesis, not that a particular parent is the sire or the
+dam.
+
+```{r fs-hs-pairs}
+fs_hs <- sibswift_reconstruct_sibs(
+  genotype,
+  population_af,
+  pairs = "fs_hs",
+  n_cores = 1L,
+  verbose = FALSE
+)
+
+table(fs_hs$pairs$relation_status)
+fs_hs$hs_groups
+```
+
+An HS pair row is not an independently confirmed pair-level test. Confirmation
+is applied to a whole HS block, which can contain several inferred families.
+When the block is not abstained and contains more than one inferred family (a
+predicted FS group or a singleton brood), every member receives the same
+`hs_group_id` and `hs_status = "HS"`, and every pair from different inferred
+families of that block is reported as `HS`. A lone confirmed FS family creates
+no HS group and emits no HS rows. Because FS and HS
+labels come from different confirmation levels, a pair in one inferred family
+that is not confirmed as FS can also be reported as `HS` through block
+membership; that row is not evidence of a shared parent. A row can therefore
+rest only on block or connected-component membership, and can be transitive or
+otherwise unsupported at pair level. Pairs inside one confirmed FS group are
+never reported as `HS`.
+
+`hs_groups` contains anonymous shared-parent groups assembled from accepted HS
+blocks; `n_members` counts members of the block-inferred group, not
+independently confirmed pairs. A lone confirmed full-sib family does not create
+a half-sib group. A singleton brood can belong to a shared-parent group when its
+block is accepted, but it is not a full-sib family by itself.
+
+The supported half-sib evidence covers one-to-one mating, where no true half-sib
+pair is expected, and nested pedigrees in which one parent side is reused.
+Many-to-many crossing is outside the current half-sib method. These are scope
+statements, not recall guarantees. A true full-sib family can be fragmented into
+different predicted FS groups and then reported as HS; singleton individuals or
+individuals with an UNKNOWN true family can be overmerged into a shared-parent
+group when block evidence is weak or the population structure is not
+represented; and one-sided parent reuse can be missed. Complete half-sib recovery is not guaranteed. There
+is no calibrated false-positive rate for HS output, and a one-bit block margin
+is a decision band, not a probability. Review HS rows with pedigree records,
+marker-sharing summaries and population-structure diagnostics before treating
+them as shared-parent results. `NOT_ASSERTED` and `UNRESOLVED` are not evidence
+of unrelatedness. The function does not detect or validate the mating design,
+and no mating-system declaration is required or accepted.
+
+## Membership-only output
+
+`pairs = "none"` omits only the returned pair table. Inference, membership,
+family tables, diagnostics and internal pair scoring are unchanged.
+
+```{r membership-only}
+membership_only <- sibswift_reconstruct_sibs(
+  genotype,
+  population_af,
+  pairs = "none",
+  n_cores = 1L,
+  verbose = FALSE
+)
+
+is.null(membership_only$pairs)
+identical(membership_only$membership, fs$membership)
+identical(membership_only$fs_groups, fs$fs_groups)
+identical(membership_only$hs_groups, fs$hs_groups)
+```
+
+The internal pair matrices still have quadratic cost when `pairs = "none"`;
+omitting the table saves output, not the scoring work.
+
+## Reading the statuses
+
+| Status | Meaning | What it does not mean |
+|---|---|---|
+| `FS` | Confirmed full-sib family member in this analysis | A registered family or a known parent pair |
+| `HS` | Member of an accepted, block-inferred shared-parent group | An independently confirmed half-sib pair, a known shared parent, or a sire/dam direction |
+| `NOT_ASSERTED` | No full-sib or half-sib claim | Unrelated, or not a family member |
+| `UNRESOLVED` | Evidence is insufficient or contradictory | Excluded, or proven unrelated |
+
+Group labels such as `FSG-0001` and `HSG-0001` are anonymous inference labels for
+one analysis. They are not registered family or parent IDs, and they can change
+when the sample set changes. They can be retained and cross-checked against
+breeding records to build a local correspondence table.
+
+`block_margin_bits` and `family_margin_bits` are signed description-length
+margins. They are not posterior probabilities, confidence levels, or error
+rates. A one-bit margin is a decision band, not a 50% probability.
+
+## Singleton and unresolved individuals
+
+A single individual cannot form a family. A one-row matrix can make some markers
+all-missing, so filter those markers out and subset the frequency vector in the
+same way before calling the function. This example returns `NOT_ASSERTED` with
+reason `SINGLE_INDIVIDUAL` and typed empty group tables:
+
+```{r singleton}
+singleton <- genotype[1, , drop = FALSE]
+singleton_keep <- !is.na(singleton[1, ])
+singleton <- singleton[, singleton_keep, drop = FALSE]
+singleton_af <- population_af[singleton_keep]
+
+one <- sibswift_reconstruct_sibs(
+  singleton,
+  singleton_af,
+  pairs = "none",
+  n_cores = 1L,
+  verbose = FALSE
+)
+
+one$membership
+one$fs_groups
+one$hs_groups
+```
+
+Unresolved individuals arise when the evidence is weak or contradictory, for
+example when the selected explanation does not remain stable across the error
+grid. They are not a negative result about relatedness. Inspect
+`diagnostics` for the certificate reasons, and consider adding independent
+markers, supplying external frequencies, or checking data quality before
+rerunning. The function does not force a weak individual into the least-bad
+family.
+
+## Backend selection
+
+`control$backend` chooses the reconstruction kernels. `"auto"` (default)
+checks the strict build and floating-point flags, the single-threaded OpenBLAS
+identity, and per-process C++-versus-R numerical probes for reduction, pair and
+split. It uses native kernels only when every required check passes; otherwise
+it runs pure R and warns with the failed check and the performance cost.
+`"cpp"` makes all three native admissions mandatory and stops with environment
+guidance instead of silently using R. `"R"` selects the pure-R reference for
+small inputs, portability and numerical comparison. A native computation error
+is reported without a late duplicate R computation.
+
+The exact R 4.5.3/svn 89597 + GCC 13.3 + glibc 2.39 + verified OpenBLAS 0.3.26
+profile is the certified reproduction profile for formal benchmarks, not the
+only way to use the C++ path. An explicit `OPENBLAS_CORETYPE=Cooperlake`
+setting records a runtime kernel choice; it is not evidence that the CPU was
+detected as Cooperlake. Inspect `params$reduction_backend`,
+`params$backend_requested` and `params$native_status` for the realized route,
+capability checks, probe outcomes, warning, OpenBLAS identity and
+certified-profile result.
+
+## Search and workers
+
+`control$search = "unscreened"` is the default. It keeps the ordinary closure
+candidate set; it does not enumerate every possible pedigree or guarantee a
+global optimum. `control$search = "screened"` selects the accepted screened
+optimization. It uses the same scores and confirmation rules but may evaluate a
+different candidate set, so it is not an alias for the unscreened search. It
+also uses a cheap split/merge proposal when no cross-block edge is retained and,
+at the global 40,000-edge pool cap, keeps bounded per-individual FS/HS-favored
+edges beside the global high-scoring edges. The capped retained subset,
+including these additions, is returned in the established deterministic `ord2`
+order; the retained set and cap accounting are unchanged. These are explicit
+fast-mode coverage choices; `diagnostics$closure$pool_state` records the
+pre-cap, retained, added and uncovered counts.
+
+`n_cores` controls closure candidates only. It does not make the whole function
+parallel. Fork is used where available; otherwise execution is serial. A nested
+worker request errors before core work. The actual count is capped by available
+candidates and never exceeds the request.
+
+## Result validation and export
+
+Reconstruction results carry top-level `schema_version = 1L` and
+`package_version`. `validate_sibswift_result()` checks membership, group tables,
+pair ordering and status columns before the result leaves the fitting call.
+`summary()` returns a typed `sibswift_reconstruction_summary`, and
+`write_sibswift_results()` writes the public tables to UTF-8 CSV with overwrite
+protection and empty-table headers.
+
+## Computational limits and batching
+
+The function accepts cohorts up to `control$max_individuals` (default 9999)
+when the capacity preflight fits `control$working_bytes` (default 8 GiB).
+Cohorts up to 1024 keep the original description-length label bound
+`k_max = 1024` and `label_bits = 10`; larger cohorts use `k_max = n` and
+`label_bits = log2(n)`. The preflight estimates genotype copies, internal pair
+matrices, the pair index and relations, Stirling storage, diagnostics and
+worker slices before allocation. `pairs = "all"` includes its known full output
+in that pre-core check; `pairs = "none"` has no public output; `pairs = "fs"`
+and `pairs = "fs_hs"` defer the unknown emitted rows and check the exact
+output bytes after inference but before the public table is allocated. A
+deferred request can therefore stop after inference. Each rejection reports the
+request, effective bound, budget and estimate.
+
+Internal pair matrices and the internal pair index grow quadratically with the
+number of individuals, so `pairs = "none"` saves output but not the internal
+pair scoring. The `"all"` mode emits one row per unordered pair; at 9,999
+individuals that is 49,985,001 rows, and the output estimate alone can reject a
+request that the internal matrices would fit. The 9,999 setting is a resource
+ceiling, not a validated performance or capacity result.
+
+Do not split a cohort into batches and merge the inferred group labels across
+batches. Each call estimates allele frequencies and relationships within its own
+input, and labels such as `FSG-0001` are local to that analysis. A joint
+analysis of all individuals is not equivalent to pooling batch results, and the
+package does not provide a cross-batch group-merge function.
+
+## What this analysis does not provide
+
+- Registered family IDs or a pedigree.
+- Sire or dam identities, or a parent direction for a shared-parent group.
+- An independently confirmed half-sib pair: HS rows are inferred from accepted
+  blocks and can be transitive or unsupported at pair level.
+- A complete half-sib network for many-to-many crossing, or a guarantee that
+  one-sided parent reuse is fully recovered.
+- A calibrated posterior probability or false-positive rate for a group or a
+  pair.
+- A guarantee that every true family is recovered; weak families may remain
+  unresolved, and a fragmented true full-sib family can be reported as HS.
+
+The evidence boundary for the method is described in the function help and in
+the package README. The targeted evidence comes from small fixed-seed pedigrees;
+it is not a universal accuracy claim for other populations, marker densities, or
+mating designs.

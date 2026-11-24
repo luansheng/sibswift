@@ -1,0 +1,32 @@
+PKG_CXXFLAGS = $(SHLIB_OPENMP_CXXFLAGS)
+PKG_LIBS = $(SHLIB_OPENMP_CXXFLAGS) $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
+
+# Strict flags are appended only for the guarded native translation units.
+# Unsupported compilers omit the admission marker and retain the R fallback.
+FS_FUSED_FLAGS = -O2 -fno-fast-math -fno-unsafe-math-optimizations -fno-associative-math \
+  -ffp-contract=off -frounding-math -fno-lto -fno-builtin-pow -fno-builtin-log2 -DFS_FUSED_STRICT_BUILD=1
+all: $(SHLIB)
+
+fs_reduction.o: fs_reduction.cpp
+	@fs_fused_flags=''; \
+	if printf 'int fs_fused_flag_probe;\n' | $(CXX) -x c++ $(FS_FUSED_FLAGS) -c -o /dev/null - 2>/dev/null; then \
+	  fs_fused_flags='$(FS_FUSED_FLAGS)'; \
+	fi; \
+	printf '%s\n' "$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $$fs_fused_flags -c fs_reduction.cpp -o $@"; \
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $$fs_fused_flags -c fs_reduction.cpp -o $@
+
+fs_split.o: fs_split.cpp
+	@fs_fused_flags=''; \
+	if printf 'int fs_fused_flag_probe;\n' | $(CXX) -x c++ $(FS_FUSED_FLAGS) -c -o /dev/null - 2>/dev/null; then \
+	  fs_fused_flags='$(FS_FUSED_FLAGS)'; \
+	fi; \
+	printf '%s\n' "$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $$fs_fused_flags -c fs_split.cpp -o $@"; \
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $$fs_fused_flags -c fs_split.cpp -o $@
+
+fs_pair.o: fs_pair.cpp
+	@fs_fused_flags=''; \
+	if printf 'int fs_fused_flag_probe;\n' | $(CXX) -x c++ $(FS_FUSED_FLAGS) -c -o /dev/null - 2>/dev/null; then \
+	  fs_fused_flags='$(FS_FUSED_FLAGS)'; \
+	fi; \
+	printf '%s\n' "$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $$fs_fused_flags -c fs_pair.cpp -o $@"; \
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $$fs_fused_flags -c fs_pair.cpp -o $@

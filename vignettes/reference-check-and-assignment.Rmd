@@ -1,0 +1,338 @@
+---
+title: "Reference Check and Assignment"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Reference Check and Assignment}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4
+)
+```
+
+```{r}
+suppressPackageStartupMessages(library(sibswift))
+```
+
+## Why check before assignment
+
+A **reference sibling** (`ref_sib`) is a genotyped offspring with a trusted
+registered family label, used as a reference for its family.
+
+A registered family label is only as good as the records behind it. A reference
+sibling may be assigned to the wrong family, a parent record may hold the wrong
+individual, or two registered labels may describe the same parental pair. If
+those problems enter the test scoring unchecked, a wrong reference label can
+look like strong evidence.
+
+`sibswift_check_references()` examines the registered evidence before any test
+individual is scored. The check does not decide test membership. It answers a
+separate question: which parent, reference-sibling, and family records are coherent
+enough to freeze for the assignment stage?
+
+This tutorial uses simulated records with deliberately introduced problems.
+The same diagnostics apply to real data, where the true labels are unknown.
+
+## Simulate an imperfect reference set
+
+The simulation below mislabels one tenth of the reference siblings and replaces one
+quarter of the parent records with a related alternative. The genotype matrix,
+the true labels, and the recorded labels are kept separately.
+
+```{r simulate}
+sim <- simulate_sibswift_data(
+  n_families = 4,
+  n_snps = 250,
+  n_offspring_per_family = 5,
+  n_ref_sibs_per_family = 3,
+  n_unknown = 3,
+  ref_sib_mislabel_rate = 0.1,
+  parent_error_rate = 0.25,
+  missing_rate = 0.01,
+  error_rate = 0.001,
+  seed = 7
+)
+
+dim(sim$genotype)
+sim$parents
+```
+
+Compare the recorded reference-sibling labels with the simulated truth. In a real data
+set the `true_family` column would not exist; the check has to infer the
+conflict from the genotypes.
+
+```{r ref-sib-truth}
+ref_sib_check <- data.frame(
+  individual_id = sim$ref_sibs$individual_id,
+  recorded_family = sim$ref_sibs$family_id,
+  true_family = unname(sim$true_ref_sib_labels[sim$ref_sibs$individual_id])
+)
+
+subset(ref_sib_check, recorded_family != true_family)
+```
+
+One reference sibling carries a wrong family label. The parent table also shows an
+exchange: `FAM001` records `SIRE004`, while `FAM004` records `SIRE001`. The
+check should flag both records without rewriting them.
+
+## Estimate marker error
+
+The marker-error estimate is computed from the registered records. It is
+passed to the check and then to the assignment, so that both stages use the
+same error model.
+
+```{r error}
+error_fit <- sibswift_estimate_marker_error(
+  genotype = sim$genotype,
+  parents = sim$parents,
+  ref_sibs = sim$ref_sibs
+)
+
+summary(error_fit$marker_error)
+```
+
+## Check the family records
+
+The family table reports the observed reference composition, the check status,
+and whether the label is assignment-ready. The reference-sibling and parent tables report
+the individual records that produced those conclusions.
+
+```{r check}
+check <- sibswift_check_references(
+  genotype = sim$genotype,
+  parents = sim$parents,
+  ref_sibs = sim$ref_sibs,
+  error_rate = error_fit$marker_error,
+  min_effective_markers = 20L
+)
+
+check$families[, c(
+  "family_id",
+  "reference_composition",
+  "status",
+  "assignment_ready",
+  "genetic_status",
+  "label_status",
+  "family_identifiable"
+)]
+
+subset(
+  check$ref_sibs,
+  status != "CONFIRMED",
+  select = c(
+    "individual_id",
+    "recorded_family",
+    "status",
+    "suggested_family"
+  )
+)
+
+check$parents[, c(
+  "family_id",
+  "status",
+  "recorded_sire_id",
+  "recorded_dam_id",
+  "best_alternative_sire",
+  "best_alternative_dam",
+  "delta_loglik"
+)]
+```
+
+The mislabeled reference sibling is reported as `MISASSIGNED` and points to `FAM003`,
+the family its genotype supports. Because the recorded label moved that reference sibling
+to `FAM004`, the observed compositions become `2P+2O` for `FAM003` and
+`2P+4O` for `FAM004`. The composition is a description of the records, not a
+correction of them.
+
+The two parent exchanges are reported as `POSSIBLE_ERROR`. The check shows the
+best alternative parent and the log-likelihood difference. It does not apply
+the alternative, change the parent table, or silently drop the family. A
+correction is a separate, reviewable decision.
+
+`sibswift_parent_repair()` and `sibswift_ref_sib_trust()` provide more detailed
+diagnostics for individual records. They are advisory entry points; they do
+not change the formal assignment model.
+
+## Evidence modes
+
+`sibswift_detect_mode()` reports which family evidence configuration is available
+for each registered family. The mode depends on the number of typed parents
+and the number of usable reference siblings, not on the test individuals.
+
+```{r modes}
+parents_1p <- sim$parents
+parents_1p$dam_id[parents_1p$family_id == "FAM001"] <- NA
+
+parents_0p <- sim$parents
+parents_0p[
+  parents_0p$family_id == "FAM001",
+  c("sire_id", "dam_id")
+] <- NA
+
+ref_sibs_0p1o <- rbind(
+  sim$ref_sibs[sim$ref_sibs$family_id != "FAM001", ],
+  sim$ref_sibs[sim$ref_sibs$family_id == "FAM001", ][1, ]
+)
+
+detect_modes <- function(parents, ref_sibs) {
+  sibswift_detect_mode(sim$genotype, parents, ref_sibs)$mode
+}
+
+data.frame(
+  full = detect_modes(sim$parents, sim$ref_sibs),
+  one_parent = detect_modes(parents_1p, sim$ref_sibs),
+  no_parent = detect_modes(parents_0p, sim$ref_sibs),
+  no_parent_one_ref_sib = detect_modes(parents_0p, ref_sibs_0p1o)
+)
+```
+
+The four columns show the same family set under four reference
+configurations:
+
+- `trio_ref_sib`: both parents and at least one reference sibling;
+- `duo_ref_sib`: one typed parent and at least one reference sibling;
+- `ref_sib_only`: no typed parent and reference siblings that can be used to
+  infer a shared parental pair.
+
+The last column uses the same `ref_sib_only` label for the zero-parent,
+one-reference-sibling record, but the mode name alone does not make that family
+assignable. The reference composition is `0P+1O`, and the check marks it
+`INSUFFICIENT_INFORMATION`. Cluster-self-only evidence, covered in the next
+tutorial, is a separate and explicitly weaker route.
+
+## Assign with the frozen reference
+
+The assignment below uses the checked reference object, not a fresh check of the
+test cohort. The reference records still contain the label and parent problems,
+so the reference-check conclusions travel with the assignment and appear in the
+candidate and status fields.
+
+```{r assign}
+test_ids <- c(
+  grep("_OFF", rownames(sim$genotype), value = TRUE),
+  grep("^UNKNOWN", rownames(sim$genotype), value = TRUE)
+)
+
+fit <- sibswift_assign(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
+         ref_sibs, test_ids = test_ids, reference_check = check, error_rate = error_fit$
+         marker_error, backend = "auto", control = list(min_effective_markers = 20L,
+         cluster_self_only = FALSE, single_parent_cluster_check = FALSE))
+
+table(fit$assignment$status)
+
+subset(
+  fit$assignment,
+  status == "REJECT",
+  select = c("individual_id", "reject_reason")
+)
+```
+
+The deliberately imperfect reference set still produces assignments for the
+registered offspring in this example, because the reference-sibling and parent problems
+are local and the check marks the affected records. The important output is
+not only the assigned count: it is the combination of the check flags, the
+candidate-family status, and the rejection reasons.
+
+## Error diagnostics
+
+`fit$error_consistency` compares the observed Mendelian conflict rate with the
+rate expected under the supplied marker-error model. The summary is a
+diagnostic, not a decision threshold.
+
+```{r error-consistency}
+fit$error_consistency$overall[, c(
+  "n_included",
+  "n_families",
+  "n_informative_families",
+  "n_calls",
+  "n_conflicts",
+  "observed_rate",
+  "expected_rate",
+  "status",
+  "note"
+)]
+```
+
+With four families, only two families provide enough informative calls for a
+stable comparison. The status is `INSUFFICIENT` because the number of
+informative families is below the minimum; it does not mean the assignment
+failed. A larger reference set can support a `WITHIN_ASSUMED` result.
+
+```{r error-consistency-six}
+sim6 <- simulate_sibswift_data(
+  n_families = 6,
+  n_snps = 250,
+  n_offspring_per_family = 4,
+  n_ref_sibs_per_family = 3,
+  n_unknown = 3,
+  missing_rate = 0.01,
+  error_rate = 0.001,
+  seed = 42
+)
+
+test_ids6 <- c(
+  grep("_OFF", rownames(sim6$genotype), value = TRUE),
+  grep("^UNKNOWN", rownames(sim6$genotype), value = TRUE)
+)
+
+error_fit6 <- sibswift_estimate_marker_error(
+  genotype = sim6$genotype,
+  parents = sim6$parents,
+  ref_sibs = sim6$ref_sibs
+)
+
+check6 <- sibswift_check_references(
+  genotype = sim6$genotype,
+  parents = sim6$parents,
+  ref_sibs = sim6$ref_sibs,
+  error_rate = error_fit6$marker_error,
+  min_effective_markers = 20L
+)
+
+fit6 <- sibswift_assign(genotype = sim6$genotype, parents = sim6$parents, ref_sibs = sim6$
+          ref_sibs, test_ids = test_ids6, reference_check = check6, error_rate = error_fit6$
+          marker_error, backend = "auto", control = list(min_effective_markers = 20L,
+          cluster_self_only = FALSE, single_parent_cluster_check = FALSE))
+
+fit6$error_consistency$overall[, c(
+  "n_included",
+  "n_families",
+  "n_informative_families",
+  "n_calls",
+  "n_conflicts",
+  "observed_rate",
+  "expected_rate",
+  "status",
+  "ci_method"
+)]
+```
+
+`WITHIN_ASSUMED` means the observed conflict rate is compatible with the
+supplied error model. The interval is a delete-one-family sensitivity check,
+not a replacement for an external calibration data set.
+
+## What the check does not do
+
+- It does not rewrite parent or reference-sibling records.
+- It does not turn a `POSSIBLE_ERROR` parent into an accepted alternative.
+- It does not guarantee that a passing family is biologically correct; it
+  reports the evidence available in the supplied records.
+- It does not use the test cohort to validate the reference set.
+
+If a record is corrected, rebuild the checked reference and rerun the assignment.
+A frozen reference describes the materials that produced it; it is not a permanent
+certificate for a changed input file.
+
+## Next steps
+
+- `candidate-parents-and-sparse-families.Rmd` shows how a candidate parent set
+  produces new-cross and latent-parent diagnostics, and how sparse families are
+  handled.
+- `performance-and-reuse.Rmd` explains how to reuse the frozen reference across
+  batches and how same-source checks protect that reuse.

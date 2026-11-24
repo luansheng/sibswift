@@ -1,0 +1,59 @@
+Package: sibswift
+Title: Sibship Reconstruction and Parentage Assignment from SNP Data
+Version: 0.4.0.9000
+Authors@R:
+    person("Sheng", "Luan", email = "luansheng@foxmail.com",
+           role = c("aut", "cre"))
+Author: Sheng Luan [aut, cre]
+Maintainer: Sheng Luan <luansheng@foxmail.com>
+Description: Provides sibship reconstruction and parentage assignment from SNP
+    data for breeding, conservation-genetics, and quantitative-genetics
+    workflows. Assigns genotyped individuals to registered full-sib families
+    using checked parent records and reference siblings, compares full-sib
+    assignments against paternal half-sib, maternal half-sib, and
+    unsampled-family alternatives, and returns explicit non-assignments when
+    evidence is insufficient. Ranks candidate sire-by-dam pairs from
+    genotyped candidate-parent sets when crosses are not registered.
+    Reconstructs anonymous full-sib and block-inferred shared-parent groups
+    from same-generation offspring without registered parents or reference
+    families. Includes input preflight, marker-error estimation, quality
+    control, result validation and export, pure R reference implementations,
+    and optional native C++ acceleration.
+License: GPL-3
+SystemRequirements: A C++ compiler, GNU make, and a BLAS and LAPACK
+    implementation (R supplies one). Optional: OpenMP for native acceleration,
+    and sha256sum, strings and objdump for native-build inspection. The native
+    reduction, pair and split kernels use capability checks and per-process
+    numerical probes on documented x86_64 Linux toolchains; other platforms use
+    the pure R path.
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Depends:
+    R (>= 4.1.0)
+Imports:
+    cli,
+    checkmate,
+    compiler,
+    data.table,
+    parallel,
+    stats,
+    tools,
+    utils
+Suggests:
+    testthat (>= 3.0.0),
+    withr,
+    covr,
+    lintr,
+    styler,
+    bench,
+    goodpractice,
+    pkgdown,
+    qpdf,
+    ggplot2,
+    knitr,
+    rmarkdown
+Config/testthat/edition: 3
+VignetteBuilder: knitr
+URL: https://github.com/luansheng/sibswift, https://luansheng.github.io/sibswift/
+BugReports: https://github.com/luansheng/sibswift/issues
