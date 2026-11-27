@@ -3,7 +3,7 @@
 # ============================================================================
 
 test_that("clean parent and reference-sibling references pass the frozen ref_check", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 150,
     n_offspring_per_family = 3,
@@ -13,7 +13,7 @@ test_that("clean parent and reference-sibling references pass the frozen ref_che
     error_rate = 0,
     seed = 701
   ))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
@@ -36,7 +36,7 @@ test_that("clean parent and reference-sibling references pass the frozen ref_che
 })
 
 test_that("cached reference-sibling leave-one-out scores equal direct model rebuilding", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 35,
     n_offspring_per_family = 4,
@@ -111,7 +111,7 @@ test_that("cached reference-sibling leave-one-out scores equal direct model rebu
 })
 
 test_that("whole-reference-sibling leave-one-out ref_check detects a mislabeled individual", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 200,
     n_offspring_per_family = 3,
@@ -124,7 +124,7 @@ test_that("whole-reference-sibling leave-one-out ref_check detects a mislabeled 
   ref_sibs <- sim$ref_sibs
   true_family <- ref_sibs$family_id[[1L]]
   ref_sibs$family_id[[1L]] <- setdiff(unique(ref_sibs$family_id), true_family)[[1L]]
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     ref_sibs,
@@ -139,7 +139,7 @@ test_that("whole-reference-sibling leave-one-out ref_check detects a mislabeled 
 })
 
 test_that("a reference-sibling-only family cannot validate a single reference sibling with itself", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 120,
     n_offspring_per_family = 2,
@@ -149,7 +149,7 @@ test_that("a reference-sibling-only family cannot validate a single reference si
     error_rate = 0,
     seed = 703
   ))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents = NULL,
     ref_sibs = sim$ref_sibs,
@@ -162,7 +162,7 @@ test_that("a reference-sibling-only family cannot validate a single reference si
 })
 
 test_that("Stage R2 freezes clean 2P+1O trios without a second offspring", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 200,
     n_offspring_per_family = 3,
@@ -172,7 +172,7 @@ test_that("Stage R2 freezes clean 2P+1O trios without a second offspring", {
     error_rate = 0,
     seed = 8101
   ))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
@@ -190,7 +190,7 @@ test_that("Stage R2 freezes clean 2P+1O trios without a second offspring", {
 })
 
 test_that("Stage R2 does not freeze swapped parents in 2P+1O trios", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 300,
     n_offspring_per_family = 3,
@@ -202,7 +202,7 @@ test_that("Stage R2 does not freeze swapped parents in 2P+1O trios", {
   ))
   parents <- sim$parents
   parents$sire_id[1:2] <- rev(parents$sire_id[1:2])
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents,
     sim$ref_sibs,
@@ -219,7 +219,7 @@ test_that("Stage R2 does not freeze swapped parents in 2P+1O trios", {
 })
 
 test_that("a one-way 2P+1O reference-sibling move retains the parent-conditioned source", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 300,
     n_offspring_per_family = 3,
@@ -233,7 +233,7 @@ test_that("a one-way 2P+1O reference-sibling move retains the parent-conditioned
   moved_id <- ref_sibs$individual_id[[1L]]
   true_family <- ref_sibs$family_id[[1L]]
   ref_sibs$family_id[[1L]] <- ref_sibs$family_id[[2L]]
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     ref_sibs,
@@ -248,7 +248,7 @@ test_that("a one-way 2P+1O reference-sibling move retains the parent-conditioned
 })
 
 test_that("reciprocal offspring and parent-pair swaps are one component ambiguity", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 300,
     n_offspring_per_family = 3,
@@ -261,7 +261,7 @@ test_that("reciprocal offspring and parent-pair swaps are one component ambiguit
   affected <- sim$parents$family_id[1:2]
   swapped_ref_sibs <- sim$ref_sibs
   swapped_ref_sibs$family_id[1:2] <- rev(swapped_ref_sibs$family_id[1:2])
-  ref_sib_swap <- suppressMessages(sibswift_check_references(
+  ref_sib_swap <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     swapped_ref_sibs,
@@ -270,7 +270,7 @@ test_that("reciprocal offspring and parent-pair swaps are one component ambiguit
   swapped_parents <- sim$parents
   swapped_parents[1:2, c("sire_id", "dam_id")] <-
     swapped_parents[2:1, c("sire_id", "dam_id")]
-  parent_swap <- suppressMessages(sibswift_check_references(
+  parent_swap <- suppressMessages(check_reference_records(
     sim$genotype,
     swapped_parents,
     sim$ref_sibs,
@@ -295,7 +295,7 @@ test_that("reciprocal offspring and parent-pair swaps are one component ambiguit
 })
 
 test_that("cross-family component ambiguity generalises to a three-family cycle", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 400,
     n_offspring_per_family = 3,
@@ -307,7 +307,7 @@ test_that("cross-family component ambiguity generalises to a three-family cycle"
   ))
   ref_sibs <- sim$ref_sibs
   ref_sibs$family_id <- c(ref_sibs$family_id[2:3], ref_sibs$family_id[[1L]])
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     ref_sibs,
@@ -345,7 +345,7 @@ test_that("component ambiguity tolerates one-sided cycle targets", {
 })
 
 test_that("a coherent whole-trio label permutation is only internally supported", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 300,
     n_offspring_per_family = 3,
@@ -359,7 +359,7 @@ test_that("a coherent whole-trio label permutation is only internally supported"
   ref_sibs <- sim$ref_sibs
   parents$family_id[1:2] <- rev(parents$family_id[1:2])
   ref_sibs$family_id[1:2] <- rev(ref_sibs$family_id[1:2])
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents,
     ref_sibs,
@@ -374,7 +374,7 @@ test_that("a coherent whole-trio label permutation is only internally supported"
 })
 
 test_that("incomplete-parent bundles require shared-parent group evidence", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 300,
     n_offspring_per_family = 4,
@@ -386,14 +386,14 @@ test_that("incomplete-parent bundles require shared-parent group evidence", {
   ))
   parents <- sim$parents
   parents$dam_id <- NA_character_
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents,
     sim$ref_sibs,
     min_effective_markers = 20
   ))
   one_ref_sib <- sim$ref_sibs[!duplicated(sim$ref_sibs$family_id), , drop = FALSE]
-  provisional <- suppressMessages(sibswift_check_references(
+  provisional <- suppressMessages(check_reference_records(
     sim$genotype,
     parents,
     one_ref_sib,
@@ -409,7 +409,7 @@ test_that("incomplete-parent bundles require shared-parent group evidence", {
 })
 
 test_that("0P+3O bundles separate genetic support from registered labels", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 400,
     n_offspring_per_family = 5,
@@ -419,7 +419,7 @@ test_that("0P+3O bundles separate genetic support from registered labels", {
     error_rate = 0,
     seed = 8105
   ))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents = NULL,
     ref_sibs = sim$ref_sibs,
@@ -451,7 +451,7 @@ test_that("reference-sibling-only half-sib bundles are not frozen as full-sib fa
     family_id = "F1",
     stringsAsFactors = FALSE
   )
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype,
     parents = NULL,
     ref_sibs = ref_sibs,
@@ -467,7 +467,7 @@ test_that("reference-sibling-only half-sib bundles are not frozen as full-sib fa
 })
 
 test_that("cached bundle candidate likelihood matches the pure R marker loop", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 23,
     n_offspring_per_family = 4,
@@ -536,7 +536,7 @@ test_that("cached bundle candidate likelihood matches the pure R marker loop", {
 })
 
 test_that("truncated parent competition cannot freeze a recorded pair", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 200,
     n_offspring_per_family = 3,
@@ -546,7 +546,7 @@ test_that("truncated parent competition cannot freeze a recorded pair", {
     error_rate = 0,
     seed = 8107
   ))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
@@ -560,7 +560,7 @@ test_that("truncated parent competition cannot freeze a recorded pair", {
 })
 
 test_that("bundle state limits fail closed without a silent approximation", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 100,
     n_offspring_per_family = 4,
@@ -571,7 +571,7 @@ test_that("bundle state limits fail closed without a silent approximation", {
     seed = 8111
   ))
   run <- function(max_bundle_states) {
-    suppressMessages(sibswift_check_references(
+    suppressMessages(check_reference_records(
       sim$genotype,
       sim$parents,
       sim$ref_sibs,
@@ -611,7 +611,7 @@ test_that("bundle state limits fail closed without a silent approximation", {
 })
 
 test_that("a strong alternative can identify a mislabel when its recorded family has no model", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 200,
     n_offspring_per_family = 1,
@@ -624,7 +624,7 @@ test_that("a strong alternative can identify a mislabel when its recorded family
   ref_sibs <- sim$ref_sibs
   target_id <- ref_sibs$individual_id[[1L]]
   ref_sibs$family_id[[1L]] <- "FAM003"
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents = NULL,
     ref_sibs = ref_sibs,
@@ -652,14 +652,14 @@ test_that("parent records need marker evidence and explicit trust when offspring
     family_id = "F1",
     weight = 1
   )
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype,
     parents,
     ref_sibs,
     population_af = rep(0.5, ncol(genotype)),
     min_effective_markers = 20
   ))
-  trusted <- suppressMessages(sibswift_check_references(
+  trusted <- suppressMessages(check_reference_records(
     genotype,
     parents,
     ref_sibs,
@@ -678,7 +678,7 @@ test_that("parent records need marker evidence and explicit trust when offspring
 })
 
 test_that("a non-converged reference-sibling ref_check is never frozen as trusted reference", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 40,
     n_offspring_per_family = 1,
@@ -688,7 +688,7 @@ test_that("a non-converged reference-sibling ref_check is never frozen as truste
     error_rate = 0,
     seed = 999
   ))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents = NULL,
     ref_sibs = sim$ref_sibs,
@@ -705,7 +705,7 @@ test_that("a non-converged reference-sibling ref_check is never frozen as truste
 })
 
 test_that("reference-sibling ref_check damping resolves a clean fixed-point two-cycle", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 4,
     n_snps = 180,
     n_offspring_per_family = 6,
@@ -716,7 +716,7 @@ test_that("reference-sibling ref_check damping resolves a clean fixed-point two-
     error_rate = 0.001,
     seed = 20260719
   ))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents = NULL,
     ref_sibs = sim$ref_sibs,
@@ -731,7 +731,7 @@ test_that("reference-sibling ref_check damping resolves a clean fixed-point two-
 })
 
 test_that("swapped parent records are isolated and families fall back to clean reference siblings", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 200,
     n_offspring_per_family = 3,
@@ -743,7 +743,7 @@ test_that("swapped parent records are isolated and families fall back to clean r
   ))
   parents <- sim$parents
   parents$sire_id[1:2] <- rev(parents$sire_id[1:2])
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents,
     sim$ref_sibs,
@@ -761,7 +761,7 @@ test_that("swapped parent records are isolated and families fall back to clean r
 })
 
 test_that("autosomal parent ref_check does not treat sire-dam order as genetic evidence", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 150,
     n_offspring_per_family = 2,
@@ -775,7 +775,7 @@ test_that("autosomal parent ref_check does not treat sire-dam order as genetic e
   original_sire <- parents$sire_id[[1L]]
   parents$sire_id[[1L]] <- parents$dam_id[[1L]]
   parents$dam_id[[1L]] <- original_sire
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents,
     sim$ref_sibs,
@@ -806,7 +806,7 @@ test_that("0P+2O full-sib evidence remains provisional and fail-closed", {
     family_id = "F1",
     stringsAsFactors = FALSE
   )
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype = genotype,
     parents = NULL,
     ref_sibs = ref_sibs,
@@ -847,7 +847,7 @@ test_that("0P+2O half-sib evidence is a warning rather than a hard failure", {
     family_id = "F1",
     stringsAsFactors = FALSE
   )
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype = offspring,
     parents = NULL,
     ref_sibs = ref_sibs,
@@ -888,7 +888,7 @@ test_that("two full-sib groups are marginalized over exact split partitions", {
     family_id = "F1",
     stringsAsFactors = FALSE
   )
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype = genotype,
     parents = NULL,
     ref_sibs = ref_sibs,
@@ -988,7 +988,7 @@ test_that("split evidence marginalizes every legal partition", {
 })
 
 test_that("bundle decisions do not depend on LOO convergence", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 40,
     n_offspring_per_family = 1,
@@ -998,7 +998,7 @@ test_that("bundle decisions do not depend on LOO convergence", {
     error_rate = 0,
     seed = 1
   ))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype = sim$genotype,
     parents = sim$parents,
     ref_sibs = sim$ref_sibs,
@@ -1031,14 +1031,14 @@ test_that("identical parent pairs produce a non-identifiable family set", {
     dam_id = c("D", "D"),
     stringsAsFactors = FALSE
   )
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype,
     parents,
     population_af = rep(0.5, ncol(genotype)),
     min_effective_markers = 1,
     allow_unverified_parents = TRUE
   ))
-  result <- suppressMessages(sibswift_assign(genotype, parents, test_ids = "T", population_af = rep(0.5,
+  result <- suppressMessages(assign_families(genotype, parents, test_ids = "T", population_af = rep(0.5,
                                ncol(genotype)), reference_check = ref_check, backend = "R", control = list(
                                min_effective_markers = 1, tau_gap_bf = 0)))
 
@@ -1049,7 +1049,7 @@ test_that("identical parent pairs produce a non-identifiable family set", {
 })
 
 test_that("a frozen ref_check is reusable and rejects changed reference records", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 100,
     n_offspring_per_family = 2,
@@ -1059,27 +1059,27 @@ test_that("a frozen ref_check is reusable and rejects changed reference records"
     error_rate = 0,
     seed = 705
   ))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
     min_effective_markers = 10
   ))
-  result <- suppressMessages(sibswift_assign(sim$genotype, sim$parents, sim$ref_sibs, reference_check = ref_check,
+  result <- suppressMessages(assign_families(sim$genotype, sim$parents, sim$ref_sibs, reference_check = ref_check,
                              backend = "R", control = list(min_effective_markers = 10)))
   changed <- sim$ref_sibs
   changed$family_id[[1L]] <- setdiff(unique(changed$family_id), changed$family_id[[1L]])[[1L]]
 
   expect_identical(result$reference_check, ref_check)
   expect_error(
-    suppressMessages(sibswift_assign(sim$genotype, sim$parents, changed, reference_check = ref_check,
+    suppressMessages(assign_families(sim$genotype, sim$parents, changed, reference_check = ref_check,
                      backend = "R", control = list(min_effective_markers = 10))),
     "reference-sibling-family mapping"
   )
 })
 
 test_that("a frozen ref_check also freezes background and observation parameters", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 80,
     n_offspring_per_family = 2,
@@ -1090,7 +1090,7 @@ test_that("a frozen ref_check also freezes background and observation parameters
     seed = 7051
   ))
   population_af <- rep(0.4, ncol(sim$genotype))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
@@ -1099,14 +1099,14 @@ test_that("a frozen ref_check also freezes background and observation parameters
     ref_sib_contamination = 0.02,
     min_effective_markers = 10
   ))
-  result <- suppressMessages(sibswift_assign(sim$genotype, sim$parents, sim$ref_sibs, reference_check = ref_check,
+  result <- suppressMessages(assign_families(sim$genotype, sim$parents, sim$ref_sibs, reference_check = ref_check,
                              backend = "R", control = list(min_effective_markers = 10)))
 
   expect_equal(result$params$population_af, population_af)
   expect_equal(result$params$error_rate, rep(0.01, ncol(sim$genotype)))
   expect_equal(result$params$ref_sib_contamination, 0.02)
   expect_error(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       sim$genotype,
       sim$parents,
       sim$ref_sibs,
@@ -1116,7 +1116,7 @@ test_that("a frozen ref_check also freezes background and observation parameters
     "does not match the frequencies frozen"
   )
   expect_error(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       sim$genotype,
       sim$parents,
       sim$ref_sibs,
@@ -1126,7 +1126,7 @@ test_that("a frozen ref_check also freezes background and observation parameters
     "does not match the values frozen"
   )
   expect_error(
-    suppressMessages(sibswift_assign(sim$genotype, sim$parents, sim$ref_sibs, reference_check = ref_check,
+    suppressMessages(assign_families(sim$genotype, sim$parents, sim$ref_sibs, reference_check = ref_check,
                      control = list(ref_sib_contamination = 0.03))),
     "does not match the value frozen"
   )
@@ -1161,15 +1161,15 @@ test_that("reference objects cannot override genotype rows or reuse one individu
   attr(stale_ref_sib, "geno") <- stale_genotype
 
   expect_error(
-    sibswift_check_references(genotype, stale_parent),
+    check_reference_records(genotype, stale_parent),
     "does not match the genotype row"
   )
   expect_error(
-    sibswift_check_references(genotype, same_parent),
+    check_reference_records(genotype, same_parent),
     "cannot be the same individual"
   )
   expect_error(
-    sibswift_check_references(genotype, parents = NULL, ref_sibs = stale_ref_sib),
+    check_reference_records(genotype, parents = NULL, ref_sibs = stale_ref_sib),
     "Stored reference-sibling genotypes do not match"
   )
 })
@@ -1190,7 +1190,7 @@ test_that("the selected family must pass its own unknown gate", {
     dam_id = c("D1", "D2"),
     stringsAsFactors = FALSE
   )
-  result <- suppressMessages(sibswift_assign(genotype, parents, test_ids = "T", population_af = rep(0.5,
+  result <- suppressMessages(assign_families(genotype, parents, test_ids = "T", population_af = rep(0.5,
                                ncol(genotype)), reference_policy = "none", family_prior = c(F1 = 1e-200, F2 = 0.9),
                              unknown_prior = 0.1, backend = "R", control = list(min_effective_markers = 1,
                                tau_gap_bf = 0)))
@@ -1216,7 +1216,7 @@ test_that("the selected family must pass its own unknown gate", {
 })
 
 test_that("ref_check is invariant to extra non-reference rows in genotype", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2, n_snps = 40, n_offspring_per_family = 2,
     n_ref_sibs_per_family = 1, n_unknown = 1, seed = 99
   ))
@@ -1230,16 +1230,16 @@ test_that("ref_check is invariant to extra non-reference rows in genotype", {
   # Under both the explicit-frequency and in-package-estimate paths, extra
   # non-reference (test) rows must not change the reference check.
   expect_identical(
-    suppressMessages(sibswift_check_references(
+    suppressMessages(check_reference_records(
       sim$genotype, sim$parents, sim$ref_sibs, population_af = af
     )),
-    suppressMessages(sibswift_check_references(
+    suppressMessages(check_reference_records(
       reference_genotype, sim$parents, sim$ref_sibs, population_af = af
     ))
   )
   expect_identical(
-    suppressMessages(sibswift_check_references(sim$genotype, sim$parents, sim$ref_sibs)),
-    suppressMessages(sibswift_check_references(reference_genotype, sim$parents, sim$ref_sibs))
+    suppressMessages(check_reference_records(sim$genotype, sim$parents, sim$ref_sibs)),
+    suppressMessages(check_reference_records(reference_genotype, sim$parents, sim$ref_sibs))
   )
 })
 
@@ -1345,7 +1345,7 @@ test_that("a single registered family named UNKNOWN retains its background alter
 })
 
 test_that("closest confusing family keeps a registered family named UNKNOWN", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 150,
     n_offspring_per_family = 3,
@@ -1362,7 +1362,7 @@ test_that("closest confusing family keeps a registered family named UNKNOWN", {
   moved <- which(ref_sibs$family_id == "UNKNOWN")[[1L]]
   ref_sibs$family_id[[moved]] <- "FAM002"
 
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents,
     ref_sibs,

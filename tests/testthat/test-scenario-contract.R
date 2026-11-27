@@ -86,7 +86,7 @@ test_that("scenario contract has a stable schema and controlled vocabulary", {
 })
 
 test_that("scenario contract locks complete and parent-only reference semantics", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 200,
     n_offspring_per_family = 3,
@@ -96,19 +96,19 @@ test_that("scenario contract locks complete and parent-only reference semantics"
     error_rate = 0,
     seed = 20260731L
   ))
-  complete <- suppressMessages(sibswift_check_references(
+  complete <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
     min_effective_markers = 20L
   ))
-  unverified <- suppressMessages(sibswift_check_references(
+  unverified <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     ref_sibs = NULL,
     min_effective_markers = 20L
   ))
-  externally_trusted <- suppressMessages(sibswift_check_references(
+  externally_trusted <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     ref_sibs = NULL,
@@ -127,7 +127,7 @@ test_that("scenario contract locks structurally unidentifiable single-parent rec
   # cannot separate a one-parent record's full-sib model from the
   # corresponding half-sib model, so `assignment_ready` stays FALSE for the
   # same reason a `1P+0O` record never binds anywhere else.
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 300,
     n_offspring_per_family = 3,
@@ -139,7 +139,7 @@ test_that("scenario contract locks structurally unidentifiable single-parent rec
   ))
   one_parent <- sim$parents
   one_parent$dam_id <- NA_character_
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents = one_parent,
     ref_sibs = NULL,
@@ -153,7 +153,7 @@ test_that("scenario contract locks structurally unidentifiable single-parent rec
 })
 
 test_that("scenario contract locks incomplete and reference-sibling-only fail-closed semantics", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 300,
     n_offspring_per_family = 4,
@@ -174,25 +174,25 @@ test_that("scenario contract locks incomplete and reference-sibling-only fail-cl
     drop = FALSE
   ]
   one_ref_sib <- sim$ref_sibs[!duplicated(sim$ref_sibs$family_id), , drop = FALSE]
-  one_parent_supported <- suppressMessages(sibswift_check_references(
+  one_parent_supported <- suppressMessages(check_reference_records(
     sim$genotype,
     one_parent,
     one_parent_two_ref_sibs,
     min_effective_markers = 20L
   ))
-  one_parent_provisional <- suppressMessages(sibswift_check_references(
+  one_parent_provisional <- suppressMessages(check_reference_records(
     sim$genotype,
     one_parent,
     one_ref_sib,
     min_effective_markers = 20L
   ))
-  ref_sib_only_one <- suppressMessages(sibswift_check_references(
+  ref_sib_only_one <- suppressMessages(check_reference_records(
     sim$genotype,
     parents = NULL,
     ref_sibs = one_ref_sib,
     min_effective_markers = 20L
   ))
-  ref_sib_only_three <- suppressMessages(sibswift_check_references(
+  ref_sib_only_three <- suppressMessages(check_reference_records(
     sim$genotype,
     parents = NULL,
     ref_sibs = sim$ref_sibs,
@@ -223,7 +223,7 @@ test_that("scenario contract locks strong 0P+2O full-sib evidence as provisional
     family_id = "F1",
     stringsAsFactors = FALSE
   )
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype,
     parents = NULL,
     ref_sibs = ref_sibs,

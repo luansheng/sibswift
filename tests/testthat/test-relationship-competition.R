@@ -1,7 +1,7 @@
 # test-relationship-competition.R — Full-family FS/PHS/MHS/U competition
 
 .relationship_test_scenario <- function(seed = 20260728L, n_ref_sibs = 3L) {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 8,
     n_snps = 300,
     n_offspring_per_family = 5,
@@ -57,7 +57,7 @@ test_that("single-parent-only evidence is structurally non-identifiable and neve
     sire_id = "S1",
     dam_id = NA_character_
   )
-  result <- suppressMessages(sibswift_assign(genotype = genotype, parents = parents, test_ids = "T1",
+  result <- suppressMessages(assign_families(genotype = genotype, parents = parents, test_ids = "T1",
                                population_af = rep(0.5, 4), error_rate = 0.01, reference_policy = "none",
                                backend = "R", control = list(tau_known_bf = -Inf, tau_gap_bf = -Inf,
                                  tau_relation_bf = -Inf, min_effective_markers = 0, max_conflict = 1)))
@@ -149,7 +149,7 @@ test_that("near-tied relationship alternatives use stable hypothesis order", {
 
 test_that("full-family relationship competition rejects held-out half-sibs", {
   scenario <- .relationship_test_scenario()
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype = scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,
@@ -174,7 +174,7 @@ test_that("full-family relationship competition rejects held-out half-sibs", {
 test_that("R and compiled relationship likelihoods are numerically equivalent", {
   scenario <- .relationship_test_scenario(seed = 20260729L)
   run <- function(backend) {
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       genotype = scenario$genotype,
       parents = scenario$parents,
       ref_sibs = scenario$ref_sibs,

@@ -28,16 +28,16 @@
 
 test_that("fs and fs_hs derive the same rows as filtered all", {
   fixture <- .fs_output_fixture()
-  all <- sibswift_reconstruct_sibs(
+  all <- reconstruct_sibships(
     fixture$g, fixture$p, pairs = "all", n_cores = 1L, verbose = FALSE
   )
-  fs <- sibswift_reconstruct_sibs(
+  fs <- reconstruct_sibships(
     fixture$g, fixture$p, pairs = "fs", n_cores = 1L, verbose = FALSE
   )
-  fs_hs <- sibswift_reconstruct_sibs(
+  fs_hs <- reconstruct_sibships(
     fixture$g, fixture$p, pairs = "fs_hs", n_cores = 1L, verbose = FALSE
   )
-  none <- sibswift_reconstruct_sibs(
+  none <- reconstruct_sibships(
     fixture$g, fixture$p, pairs = "none", n_cores = 1L, verbose = FALSE
   )
 
@@ -78,7 +78,7 @@ test_that("empty, singleton and fully unconfirmed outputs keep typed empties", {
   )
   p <- stats::setNames(rep(0.5, 4L), colnames(singleton))
   for (mode in c("fs", "fs_hs", "all")) {
-    fit <- sibswift_reconstruct_sibs(
+    fit <- reconstruct_sibships(
       singleton, p, pairs = mode, n_cores = 1L, verbose = FALSE
     )
     expect_identical(
@@ -89,7 +89,7 @@ test_that("empty, singleton and fully unconfirmed outputs keep typed empties", {
     expect_type(fit$pairs$relation_status, "character")
     expect_identical(nrow(fit$pairs), 0L)
   }
-  none <- sibswift_reconstruct_sibs(
+  none <- reconstruct_sibships(
     singleton, p, pairs = "none", n_cores = 1L, verbose = FALSE
   )
   expect_null(none$pairs)
@@ -112,10 +112,10 @@ test_that("empty, singleton and fully unconfirmed outputs keep typed empties", {
     dimnames = list(sprintf("I%03d", 1:n), sprintf("M%03d", 1:m))
   )
   p <- stats::setNames(p, colnames(unconfirmed))
-  fs <- sibswift_reconstruct_sibs(
+  fs <- reconstruct_sibships(
     unconfirmed, p, pairs = "fs", n_cores = 1L, verbose = FALSE
   )
-  fs_hs <- sibswift_reconstruct_sibs(
+  fs_hs <- reconstruct_sibships(
     unconfirmed, p, pairs = "fs_hs", n_cores = 1L, verbose = FALSE
   )
   expect_identical(nrow(fs$pairs), 0L)
@@ -143,13 +143,13 @@ test_that("a fully confirmed cohort keeps fs_hs and all rows canonical", {
     dimnames = list(sprintf("I%03d", 1:n), sprintf("M%03d", 1:m))
   )
   p <- stats::setNames(p, colnames(g))
-  fs <- sibswift_reconstruct_sibs(
+  fs <- reconstruct_sibships(
     g, p, pairs = "fs", n_cores = 1L, verbose = FALSE
   )
-  fs_hs <- sibswift_reconstruct_sibs(
+  fs_hs <- reconstruct_sibships(
     g, p, pairs = "fs_hs", n_cores = 1L, verbose = FALSE
   )
-  all <- sibswift_reconstruct_sibs(
+  all <- reconstruct_sibships(
     g, p, pairs = "all", n_cores = 1L, verbose = FALSE
   )
   expect_identical(nrow(fs$pairs), 28L)
@@ -178,7 +178,7 @@ test_that("a small budget rejects realized fs and fs_hs output before building i
       .package = test_pkg_name()
     )
     message <- tryCatch(
-      sibswift_reconstruct_sibs(
+      reconstruct_sibships(
         fixture$g, fixture$p, pairs = mode, n_cores = 1L,
         control = list(working_bytes = budget), verbose = FALSE
       ),
@@ -205,7 +205,7 @@ test_that("all rejects its known output before core inference", {
     .package = test_pkg_name()
   )
   expect_error(
-    sibswift_reconstruct_sibs(
+    reconstruct_sibships(
       fixture$g, fixture$p, pairs = "all", n_cores = 1L,
       control = list(working_bytes = initial$estimated_bytes - 1),
       verbose = FALSE

@@ -1,6 +1,6 @@
 Package: sibswift
 Title: Sibship Reconstruction and Parentage Assignment from SNP Data
-Version: 0.4.0.9000
+Version: 0.5.0
 Authors@R:
     person("Sheng", "Luan", email = "luansheng@foxmail.com",
            role = c("aut", "cre"))
@@ -18,14 +18,16 @@ Description: Provides sibship reconstruction and parentage assignment from SNP
     from same-generation offspring without registered parents or reference
     families. Includes input preflight, marker-error estimation, quality
     control, result validation and export, pure R reference implementations,
-    and optional native C++ acceleration.
+    and compiled C++ numerical kernels; core analyses require compiled kernels
+    by default.
 License: GPL-3
 SystemRequirements: A C++ compiler, GNU make, and a BLAS and LAPACK
-    implementation (R supplies one). Optional: OpenMP for native acceleration,
-    and sha256sum, strings and objdump for native-build inspection. The native
-    reduction, pair and split kernels use capability checks and per-process
-    numerical probes on documented x86_64 Linux toolchains; other platforms use
-    the pure R path.
+    implementation (R supplies one). OpenMP is optional. Candidate scoring,
+    ordinary score kernels, and FS reduction/pair/split require native symbols
+    by default, including H3 family-model construction. An unavailable required
+    symbol or unsafe build stops the analysis with toolchain guidance. backend = "R"
+    selects the pure R numerical reference, and numerical agreement is verified
+    in the package test suite.
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3

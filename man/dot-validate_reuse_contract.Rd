@@ -20,13 +20,13 @@
 \arguments{
 \item{reference_check}{A furnished \code{sibswift_reference_check} object.}
 
-\item{genotype}{The genotype matrix supplied to \code{sibswift_assign()}.}
+\item{genotype}{The genotype matrix supplied to \code{assign_families()}.}
 
-\item{parents}{The registered parents supplied to \code{sibswift_assign()}.}
+\item{parents}{The registered parents supplied to \code{assign_families()}.}
 
-\item{ref_sibs}{The reference siblings supplied to \code{sibswift_assign()}.}
+\item{ref_sibs}{The reference siblings supplied to \code{assign_families()}.}
 
-\item{candidate_parents}{The candidate catalog supplied to \code{sibswift_assign()}.}
+\item{candidate_parents}{The candidate catalog supplied to \code{assign_families()}.}
 
 \item{population_af}{The caller's \code{population_af}, or \code{NULL}.}
 
@@ -42,7 +42,7 @@
 The input ref_check, invisibly.
 }
 \description{
-Called only when \code{sibswift_assign()} receives both \code{reference_check} and
+Called only when \code{assign_families()} receives both \code{reference_check} and
 \code{candidate_parents}. Every item in the reference check's versioned source
 record is compared with the materials supplied here before any scoring:
 marker axis, frozen reference genotypes, registered parents, reference

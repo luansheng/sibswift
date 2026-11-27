@@ -162,7 +162,7 @@
   }
   catalog <- .accept_catalog(scenario)
   result <- withr::with_options(option_set, {
-    suppressMessages(sibswift_assign(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
+    suppressMessages(assign_families(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
                        ref_sibs, test_ids = scenario$test_ids, candidate_parents = catalog,
                      population_af = scenario$population_af, error_rate = scenario$error_rate,
                      family_prior = scenario$family_prior, unknown_prior = scenario$unknown_prior,
@@ -470,7 +470,7 @@ test_that("screened refuses a layout that assembles the full rectangle", {
   catalog <- .accept_catalog(scenario)
   expect_error(
     withr::with_options(list(sibswift.x_scope = "screened"), {
-      suppressMessages(sibswift_assign(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
+      suppressMessages(assign_families(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
                          ref_sibs, test_ids = scenario$test_ids, candidate_parents = catalog,
                        population_af = scenario$population_af, error_rate = scenario$error_rate,
                        family_prior = scenario$family_prior, unknown_prior = scenario$unknown_prior,

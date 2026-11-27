@@ -2,8 +2,8 @@
 #'
 #' Enumerate role-compatible sire and dam pairs and score every pair against
 #' every test individual with the same posterior-predictive Bayes-factor kernel
-#' used by sibswift-X. This entry point requires no registered families or
-#' reference siblings. It reports candidate discovery and uncertainty
+#' used by the assignment pipeline. This entry point requires no registered
+#' families or reference siblings. It reports candidate discovery and uncertainty
 #' diagnostics; it does not register a registered family, assign a `family_id`, or
 #' independently confirm a final parent pair.
 #'
@@ -40,12 +40,21 @@
 #'   frequencies (the allele counted by dosage `2`), one value per marker, in
 #'   `[0, 1]`. This is not the `reference_allele` and not the folded
 #'   minor-allele frequency. Named values are aligned by marker ID; an unnamed
-#'   vector must follow marker column order. If `NULL`, frequencies are
-#'   estimated only from candidate-parent rows; test individuals and other
-#'   genotype rows are excluded. The candidate roster is then an unvalidated
-#'   and potentially unrepresentative frequency reference. After QC, subset by
-#'   retained marker names.
-#' @param error_rate Scalar or marker-length vector of genotyping error rates.
+#'   vector must follow marker column order. An unnamed scalar is broadcast to
+#'   every marker; a named scalar is not broadcast and must name every marker
+#'   or the call errors. If `NULL`, frequencies are estimated only from
+#'   candidate-parent rows; test individuals and other genotype rows are
+#'   excluded. The candidate roster is then an unvalidated and potentially
+#'   unrepresentative frequency reference. After QC, subset by retained marker
+#'   names.
+#' @param error_rate Scalar or marker-length vector of genotyping error rates in
+#'   `[0, 1]`. `0` requests an error-free likelihood model. In that mode an
+#'   observed genotype that is impossible under every candidate can make a log
+#'   likelihood or Bayes factor `-Inf`. A gap can then be `-Inf` or `Inf`, while
+#'   `-Inf - (-Inf)` is `NA`. These are arithmetic boundary indicators, not
+#'   posterior probabilities or evidence that the search failed. The call emits
+#'   a warning when any supplied rate is zero. Use a positive rate or
+#'   marker-error estimates for finite diagnostics.
 #' @param top_k Number of candidate pairs to retain per test individual.
 #' @param tau_known_bf Minimum candidate-pair-versus-unknown log Bayes factor.
 #' @param tau_gap_bf Minimum raw and multiplicity-corrected log Bayes-factor gap
@@ -61,16 +70,20 @@
 #'   discovery check, not a calibrated false-positive probability.
 #' @param min_effective_markers Minimum number of informative markers required
 #'   for a clean candidate.
-#' @param backend Computation backend. `"auto"` uses the compiled kernel when
-#'   available, `"R"` uses the reference implementation, and `"cpp"` requires
-#'   the compiled kernel. A build compiled with relaxed floating-point settings
-#'   (for example `-ffast-math`) is installable, but these numerical native
-#'   kernels are disabled: `"auto"` runs the R path and `"cpp"` stops with an
-#'   error.
+#' @param backend Computation backend. `"auto"` (the default) requires the
+#'   compiled kernel; `"cpp"` explicitly requests the same kernel; and `"R"`
+#'   selects the pure-R numerical reference. If the required symbol is not
+#'   loaded, the package was compiled with relaxed floating-point settings
+#'   (for example `-ffast-math`), or the native build is otherwise unavailable,
+#'   both `"auto"` and `"cpp"` stop with a toolchain-oriented error. The
+#'   candidate-parent kernel and score options retain their own controls; for
+#'   a fully pure-R comparison, set them together:
+#'   `options(sibswift.candidate_kernel = "R",
+#'   sibswift.score_backend = "R", sibswift.h3_family_model = "r")`.
 #' @param n_cores Number of candidate-block and decision lanes. `1L` runs the
 #'   serial path. Parallel dispatch preserves candidate order, ties, and
 #'   decision outputs and follows the same nesting and backend rules as
-#'   [sibswift_assign()].
+#'   [assign_families()].
 #' @param store_full_matrices Logical. `FALSE` uses bounded aggregation and does
 #'   not retain test-by-candidate matrices. `TRUE` retains the full matrices.
 #'   Both layouts examine the same complete candidate set and return the same
@@ -85,6 +98,8 @@
 #'   `O(N_test * N_pair * N_marker)` scoring work.
 #' @return An object of class `sibswift_parent_pair_discovery`, containing:
 #'   \describe{
+#'     \item{schema_version}{Integer output-structure version (`1L`).}
+#'     \item{package_version}{Package version that produced the result.}
 #'     \item{discovery}{One row per test individual, with `candidate_id`,
 #'       `sire_id`, `dam_id`, `discovery_status`, evidence gaps, conflict and
 #'       marker diagnostics, and descriptive cohort support. `CANDIDATE` means
@@ -112,7 +127,7 @@
 #'   }
 #' @family assignment
 #' @examples
-#' sim <- simulate_sibswift_data(n_families = 2, n_snps = 100, seed = 1)
+#' sim <- simulate_sibship_data(n_families = 2, n_snps = 100, seed = 1)
 #' parent_ids <- c(sim$parents$sire_id, sim$parents$dam_id)
 #' candidates <- structure(
 #'   data.frame(
@@ -123,7 +138,7 @@
 #'   class = c("sibswift_candidate_parents", "data.frame"),
 #'   geno = sim$genotype[parent_ids, , drop = FALSE]
 #' )
-#' pairs <- sibswift_discover_parent_pairs(
+#' pairs <- discover_parent_pairs(
 #'   sim$genotype,
 #'   candidates,
 #'   test_ids = sim$ref_sibs$individual_id[1],
@@ -133,7 +148,7 @@
 #' pairs$discovery
 #' pairs$topk[[1]]
 #' @export
-sibswift_discover_parent_pairs <- function(
+discover_parent_pairs <- function(
     genotype, candidate_parents, test_ids = NULL,
     population_af = NULL, error_rate = 0.001, top_k = 5L,
     tau_known_bf = log(100), tau_gap_bf = log(10),
@@ -143,6 +158,10 @@ sibswift_discover_parent_pairs <- function(
     cross_multiplicity_correction = c("log_n", "none"),
     cross_block_bytes = NULL) {
   backend <- match.arg(backend)
+  # As in assign_families(), every native error in this call names the complete
+  # pure-R recipe, including the candidate and H3 component options.
+  recipe_context <- .native_message_context_begin()
+  on.exit(.native_message_context_end(recipe_context), add = TRUE)
   .native_fp_admit(backend, "parent-pair discovery")
   .native_fp_admit_score_option("parent-pair discovery")
   cross_multiplicity_correction <- match.arg(cross_multiplicity_correction)
@@ -166,9 +185,19 @@ sibswift_discover_parent_pairs <- function(
   candidate_parents <- input$candidate_parents
   population_af <- input$population_af
   error_rate <- input$error_rate
+  if (any(error_rate == 0)) {
+    cli::cli_warn(c(
+      "`error_rate = 0` requests an error-free likelihood model.",
+      "i" = paste0(
+        "Zero-probability observations can produce `-Inf`, `Inf` or `NA` ",
+        "diagnostic gaps; these are arithmetic boundary values, not ",
+        "posterior probabilities."
+      )
+    ))
+  }
 
   n_cores_requested <- as.integer(n_cores)
-  .parallel_guard(n_cores_requested, "sibswift_discover_parent_pairs()")
+  .parallel_guard(n_cores_requested, "discover_parent_pairs()")
   n_cores <- .resolve_cores(n_cores_requested)
   .parallel_hint_cores(n_cores)
   saved_workers <- .parallel_scope_begin(
@@ -306,6 +335,8 @@ sibswift_discover_parent_pairs <- function(
   )
 
   result <- list(
+    schema_version = .sibswift_schema_version,
+    package_version = .pkg_version(),
     discovery = .pair_discovery_table(
       assignment = cross_final$decisions$assignment,
       individual = summary$individual,
@@ -508,4 +539,154 @@ sibswift_discover_parent_pairs <- function(
   out$supporting_individual_ids <- candidates$supporting_individual_ids
   rownames(out) <- NULL
   out
+}
+
+#' Print method for sibswift_parent_pair_discovery
+#'
+#' @param x A `sibswift_parent_pair_discovery` object.
+#' @param ... Additional arguments (ignored).
+#' @return `x`, invisibly.
+#' @family assignment
+#' @export
+print.sibswift_parent_pair_discovery <- function(x, ...) {
+  print(summary(x), ...)
+  invisible(x)
+}
+
+#' Summary method for sibswift_parent_pair_discovery
+#'
+#' @param object A `sibswift_parent_pair_discovery` object.
+#' @param ... Additional arguments (ignored).
+#' @return A `sibswift_discovery_summary` object. The method itself does not
+#'   write to the console; use [print.sibswift_discovery_summary()] for display.
+#' @details `n_candidate` counts test individuals whose `discovery_status` is
+#'   `CANDIDATE`, and `n_uncertain` counts those with `UNCERTAIN`. Neither count
+#'   is an assignment, pedigree registration or independent confirmation.
+#'   `rejection_counts` covers only `UNCERTAIN` rows and is not mutually
+#'   exclusive: one individual can carry several semicolon-separated reasons.
+#'   The numeric summaries count non-finite values as missing, which matters
+#'   for an error-free likelihood model where a diagnostic gap can be `-Inf`,
+#'   `Inf` or `NA`.
+#' @family assignment
+#' @export
+summary.sibswift_parent_pair_discovery <- function(object, ...) {
+  discovery <- object$discovery
+  status <- as.character(discovery$discovery_status)
+  uncertain <- status == "UNCERTAIN"
+  rejection_counts <- .discovery_rejection_counts(discovery, uncertain)
+  structure(list(
+    schema_version = object$schema_version,
+    package_version = object$package_version,
+    model = object$params$model,
+    search_status = object$params$search_status,
+    n_individuals = nrow(discovery),
+    n_candidate = sum(status == "CANDIDATE"),
+    n_uncertain = sum(uncertain),
+    n_examined = as.integer(object$params$n_examined),
+    n_pool_sire = as.integer(object$params$n_pool_sire),
+    n_pool_dam = as.integer(object$params$n_pool_dam),
+    n_markers = as.integer(object$params$n_markers),
+    top_k = as.integer(object$params$top_k),
+    status_counts = table(factor(
+      status,
+      levels = c("CANDIDATE", "UNCERTAIN")
+    )),
+    rejection_counts = rejection_counts,
+    rejection_counts_note = paste0(
+      "One individual can contribute more than one reason; counts are not ",
+      "mutually exclusive. UNCERTAIN means insufficient evidence for a clean ",
+      "candidate, not proof that the pair is absent or unrelated."
+    ),
+    cross_vs_unknown_log_bf = .assignment_summary_numeric(
+      discovery$cross_vs_unknown_log_bf
+    ),
+    pair_gap_log_bf = .assignment_summary_numeric(discovery$pair_gap_log_bf),
+    pair_gap_corrected_log_bf = .assignment_summary_numeric(
+      discovery$pair_gap_corrected_log_bf
+    ),
+    relation_gap_log_bf = .assignment_summary_numeric(
+      discovery$relation_gap_log_bf
+    ),
+    frequency_source = object$params$background_metadata$frequency_source,
+    backend = object$params$backend_used,
+    n_cores_requested = as.integer(object$params$n_cores_requested),
+    n_cores = as.integer(object$params$n_cores)
+  ), class = "sibswift_discovery_summary")
+}
+
+.discovery_rejection_counts <- function(discovery, uncertain) {
+  reasons <- unlist(
+    strsplit(
+      as.character(discovery$reject_reason[uncertain]),
+      ";",
+      fixed = TRUE
+    ),
+    use.names = FALSE
+  )
+  reasons <- trimws(reasons)
+  reasons <- reasons[!is.na(reasons) & nzchar(reasons)]
+  if (!length(reasons)) {
+    return(data.frame(
+      reason = character(),
+      n_individuals = integer(),
+      stringsAsFactors = FALSE
+    ))
+  }
+  counts <- table(reasons)
+  out <- data.frame(
+    reason = names(counts),
+    n_individuals = as.integer(counts),
+    stringsAsFactors = FALSE
+  )
+  rownames(out) <- NULL
+  out
+}
+
+#' @rdname summary.sibswift_parent_pair_discovery
+#' @param x A `sibswift_discovery_summary` object.
+#' @param ... Additional arguments (ignored).
+#' @export
+print.sibswift_discovery_summary <- function(x, ...) {
+  cli::cli_h1(paste(.brand(), "Parent-Pair Discovery Summary"))
+  cli::cli_text(
+    paste0(
+      "Individuals: {x$n_individuals}; candidate: {x$n_candidate}; ",
+      "uncertain: {x$n_uncertain}; examined candidate pairs: {x$n_examined}."
+    )
+  )
+  cli::cli_text(
+    paste0(
+      "Candidate parents: {x$n_pool_sire} sires and {x$n_pool_dam} dams; ",
+      "markers: {x$n_markers}; top-k retained per individual: {x$top_k}."
+    )
+  )
+  cli::cli_text(paste0(
+    "CANDIDATE means every evidence check passed. UNCERTAIN retains the ",
+    "leading pair when available but reports failed checks. Neither status ",
+    "is an assignment, pedigree registration or independent confirmation."
+  ))
+  cli::cli_h2("Status counts")
+  print(x$status_counts)
+  cli::cli_h2("Reasons for UNCERTAIN (not mutually exclusive)")
+  if (nrow(x$rejection_counts)) {
+    print(x$rejection_counts)
+  } else {
+    cli::cli_text("None.")
+  }
+  cli::cli_h2("Candidate-pair vs unsampled log Bayes factor")
+  cli::cli_text(.format_summary_numeric(x$cross_vs_unknown_log_bf))
+  cli::cli_h2("Pair gap log Bayes factor (not a probability)")
+  cli::cli_text(.format_summary_numeric(x$pair_gap_log_bf))
+  cli::cli_h2("Multiplicity-corrected pair gap")
+  cli::cli_text(.format_summary_numeric(x$pair_gap_corrected_log_bf))
+  cli::cli_h2("Full-sib vs relationship-alternative gap")
+  cli::cli_text(.format_summary_numeric(x$relation_gap_log_bf))
+  cli::cli_text(
+    paste0(
+      "Model: {x$model}; search: {x$search_status}; frequency source: ",
+      "{x$frequency_source}; backend: {x$backend}; n_cores: {x$n_cores} ",
+      "(requested {x$n_cores_requested})."
+    )
+  )
+  invisible(x)
 }

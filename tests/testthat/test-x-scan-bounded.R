@@ -240,7 +240,7 @@ if (nzchar(Sys.getenv("R_COVR"))) {
     env$columns <- list()
   }
   run <- function() {
-    sibswift_assign(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
+    assign_families(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
       ref_sibs, test_ids = scenario$test_ids, candidate_parents = candidates,
     population_af = scenario$population_af, error_rate = error_rate, top_k = top_k,
     family_prior = if (priors) c(F1 = 0.45, F2 = 0.45) else NULL, unknown_prior = if (
@@ -914,8 +914,14 @@ test_that("the bounded layout matches the full layout at every block width", {
     .b2_expect_blocks(bounded, n_cand, min(columns, n_cand))
     .b2_expect_same(full, bounded, label)
     for (field in params) {
+      left <- full$params[[field]]
+      right <- bounded$params[[field]]
+      if (identical(field, "native_status")) {
+        left <- strip_native_counts_status(left)
+        right <- strip_native_counts_status(right)
+      }
       expect_true(
-        .b2_same(full$params[[field]], bounded$params[[field]]),
+        .b2_same(left, right),
         info = paste(label, "param", field)
       )
     }
@@ -1433,6 +1439,12 @@ test_that("the exact comparator rejects a last-bit full-path posterior", {
   family_ids <- colnames(score)
   n <- length(test_ids)
   m <- length(family_ids)
+  # Open the run scope a public entry opens, so the returned `n_cores` is the
+  # widest dispatch this call actually made, not an earlier test's dispatch or
+  # the caller's request. `.decide_bounded()` reaches `.parallel_map_blocks()`
+  # with one block per lane.
+  saved_workers <- .parallel_scope_begin(n_cores)
+  on.exit(.parallel_scope_end(saved_workers), add = TRUE)
   fill <- function(value, type = "double") {
     out <- matrix(
       rep(value, n * m),
@@ -1444,7 +1456,7 @@ test_that("the exact comparator rejects a last-bit full-path posterior", {
     out
   }
   empty_slots <- matrix(0, nrow = n, ncol = 0L)
-  .decide_bounded(
+  result <- .decide_bounded(
     test_ids = test_ids,
     family_ids = family_ids,
     top_k = 2L,
@@ -1498,9 +1510,20 @@ test_that("the exact comparator rejects a last-bit full-path posterior", {
     n_cores = n_cores,
     posterior = NULL
   )
+  result$n_cores <- .parallel_workers_used()
+  result
+}
+
+# The lane counts the two bounded-decision tests compare: always two, plus
+# whatever this session allows for three and four lanes. `test_lanes()` caps
+# both at the same `test_core_limit()`, so the unique vector is the same one
+# each test used before the shared helper.
+.b2_lane_counts <- function() {
+  unique(c(2L, test_lanes(3L), test_lanes(4L))) # nolint: object_usage_linter. # test helper
 }
 
 test_that("the bounded decision keeps signed zero, NA, NaN and infinities across lanes", {
+  test_socket_library()
   testthat::skip_if(
     .resolve_cores(2L) < 2L,
     "parallel dispatch is off in this session"
@@ -1510,6 +1533,7 @@ test_that("the bounded decision keeps signed zero, NA, NaN and infinities across
     right = c(2, -0, 1, NA, -Inf, -Inf, 1, 0, 1, 0)
   )
   serial <- .b2_decide(score)
+  expect_identical(serial$n_cores, 1L)
   # The fixture's own outcomes first, so the lane comparison is tied to
   # values a reader can check by eye. Row 2 is the +0/-0 pair: the tie falls to
   # the byte order of the family IDs, and both signed zeros reach the row.
@@ -1525,17 +1549,21 @@ test_that("the bounded decision keeps signed zero, NA, NaN and infinities across
   expect_identical(serial$assignment$top1_family[[7L]], "F1")
   expect_identical(1 / serial$assignment$top1_score[[8L]], -Inf)
   expect_identical(1 / serial$assignment$top2_score[[8L]], Inf)
-  for (n in unique(c(2L, test_lanes(3L), test_lanes(4L)))) {
+  for (n in .b2_lane_counts()) {
     lanes <- .b2_decide(score, n_cores = n)
     expect_true(
       .b2_same(serial$assignment, lanes$assignment),
       info = paste(n, "lanes: assignment")
     )
     expect_identical(serial$topk, lanes$topk)
+    # `.parallel_workers_used()` reads the widest dispatch the call actually
+    # made, so the lane comparison above is not a second serial run.
+    expect_identical(lanes$n_cores, n)
   }
 })
 
 test_that("the bounded layout returns identical values at one, two and four lanes", {
+  test_socket_library()
   testthat::skip_if(
     .resolve_cores(2L) < 2L,
     "parallel dispatch is off in this session"
@@ -1557,7 +1585,7 @@ test_that("the bounded layout returns identical values at one, two and four lane
     serial$assignment$top1_score[[tie_row]],
     serial$assignment$top2_score[[tie_row]]
   )
-  for (n in unique(c(2L, test_lanes(3L), test_lanes(4L)))) {
+  for (n in .b2_lane_counts()) {
     lanes <- .b2_assign(scenario, budget, n_cores = n, trace = TRUE)
     expect_true(
       .b2_same(serial$assignment, lanes$assignment),
@@ -1573,6 +1601,8 @@ test_that("the bounded layout returns identical values at one, two and four lane
     # traces mean the dispatch neither moved nor repeated a block.
     expect_identical(attr(serial, "trace"), attr(lanes, "trace"))
     expect_identical(lanes$params$n_cores_requested, n)
+    # `params$n_cores` is the widest dispatch the call actually made, not the
+    # request, so this is the parallel proof for the comparison above.
     expect_identical(lanes$params$n_cores, n)
   }
 })
@@ -1598,13 +1628,16 @@ test_that("the full layout dispatches its blocks without changing a value", {
   # Record the process that scores each block, so the comparison below is
   # tied to a dispatch that actually reached the workers rather than to a
   # value that a serial route could also have produced.
-  pids_file <- tempfile("full-lane-pids-")
+  pids_dir <- tempfile("full-lane-pids-")
+  dir.create(pids_dir)
+  withr::defer(unlink(pids_dir, recursive = TRUE))
   original_piece_fun <- .cross_piece_fun
   testthat::local_mocked_bindings(
     .cross_piece_fun = function(context) {
       piece <- original_piece_fun(context)
       function(task) {
-        cat(Sys.getpid(), "\n", file = pids_file, append = TRUE)
+        worker <- as.character(Sys.getpid())
+        writeLines(worker, file.path(pids_dir, worker))
         piece(task)
       }
     },
@@ -1614,7 +1647,7 @@ test_that("the full layout dispatches its blocks without changing a value", {
   expect_identical(lanes$params$x_layout, "full")
   expect_identical(lanes$params$n_cores_requested, 2L)
   expect_identical(lanes$params$n_cores, 2L)
-  workers <- unique(scan(pids_file, what = integer(), quiet = TRUE))
+  workers <- unique(as.integer(list.files(pids_dir)))
   expect_gte(length(workers), 2L)
   expect_false(Sys.getpid() %in% workers)
   # The run record is the one place the lane count may differ: the call and the
@@ -1664,7 +1697,12 @@ test_that("a block that fails aborts the scan instead of returning a partial res
     },
     .package = test_pkg_name()
   )
-  if (.Platform$OS.type == "windows") {
+  backend <- .parallel_backend()
+  uses_fork <- identical(backend, "fork") ||
+    (identical(backend, "auto") && .parallel_can_fork())
+  if (!uses_fork) {
+    # A socket worker loads a fresh namespace and cannot inherit this mock.
+    # Exercise the same failure propagation in the calling process instead.
     testthat::local_mocked_bindings(
       .parallel_map = function(index, fun, n_cores, task_sizes = NULL,
                                     wrap = FALSE) {
@@ -1706,12 +1744,32 @@ test_that("the scan refuses a second round of workers inside a worker", {
   )))
 })
 
+# Shared PSOCK bootstrap for tests that inspect the package's socket state.
+# `test_socket_library()` must already have run in the calling test; this helper
+# only sets the two switches and returns the state env. The cluster is released
+# at test exit unless `release = FALSE`, which is reserved for the test whose
+# subject is release-on-error.
+.b2_psock_state <- function(score_backend = TRUE, release = TRUE,
+                            env = parent.frame()) {
+  switches <- list(sibswift.parallel_backend = "psock")
+  if (isTRUE(score_backend)) {
+    switches$sibswift.score_backend <- "R"
+  }
+  withr::local_options(switches, .local_envir = env)
+  state <- getFromNamespace(".parallel_state", test_pkg_name()) # nolint: object_usage_linter. # test helper
+  if (isTRUE(release)) {
+    withr::defer(
+      getFromNamespace(".parallel_release_cluster", test_pkg_name())(), # nolint: object_usage_linter. # test helper
+      envir = env
+    )
+  }
+  state
+}
+
 test_that("the socket context carries only the test rows", {
   test_socket_library()
   lanes <- test_lanes(2L)
-  withr::local_options(sibswift.parallel_backend = "psock")
-  state <- getFromNamespace(".parallel_state", test_pkg_name())
-  withr::defer(getFromNamespace(".parallel_release_cluster", test_pkg_name())())
+  state <- .b2_psock_state(score_backend = FALSE)
   scenario <- .b2_scenario()
   candidates <- .b2_pairs(scenario)
   n_test <- length(scenario$test_ids)
@@ -1836,12 +1894,8 @@ test_that("a worker is sent its block's parent rows, not the candidate catalog",
   test_socket_library()
   lanes <- test_lanes(2L)
   testthat::skip_if(lanes < 2L, "parallel dispatch is off in this session")
-  withr::local_options(
-    sibswift.score_backend = "R",
-    sibswift.parallel_backend = "psock"
-  )
-  state <- getFromNamespace(".parallel_state", test_pkg_name())
-  withr::defer(getFromNamespace(".parallel_release_cluster", test_pkg_name())())
+  state <- .b2_psock_state()
+  key_before <- state$psock_key
   scenario <- .b2_scenario()
   n_test <- length(scenario$test_ids)
   n_marker <- ncol(scenario$genotype)
@@ -1878,6 +1932,11 @@ test_that("a worker is sent its block's parent rows, not the candidate catalog",
     budget = budget,
     lanes = lanes
   )
+  # A socket-worker test has to prove a socket worker ran: the scan must have
+  # exported a new context to a live cluster. Without this, a silent serial
+  # fallback would leave the wire checks below looking at a plain task list.
+  expect_gt(state$psock_key, key_before)
+  expect_gte(state$cluster_size, lanes)
   expect_gte(length(scan$seen), 2L)
   tasks <- unlist(lapply(scan$seen, `[[`, "tasks"), recursive = FALSE)
   expect_identical(length(tasks), n_cand)
@@ -2047,7 +2106,11 @@ test_that("a batch releases its blocks before the next dispatch", {
   )
 })
 
-test_that("warnings name the global candidate block across batches", {
+# Fork-only fixture shared by the warning-tag and error-tag tests. It applies
+# the same two skips and fork options both tests used, then returns the serial
+# block table and a runner that dispatches those blocks at the requested lane
+# count. Each test keeps its own sentinel injection and assertions.
+.b2_fork_block_fixture <- function(env = parent.frame()) {
   testthat::skip_if(
     .resolve_cores(2L) < 2L,
     "parallel dispatch is off in this session"
@@ -2057,8 +2120,11 @@ test_that("warnings name the global candidate block across batches", {
     "the fork backend is unavailable, so the worker mock cannot be tested"
   )
   withr::local_options(
-    sibswift.score_backend = "R",
-    sibswift.parallel_backend = "fork"
+    list(
+      sibswift.score_backend = "R",
+      sibswift.parallel_backend = "fork"
+    ),
+    .local_envir = env
   )
   scenario <- .b2_scenario()
   candidates <- .b2_pairs(scenario)
@@ -2086,7 +2152,13 @@ test_that("warnings name the global candidate block across batches", {
       n_cores = n_cores
     )
   }
-  blocks <- run(1L)$blocks
+  list(run = run, blocks = run(1L)$blocks)
+}
+
+test_that("warnings name the global candidate block across batches", {
+  fixture <- .b2_fork_block_fixture()
+  run <- fixture$run
+  blocks <- fixture$blocks
   expect_gte(nrow(blocks), 3L)
   # Blocks 1 and 3 fall in different batches and at the same position in each:
   # their batch-local task tags are both 1.
@@ -2143,45 +2215,9 @@ test_that("warnings name the global candidate block across batches", {
 })
 
 test_that("a failing block names its global number and candidate columns", {
-  testthat::skip_if(
-    .resolve_cores(2L) < 2L,
-    "parallel dispatch is off in this session"
-  )
-  testthat::skip_if_not(
-    .parallel_can_fork(),
-    "the fork backend is unavailable, so the worker mock cannot be tested"
-  )
-  withr::local_options(
-    sibswift.score_backend = "R",
-    sibswift.parallel_backend = "fork"
-  )
-  scenario <- .b2_scenario()
-  candidates <- .b2_pairs(scenario)
-  n_test <- length(scenario$test_ids)
-  n_marker <- ncol(scenario$genotype)
-  n_cand <- nrow(candidates)
-  budget <- .b2_budget(
-    2L, n_test, n_marker, n_cand = n_cand, posterior = FALSE
-  )
-  state_bytes <- .cross_state_peak_bytes(
-    n_test, 5L, n_cand, n_groups = 0L
-  )
-  run <- function(n_cores) {
-    .run_cross_blocks(
-      genotype = scenario$genotype,
-      candidates = candidates,
-      test_ids = scenario$test_ids,
-      error_rate = rep(0.01, n_marker),
-      population_af = scenario$population_af,
-      backend = "R",
-      cross_block_bytes = budget,
-      layout = "bounded",
-      state_bytes = state_bytes,
-      skip_conflict = TRUE,
-      n_cores = n_cores
-    )
-  }
-  blocks <- run(1L)$blocks
+  fixture <- .b2_fork_block_fixture()
+  run <- fixture$run
+  blocks <- fixture$blocks
   fail_id <- blocks$first_family_id[[3L]]
   original <- .cross_parents
   testthat::local_mocked_bindings(
@@ -2217,6 +2253,7 @@ test_that("a failing block names its global number and candidate columns", {
 test_that("the socket backend decides the bounded layout like the serial route", {
   test_socket_library()
   lanes <- test_lanes(2L)
+  testthat::skip_if(lanes < 2L, "parallel dispatch is off in this session")
   withr::local_options(sibswift.score_backend = "R")
   scenario <- .b2_scenario()
   n_test <- length(scenario$test_ids)
@@ -2228,6 +2265,8 @@ test_that("the socket backend decides the bounded layout like the serial route",
   serial <- .b2_assign(scenario, budget)
   withr::local_options(sibswift.parallel_backend = "psock")
   sock <- .b2_assign(scenario, budget, n_cores = lanes)
+  # `params$n_cores` is the widest dispatch the call actually made, not the
+  # request, so this also proves the PSOCK route dispatched its workers.
   expect_identical(sock$params$n_cores, lanes)
   expect_identical(sock$params$n_cores_requested, lanes)
   expect_true(.b2_same(serial$assignment, sock$assignment))
@@ -2237,12 +2276,7 @@ test_that("the socket backend decides the bounded layout like the serial route",
 test_that("the X candidate-block axis counts in the top-level socket budget", {
   test_socket_library()
   lanes <- test_lanes(5L)
-  withr::local_options(
-    sibswift.score_backend = "R",
-    sibswift.parallel_backend = "psock"
-  )
-  state <- getFromNamespace(".parallel_state", test_pkg_name())
-  withr::defer(getFromNamespace(".parallel_release_cluster", test_pkg_name())())
+  state <- .b2_psock_state()
   scenario <- .b2_scenario()
   n_marker <- ncol(scenario$genotype)
   candidates <- .b2_catalog(scenario)
@@ -2308,7 +2342,7 @@ test_that("the X candidate-block axis counts in the top-level socket budget", {
   )
   result <- withr::with_options(
     list(sibswift.cross_block_bytes = budget),
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       scenario$genotype,
       parents = scenario$parents,
       ref_sibs = scenario$ref_sibs,
@@ -2332,11 +2366,8 @@ test_that("the X candidate-block axis counts in the top-level socket budget", {
 test_that("an error raised while absorbing a block releases the socket cluster", {
   test_socket_library()
   lanes <- test_lanes(2L)
-  withr::local_options(
-    sibswift.score_backend = "R",
-    sibswift.parallel_backend = "psock"
-  )
-  state <- getFromNamespace(".parallel_state", test_pkg_name())
+  testthat::skip_if(lanes < 2L, "parallel dispatch is off in this session")
+  state <- .b2_psock_state(release = FALSE)
   scenario <- .b2_scenario()
   n_test <- length(scenario$test_ids)
   n_marker <- ncol(scenario$genotype)
@@ -2464,7 +2495,7 @@ test_that("the two second-place rules read different competitor sets", {
   )
   run <- function(store, budget = Inf) {
     withr::with_options(list(sibswift.cross_block_bytes = budget), {
-      suppressMessages(sibswift_assign(genotype, parents = data.frame(family_id = c("F1", "F3"),
+      suppressMessages(assign_families(genotype, parents = data.frame(family_id = c("F1", "F3"),
                        sire_id = c("S1", "SX"), dam_id = c("D1", "D1"), stringsAsFactors = FALSE),
                        ref_sibs = data.frame(individual_id = c("A1", "A3"), family_id = c("F1", "F3"),
                        stringsAsFactors = FALSE), test_ids = c("T_X", "T_F1"), candidate_parents = candidates,
@@ -2522,7 +2553,7 @@ test_that("a single candidate, an empty candidate set and non-ASCII IDs run", {
   )
   run <- function(catalog, store, budget = Inf) {
     withr::with_options(list(sibswift.cross_block_bytes = budget), {
-      suppressMessages(sibswift_assign(genotype, parents = parents, ref_sibs = ref_sibs, test_ids = c(
+      suppressMessages(assign_families(genotype, parents = parents, ref_sibs = ref_sibs, test_ids = c(
                          "T1", "TX"), candidate_parents = catalog, population_af = rep(0.5, n_marker),
                        error_rate = rep(0.01, n_marker), backend = "R", control = list(
                          min_effective_markers = 20L, store_full_matrices = store)))
@@ -2585,7 +2616,7 @@ test_that("a single candidate, an empty candidate set and non-ASCII IDs run", {
     genotype = wide_genotype
   )
   wide_run <- function(store) {
-    suppressMessages(sibswift_assign(wide_genotype, parents = data.frame(family_id = "FAMILY_A",
+    suppressMessages(assign_families(wide_genotype, parents = data.frame(family_id = "FAMILY_A",
                        sire_id = "SIRE_A", dam_id = "DAM_A", stringsAsFactors = FALSE), ref_sibs = data.frame(
                        individual_id = "REF_SIB_A", family_id = "FAMILY_A", stringsAsFactors = FALSE),
                      test_ids = c("OFFSPRING_A", "OFFSPRING_B"), candidate_parents = wide_candidates,
@@ -2666,7 +2697,7 @@ test_that("the latent fixture keeps the latent alternative and shared-parent gro
     }
     out <- withr::with_options(
       list(sibswift.cross_block_bytes = budget, sibswift.cross_posterior_trace = env),
-      suppressMessages(sibswift_assign(genotype, parents = parents, ref_sibs = ref_sibs, test_ids = test_ids,
+      suppressMessages(assign_families(genotype, parents = parents, ref_sibs = ref_sibs, test_ids = test_ids,
                          candidate_parents = candidates, population_af = allele_frequency, error_rate = 0.05,
                          mating_system = list(allow_sire_reuse = TRUE, allow_dam_reuse = TRUE),
                          family_prior = c(F0 = 0.45, F1 = 0.45), unknown_prior = 0.1, top_k = 5L,

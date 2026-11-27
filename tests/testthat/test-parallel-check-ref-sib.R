@@ -16,7 +16,7 @@
 .ref_sib_fixture <- function(n_families = 4L, n_snps = 300L,
                             n_ref_sibs_per_family = 3L,
                             ref_sib_mislabel_rate = 0, seed = 4242L) {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = n_families,
     n_snps = n_snps,
     n_offspring_per_family = 3L,
@@ -43,7 +43,7 @@
 # Two of the four families carry parent records the parent ref_check cannot verify,
 # which is what makes the reference check run its reference-sibling stage a second time.
 .ref_sib_parent_error_fixture <- function(seed = 17L) {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 4L, n_snps = 400L, n_offspring_per_family = 3L,
     n_ref_sibs_per_family = 3L, n_unknown = 0L, missing_rate = 0.01,
     error_rate = 0.001, parent_error_rate = 0.5, seed = seed
@@ -52,7 +52,7 @@
 }
 
 .ref_sib_run <- function(fx, n_cores = 1L, ...) {
-  suppressMessages(sibswift_check_references(
+  suppressMessages(check_reference_records(
     fx$genotype, fx$parents, fx$ref_sibs,
     n_cores = n_cores, ...
   ))
@@ -211,7 +211,7 @@ test_that("the reference-sibling axis is split, and each round's tasks read it w
       },
       .package = test_pkg_name()
     )
-    out <- suppressMessages(sibswift_check_references(
+    out <- suppressMessages(check_reference_records(
       fx$genotype, fx$parents, fx$ref_sibs, n_cores = n_cores
     ))
     list(

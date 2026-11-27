@@ -1,12 +1,15 @@
 #' Validate a sibswift result
 #'
 #' Check the structure, identifiers, dimensions and status columns of an
-#' assignment result or an offspring-only reconstruction result. The two main
-#' functions call the same validator before returning, so an inconsistent result
-#' is reported at the source rather than when a table is exported.
+#' assignment result, an offspring-only reconstruction result or a candidate
+#' parent-pair discovery result. [assign_families()] and
+#' [reconstruct_sibships()] call this validator before returning, so an
+#' inconsistent assignment or reconstruction result is reported at the source.
+#' [discover_parent_pairs()] does not call it automatically; validate a
+#' discovery result by calling `validate_result_object()` explicitly.
 #'
-#' @param x An object returned by [sibswift_assign()] or
-#'   [sibswift_reconstruct_sibs()].
+#' @param x An object returned by [assign_families()],
+#'   [reconstruct_sibships()] or [discover_parent_pairs()].
 #' @return `x`, invisibly, when the result is valid. An invalid result stops
 #'   with an error that names the failed component.
 #' @details The validator checks the output contract, not the genetic model.
@@ -14,21 +17,29 @@
 #'   may still carry `NA` in a numeric evidence column, and an empty candidate
 #'   set is valid when the corresponding matrix has zero columns. For a
 #'   reconstruction, every pair label is cross-checked against the membership
-#'   FS/HS status and group IDs used by the public relation table.
+#'   FS/HS status and group IDs used by the public relation table. For a
+#'   discovery result, clean-candidate status is cross-checked against the
+#'   candidate catalog and the top-k tables must name the same test individuals
+#'   in the same order. `CANDIDATE` is not an assignment or pedigree
+#'   confirmation, and `UNCERTAIN` is not proof that the pair is absent.
 #' @family result-contract
 #' @examples
-#' sim <- simulate_sibswift_data(
+#' sim <- simulate_sibship_data(
 #'   n_families = 2, n_snps = 60, n_offspring_per_family = 3,
 #'   n_ref_sibs_per_family = 2, n_unknown = 1, seed = 7
 #' )
-#' fit <- sibswift_assign(
+#' fit <- assign_families(
 #'   sim$genotype, sim$parents, sim$ref_sibs,
 #'   backend = "R", n_cores = 1L
 #' )
-#' validate_sibswift_result(fit)
+#' validate_result_object(fit)
 #' @export
-validate_sibswift_result <- function(x) {
-  result_classes <- c("sibswift_result", "sibswift_fs_reconstruction")
+validate_result_object <- function(x) {
+  result_classes <- c(
+    "sibswift_result",
+    "sibswift_fs_reconstruction",
+    "sibswift_parent_pair_discovery"
+  )
   # Use the repository's checkmate assertion, then preserve the established
   # cli error text for this public entry point.
   tryCatch(
@@ -36,7 +47,10 @@ validate_sibswift_result <- function(x) {
     error = function(e) {
       cli::cli_abort(c(
         "`x` is not a sibswift result.",
-        "x" = "Expected class `sibswift_result` or `sibswift_fs_reconstruction`."
+        "x" = paste0(
+          "Expected class `sibswift_result`, `sibswift_fs_reconstruction` ",
+          "or `sibswift_parent_pair_discovery`."
+        )
       ))
     }
   )
@@ -44,6 +58,8 @@ validate_sibswift_result <- function(x) {
     .validate_assignment_result(x)
   } else if (inherits(x, "sibswift_fs_reconstruction")) {
     .validate_recon_result(x)
+  } else if (inherits(x, "sibswift_parent_pair_discovery")) {
+    .validate_discovery_result(x)
   }
   invisible(x)
 }
@@ -86,9 +102,47 @@ validate_sibswift_result <- function(x) {
   invisible(NULL)
 }
 
+.validate_no_list_columns <- function(x, component) {
+  list_columns <- names(x)[vapply(x, is.list, logical(1))]
+  if (length(list_columns)) {
+    .validate_result_abort(
+      component,
+      paste("List columns are not allowed:", paste(list_columns, collapse = ", "), ".")
+    )
+  }
+  invisible(NULL)
+}
+
+.validate_result_column_types <- function(x, component, schema) {
+  for (column in names(schema)) {
+    expected <- schema[[column]]
+    actual <- x[[column]]
+    ok <- switch(expected,
+      character = is.character(actual),
+      numeric = is.numeric(actual),
+      integer = is.integer(actual),
+      logical = is.logical(actual),
+      FALSE
+    )
+    if (!ok) {
+      .validate_result_abort(
+        paste0(component, "$", column),
+        paste0(
+          "Expected a ", expected, " column; got ",
+          paste(typeof(actual), collapse = "/"), "."
+        )
+      )
+    }
+  }
+  invisible(NULL)
+}
+
 .validate_result_matrix <- function(x, component, ids, family_ids = NULL) {
   if (!is.matrix(x)) {
     .validate_result_abort(component, "Expected a matrix.")
+  }
+  if (!is.numeric(x)) {
+    .validate_result_abort(component, "Expected a numeric matrix.")
   }
   # R drops zero-length dimnames, so a matrix with no individuals has NULL
   # row names rather than `character(0)`. Treat that as the empty ID vector so
@@ -136,20 +190,71 @@ validate_sibswift_result <- function(x) {
       paste("Missing components:", paste(missing, collapse = ", "), ".")
     )
   }
+  reference_policy <- if (is.list(x$params) &&
+      is.character(x$params$reference_policy) &&
+      length(x$params$reference_policy) == 1L &&
+      !is.na(x$params$reference_policy)) {
+    x$params$reference_policy
+  } else {
+    NULL
+  }
+  reference_ids <- .validate_reference_table(
+    x$reference_family_table, reference_policy
+  )
   asgn <- .validate_assignment_table(x$assignment)
   ids <- as.character(asgn$individual_id)
   family_ids <- .validate_assignment_matrices(x, ids)
-  .validate_assignment_topk(x, ids, family_ids)
+  universe <- .assignment_family_universe(x, family_ids, reference_ids)
+  .validate_family_labels(asgn, universe)
+  .validate_assignment_topk(x$topk, ids, universe)
+  .validate_assignment_params(x$params, family_ids, asgn)
   invisible(NULL)
 }
 
 .validate_assignment_table <- function(asgn) {
-  .validate_result_frame(asgn, "assignment", c(
+  required <- c(
     "individual_id", "assigned_family", "status", "reject_reason",
     "top1_family", "top1_log_bf", "top1_score", "top2_family",
     "top2_log_bf", "top2_score", "family_gap_log_score",
     "parent_evidence_count", "ref_sib_evidence_count"
+  )
+  .validate_result_frame(asgn, "assignment", required)
+  .validate_no_list_columns(asgn, "assignment")
+  .validate_result_column_types(asgn, "assignment", c(
+    individual_id = "character",
+    assigned_family = "character",
+    status = "character",
+    reject_reason = "character",
+    top1_family = "character",
+    top1_log_bf = "numeric",
+    top1_score = "numeric",
+    top2_family = "character",
+    top2_log_bf = "numeric",
+    top2_score = "numeric",
+    family_gap_log_score = "numeric",
+    parent_evidence_count = "integer",
+    ref_sib_evidence_count = "integer"
   ))
+  if ("assigned_node_type" %in% names(asgn) &&
+      !is.character(asgn$assigned_node_type)) {
+    .validate_result_abort(
+      "assignment$assigned_node_type",
+      "Expected a character column."
+    )
+  }
+  if ("top1_family_log_prior_odds" %in% names(asgn)) {
+    .validate_result_column_types(
+      asgn, "assignment", c(top1_family_log_prior_odds = "numeric")
+    )
+    odds <- asgn$top1_family_log_prior_odds
+    if (any(is.nan(odds)) ||
+        any(!is.na(odds) & !is.finite(odds))) {
+      .validate_result_abort(
+        "assignment$top1_family_log_prior_odds",
+        "Non-missing log prior odds must be finite."
+      )
+    }
+  }
   ids <- as.character(asgn$individual_id)
   if (anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids)) {
     .validate_result_abort(
@@ -178,15 +283,177 @@ validate_sibswift_result <- function(x) {
       "Every assigned individual must carry an assigned_family label."
     )
   }
-  for (column in c("top1_log_bf", "top1_score", "family_gap_log_score")) {
-    if (!is.numeric(asgn[[column]])) {
+  if (any(status == "ASSIGNED" & assigned %in% "REJECT")) {
+    .validate_result_abort(
+      "assignment$assigned_family",
+      "An assigned individual cannot carry the literal `REJECT` label."
+    )
+  }
+  asgn
+}
+
+.reference_contract_schema <- function() {
+  dictionary <- result_dictionary()
+  schema <- dictionary[
+    dictionary$result_class == "sibswift_result" &
+      dictionary$table == "reference_families",
+    c("column", "type"),
+    drop = FALSE
+  ]
+  if (!nrow(schema) || anyDuplicated(schema$column) ||
+      anyNA(schema$column) || any(!nzchar(schema$column))) {
+    .validate_result_abort(
+      "reference_family_table",
+      "The package output dictionary has no unique reference-family schema."
+    )
+  }
+  schema
+}
+
+.reference_core_schema <- function() {
+  data.frame(
+    column = c(
+      "family_id", "status", "assignment_ready", "external_authorised",
+      "parent_status", "n_usable_parents", "n_confirmed_ref_sibs",
+      "reference_composition", "n_flagged_ref_sibs",
+      "closest_confusing_family", "equivalence_id", "equivalence_set",
+      "family_identifiable", "validation_source",
+      "reference_assignment_ready", "joint_seed_eligible",
+      "joint_seed_source", "joint_support_n", "joint_support_weight",
+      "joint_activated", "joint_status"
+    ),
+    type = c(
+      "character", "character", "logical", "logical", "character",
+      "integer", "integer", "character", "integer", "character",
+      "character", "character", "logical", "character", "logical",
+      "logical", "character", "integer", "numeric", "logical",
+      "character"
+    ),
+    stringsAsFactors = FALSE
+  )
+}
+
+.validate_reference_table <- function(ref, reference_policy = NULL) {
+  if (!is.data.frame(ref)) {
+    .validate_result_abort(
+      "reference_family_table",
+      "Expected a data frame with the published reference-family columns."
+    )
+  }
+  if (identical(reference_policy, "none")) {
+    schema <- .reference_core_schema()
+    missing <- setdiff(schema$column, names(ref))
+    if (length(missing)) {
       .validate_result_abort(
-        paste0("assignment$", column),
-        "Expected a numeric evidence column."
+        "reference_family_table",
+        paste("Missing required columns:", paste(missing, collapse = ", "), ".")
+      )
+    }
+    .validate_no_list_columns(ref, "reference_family_table")
+    .validate_result_column_types(
+      ref, "reference_family_table",
+      stats::setNames(schema$type, schema$column)
+    )
+  } else {
+    schema <- .reference_contract_schema()
+    if (!identical(names(ref), schema$column)) {
+      missing <- setdiff(schema$column, names(ref))
+      extra <- setdiff(names(ref), schema$column)
+      .validate_result_abort(
+        "reference_family_table",
+        paste0(
+          "Columns must match the published schema exactly.",
+          if (length(missing)) {
+            paste0(" Missing: ", paste(missing, collapse = ", "), ".")
+          } else {
+            ""
+          },
+          if (length(extra)) {
+            paste0(" Extra: ", paste(extra, collapse = ", "), ".")
+          } else {
+            ""
+          },
+          if (!length(missing) && !length(extra)) {
+            " The column order differs."
+          } else {
+            ""
+          }
+        )
+      )
+    }
+    .validate_no_list_columns(ref, "reference_family_table")
+    .validate_result_column_types(
+      ref, "reference_family_table",
+      stats::setNames(schema$type, schema$column)
+    )
+  }
+  ids <- as.character(ref$family_id)
+  if (anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids)) {
+    .validate_result_abort(
+      "reference_family_table$family_id",
+      "Family IDs must be unique, non-missing and nonblank."
+    )
+  }
+  ids
+}
+
+.assignment_family_universe <- function(x, family_ids, reference_ids) {
+  universe <- unique(c(family_ids, reference_ids))
+  latent_prefix <- universe[startsWith(universe, "LATENT:")]
+  latent_families <- sub("^LATENT:", "", latent_prefix)
+  nodes <- x$latent_parent_nodes
+  if (is.data.frame(nodes) && "family_id" %in% names(nodes)) {
+    node_families <- as.character(nodes$family_id)
+    node_families <- node_families[!is.na(node_families) & nzchar(node_families)]
+    latent_families <- unique(c(latent_families, node_families))
+    universe <- unique(c(universe, paste0("LATENT:", node_families)))
+  }
+  tier_families <- character()
+  for (component in c("cluster_self_only", "single_parent_cluster")) {
+    tier <- x[[component]]
+    if (is.list(tier) && is.data.frame(tier$families) &&
+        "family_id" %in% names(tier$families)) {
+      values <- as.character(tier$families$family_id)
+      tier_families <- c(
+        tier_families, values[!is.na(values) & nzchar(values)]
       )
     }
   }
-  asgn
+  unique(c(universe, latent_families, tier_families))
+}
+
+.validate_family_labels <- function(asgn, universe) {
+  status <- as.character(asgn$status)
+  assigned <- as.character(asgn$assigned_family)
+  top1 <- as.character(asgn$top1_family)
+  top2 <- as.character(asgn$top2_family)
+  if (any(status == "REJECT" & assigned != "REJECT")) {
+    .validate_result_abort(
+      "assignment$assigned_family",
+      "A not-assigned (REJECT) row must carry exactly `REJECT`."
+    )
+  }
+  if (any(status == "ASSIGNED" & !assigned %in% universe)) {
+    .validate_result_abort(
+      "assignment$assigned_family",
+      "An assigned family label must belong to the scored or reference family universe."
+    )
+  }
+  invalid_top1 <- !is.na(top1) & !top1 %in% universe
+  if (any(invalid_top1)) {
+    .validate_result_abort(
+      "assignment$top1_family",
+      "Top-1 labels must belong to the scored or reference family universe."
+    )
+  }
+  invalid_top2 <- !is.na(top2) & !top2 %in% universe
+  if (any(invalid_top2)) {
+    .validate_result_abort(
+      "assignment$top2_family",
+      "Top-2 labels must belong to the scored or reference family universe."
+    )
+  }
+  invisible(NULL)
 }
 
 .validate_assignment_matrices <- function(x, ids) {
@@ -200,57 +467,273 @@ validate_sibswift_result <- function(x) {
   family_ids
 }
 
-.validate_assignment_topk <- function(x, ids, family_ids) {
-  topk_names <- if (is.null(names(x$topk)) && !length(x$topk)) {
+.validate_assignment_topk <- function(topk, ids, universe) {
+  topk_names <- if (is.null(names(topk)) && !length(topk)) {
     character(0)
   } else {
-    names(x$topk)
+    names(topk)
   }
-  if (!is.list(x$topk) || !identical(topk_names, ids)) {
+  if (!is.list(topk) || !identical(topk_names, ids)) {
     .validate_result_abort(
       "topk",
       "Expected a named list with one table per assignment individual, in order."
     )
   }
-  universe <- unique(c(
-    family_ids,
-    if (is.data.frame(x$reference_family_table)) {
-      as.character(x$reference_family_table$family_id)
-    } else {
-      character(0)
-    }
-  ))
-  for (i in seq_along(x$topk)) {
-    .validate_topk_table(x$topk[[i]], ids[[i]], universe)
+  for (i in seq_along(topk)) {
+    .validate_topk_table(topk[[i]], ids[[i]], universe)
   }
   invisible(NULL)
 }
 
 .validate_topk_table <- function(tab, id, universe) {
-  .validate_result_frame(
-    tab, paste0("topk$", id), c("rank", "family_id", "score", "log_bf")
-  )
+  component <- paste0("topk$", id)
+  .validate_result_frame(tab, component, c(
+    "rank", "family_id", "score", "log_bf", "conflict"
+  ))
+  .validate_no_list_columns(tab, component)
+  .validate_result_column_types(tab, component, c(
+    rank = "integer",
+    family_id = "character",
+    score = "numeric",
+    log_bf = "numeric",
+    conflict = "numeric"
+  ))
   if (!nrow(tab)) {
     return(invisible(NULL))
   }
   fam <- as.character(tab$family_id)
   if (anyNA(fam) || any(!nzchar(fam)) || any(!fam %in% universe)) {
     .validate_result_abort(
-      paste0("topk$", id, "$family_id"),
+      paste0(component, "$family_id"),
       "Candidate families must trace to the scored or reference family set."
     )
   }
-  if (!is.numeric(tab$score) || !is.numeric(tab$log_bf)) {
+  if (anyDuplicated(fam)) {
     .validate_result_abort(
-      paste0("topk$", id),
-      "`score` and `log_bf` must be numeric."
+      paste0(component, "$family_id"),
+      "A top-k table must not repeat a candidate family."
     )
   }
-  if (anyNA(tab$rank) || anyDuplicated(tab$rank)) {
+  rank <- tab$rank
+  if (anyNA(rank) || anyDuplicated(rank) ||
+      !identical(as.integer(rank), seq_len(nrow(tab)))) {
     .validate_result_abort(
-      paste0("topk$", id, "$rank"),
-      "Candidate ranks must be unique and non-missing."
+      paste0(component, "$rank"),
+      "Candidate ranks must be unique, non-missing and run from 1 to the table size."
     )
+  }
+  invisible(NULL)
+}
+
+.validate_assignment_params <- function(params, family_ids, asgn) {
+  .validate_params_frame(params)
+  .validate_params_scalars(params)
+  .validate_params_prior(params, family_ids)
+  .validate_assignment_posterior(asgn)
+  invisible(NULL)
+}
+
+.validate_params_frame <- function(params) {
+  .validate_params_list(params)
+  required <- c(
+    "model", "background_frequency_source", "backend_used",
+    "n_cores_requested", "n_cores", "top_k", "tau_known_bf", "tau_gap_bf"
+  )
+  .validate_params_required(params, required)
+  invisible(NULL)
+}
+
+.validate_params_list <- function(params) {
+  if (!is.list(params) || is.object(params)) {
+    .validate_result_abort("params", "Expected a named list.")
+  }
+  if (length(params)) {
+    nms <- names(params)
+    if (is.null(nms) || anyNA(nms) || any(!nzchar(nms)) ||
+        anyDuplicated(nms)) {
+      .validate_result_abort(
+        "params",
+        "Every entry must have a unique, non-missing, nonblank name."
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+.validate_params_required <- function(params, required) {
+  missing <- setdiff(required, names(params))
+  if (length(missing)) {
+    .validate_result_abort(
+      "params",
+      paste("Missing fields:", paste(missing, collapse = ", "), ".")
+    )
+  }
+  invisible(NULL)
+}
+
+.validate_params_scalars <- function(params) {
+  .validate_params_strings(params)
+  .validate_params_counts(params)
+  .validate_params_taus(params)
+  invisible(NULL)
+}
+
+.validate_params_strings <- function(params) {
+  for (field in c("model", "background_frequency_source", "backend_used")) {
+    value <- params[[field]]
+    if (!is.character(value) || length(value) != 1L ||
+        is.na(value) || !nzchar(value)) {
+      .validate_result_abort(
+        paste0("params$", field),
+        "Expected one non-missing, nonblank string."
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+.validate_params_counts <- function(params) {
+  for (field in c("n_cores_requested", "n_cores", "top_k")) {
+    value <- params[[field]]
+    if (!is.numeric(value) || length(value) != 1L ||
+        is.na(value) || !is.finite(value) || value < 1) {
+      .validate_result_abort(
+        paste0("params$", field),
+        "Expected one finite number greater than or equal to one."
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+.validate_params_taus <- function(params) {
+  for (field in c("tau_known_bf", "tau_gap_bf")) {
+    value <- params[[field]]
+    if (!is.numeric(value) || length(value) != 1L || is.na(value)) {
+      .validate_result_abort(
+        paste0("params$", field),
+        "Expected one non-missing numeric threshold."
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+.validate_params_prior <- function(params, family_ids) {
+  family_prior <- params$family_prior
+  unknown_prior <- params$unknown_prior
+  if (is.null(family_prior) != is.null(unknown_prior)) {
+    .validate_result_abort(
+      "params",
+      "`family_prior` and `unknown_prior` must be supplied together."
+    )
+  }
+  if (is.null(family_prior)) {
+    return(invisible(NULL))
+  }
+  .validate_prior_vector(family_prior, family_ids)
+  .validate_unknown_prior(unknown_prior)
+  invisible(NULL)
+}
+
+.validate_prior_vector <- function(family_prior, family_ids) {
+  .validate_prior_values(family_prior)
+  .validate_prior_names(family_prior, family_ids)
+  invisible(NULL)
+}
+
+.validate_prior_values <- function(family_prior) {
+  if (!is.numeric(family_prior) || !length(family_prior) ||
+      anyNA(family_prior) || any(!is.finite(family_prior)) ||
+      any(family_prior <= 0)) {
+    .validate_result_abort(
+      "params$family_prior",
+      "Prior probabilities must be finite, strictly positive and non-missing."
+    )
+  }
+  invisible(NULL)
+}
+
+.validate_prior_names <- function(family_prior, family_ids) {
+  prior_names <- names(family_prior)
+  if (is.null(prior_names) || anyNA(prior_names) ||
+      any(!nzchar(prior_names)) || anyDuplicated(prior_names)) {
+    .validate_result_abort(
+      "params$family_prior",
+      "Prior names must be unique, non-missing and nonblank."
+    )
+  }
+  if (any(!prior_names %in% family_ids)) {
+    .validate_result_abort(
+      "params$family_prior",
+      "Every prior name must belong to the scored family IDs."
+    )
+  }
+  invisible(NULL)
+}
+
+.validate_unknown_prior <- function(unknown_prior) {
+  if (!is.numeric(unknown_prior) || length(unknown_prior) != 1L ||
+      is.na(unknown_prior) || !is.finite(unknown_prior) ||
+      unknown_prior <= 0) {
+    .validate_result_abort(
+      "params$unknown_prior",
+      "Expected one finite, strictly positive probability."
+    )
+  }
+  invisible(NULL)
+}
+
+.posterior_upper_bound <- function() {
+  # A normalized posterior can land one representable double above 1 when
+  # the winning weight and the normalizer agree at the boundary. In IEEE
+  # double, `1 + eps` is exactly the next value above 1; a value beyond that
+  # one ULP is not a rounded probability.
+  1 + .Machine$double.eps
+}
+
+.validate_assignment_posterior <- function(asgn) {
+  for (column in c("top1_posterior", "unknown_posterior")) {
+    if (!column %in% names(asgn)) {
+      next
+    }
+    value <- asgn[[column]]
+    if (!is.numeric(value)) {
+      .validate_result_abort(
+        paste0("assignment$", column),
+        "Expected a numeric posterior column."
+      )
+    }
+    if (any(is.nan(value)) ||
+        any(!is.na(value) & !is.finite(value)) ||
+        any(!is.na(value) & (value < 0 | value > .posterior_upper_bound()))) {
+      .validate_result_abort(
+        paste0("assignment$", column),
+        paste0(
+          "Posterior values must be finite probabilities in [0, 1], ",
+          "allowing only one ULP above 1 for floating-point rounding, ",
+          "or NA when undefined."
+        )
+      )
+    }
+  }
+  if ("top1_posterior" %in% names(asgn)) {
+    scope <- if ("label_evidence_scope" %in% names(asgn)) {
+      as.character(asgn$label_evidence_scope)
+    } else {
+      rep(NA_character_, nrow(asgn))
+    }
+    same_family <- as.character(asgn$assigned_family) ==
+      as.character(asgn$top1_family)
+    cso <- !is.na(scope) & scope == "CLUSTER_SELF_ONLY"
+    assigned <- asgn$status == "ASSIGNED" &
+      !is.na(asgn$top1_posterior) & same_family & !cso
+    if (any(assigned & asgn$top1_posterior <= 0)) {
+      .validate_result_abort(
+        "assignment$top1_posterior",
+        "An assigned individual must not carry zero posterior weight."
+      )
+    }
   }
   invisible(NULL)
 }
@@ -435,6 +918,545 @@ validate_sibswift_result <- function(x) {
     .validate_result_abort(
       paste0(component, "$n_members"),
       "Member counts must match the membership table."
+    )
+  }
+  invisible(NULL)
+}
+
+.validate_discovery_result <- function(x) {
+  required <- c(
+    "discovery", "topk", "candidates", "background_loglik", "score_matrix",
+    "predictive_loglik_matrix", "conflict_matrix",
+    "conflict_effective_marker_count", "effective_marker_count", "params"
+  )
+  missing <- setdiff(required, names(x))
+  if (length(missing)) {
+    .validate_result_abort(
+      "result",
+      paste("Missing components:", paste(missing, collapse = ", "), ".")
+    )
+  }
+  discovery <- .validate_discovery_table(x$discovery)
+  ids <- as.character(discovery$individual_id)
+  candidates <- .validate_discovery_candidates(x$candidates, ids)
+  .validate_discovery_topk(x$topk, ids, candidates)
+  .validate_discovery_catalog(discovery, candidates)
+  .validate_discovery_params(x$params, discovery, candidates)
+  .validate_discovery_matrices(x, ids, candidates)
+  invisible(NULL)
+}
+
+.validate_discovery_table <- function(discovery) {
+  required <- c(
+    "individual_id", "candidate_id", "sire_id", "dam_id",
+    "discovery_status", "clean_new_mating_candidate",
+    "candidate_reference_class", "cross_vs_unknown_log_bf",
+    "pair_gap_log_bf", "pair_gap_corrected_log_bf", "relation_gap_log_bf",
+    "top_alternative_relationship", "conflict_rate",
+    "effective_marker_count", "relationship_effective_marker_count",
+    "n_candidate_support", "cohort_supported", "reject_reason",
+    "search_status"
+  )
+  .validate_result_frame(discovery, "discovery", required)
+  .validate_no_list_columns(discovery, "discovery")
+  .validate_result_column_types(discovery, "discovery", c(
+    individual_id = "character",
+    candidate_id = "character",
+    sire_id = "character",
+    dam_id = "character",
+    discovery_status = "character",
+    clean_new_mating_candidate = "logical",
+    candidate_reference_class = "character",
+    cross_vs_unknown_log_bf = "numeric",
+    pair_gap_log_bf = "numeric",
+    pair_gap_corrected_log_bf = "numeric",
+    relation_gap_log_bf = "numeric",
+    top_alternative_relationship = "character",
+    conflict_rate = "numeric",
+    effective_marker_count = "integer",
+    relationship_effective_marker_count = "integer",
+    n_candidate_support = "integer",
+    cohort_supported = "logical",
+    reject_reason = "character",
+    search_status = "character"
+  ))
+  ids <- as.character(discovery$individual_id)
+  if (anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids)) {
+    .validate_result_abort(
+      "discovery$individual_id",
+      "Individual IDs must be unique, non-missing and nonblank."
+    )
+  }
+  status <- as.character(discovery$discovery_status)
+  if (anyNA(status) || any(!status %in% c("CANDIDATE", "UNCERTAIN"))) {
+    .validate_result_abort(
+      "discovery$discovery_status",
+      "Status must be `CANDIDATE` or `UNCERTAIN`."
+    )
+  }
+  clean <- as.logical(discovery$clean_new_mating_candidate)
+  if (anyNA(clean) || any(clean != (status == "CANDIDATE"))) {
+    .validate_result_abort(
+      "discovery$clean_new_mating_candidate",
+      "The clean flag must be TRUE exactly for `CANDIDATE` rows and FALSE otherwise."
+    )
+  }
+  reason <- as.character(discovery$reject_reason)
+  if (any(status == "UNCERTAIN" & (is.na(reason) | !nzchar(reason)))) {
+    .validate_result_abort(
+      "discovery$reject_reason",
+      "Every `UNCERTAIN` individual must carry at least one reason."
+    )
+  }
+  search <- as.character(discovery$search_status)
+  if (anyNA(search) || any(!nzchar(search))) {
+    .validate_result_abort(
+      "discovery$search_status",
+      "Search status must be a non-missing, nonblank string."
+    )
+  }
+  discovery
+}
+
+.validate_discovery_candidates <- function(candidates, ids) {
+  required <- c(
+    "candidate_id", "sire_id", "dam_id", "candidate_reference_class",
+    "n_candidate_support", "cohort_supported", "supporting_individual_ids"
+  )
+  .validate_result_frame(candidates, "candidates", required)
+  .discovery_candidate_cols(candidates)
+  .discovery_candidate_support(candidates, ids)
+  candidates
+}
+
+.discovery_candidate_cols <- function(candidates) {
+  list_columns <- names(candidates)[vapply(candidates, is.list, logical(1))]
+  if (!identical(list_columns, "supporting_individual_ids")) {
+    .validate_result_abort(
+      "candidates",
+      "Only `supporting_individual_ids` may be a list column."
+    )
+  }
+  .validate_result_column_types(candidates, "candidates", c(
+    candidate_id = "character",
+    sire_id = "character",
+    dam_id = "character",
+    candidate_reference_class = "character",
+    n_candidate_support = "integer",
+    cohort_supported = "logical"
+  ))
+  candidate_ids <- as.character(candidates$candidate_id)
+  if (anyNA(candidate_ids) || any(!nzchar(candidate_ids)) ||
+      anyDuplicated(candidate_ids)) {
+    .validate_result_abort(
+      "candidates$candidate_id",
+      "Candidate IDs must be unique, non-missing and nonblank."
+    )
+  }
+  sire <- as.character(candidates$sire_id)
+  dam <- as.character(candidates$dam_id)
+  if (anyNA(sire) || any(!nzchar(sire)) || anyNA(dam) || any(!nzchar(dam))) {
+    .validate_result_abort(
+      "candidates",
+      "Candidate sire and dam IDs must be non-missing and nonblank."
+    )
+  }
+  support <- as.integer(candidates$n_candidate_support)
+  if (anyNA(support) || any(support < 0L)) {
+    .validate_result_abort(
+      "candidates$n_candidate_support",
+      "Support counts must be non-missing, non-negative integers."
+    )
+  }
+  cohort <- as.logical(candidates$cohort_supported)
+  if (anyNA(cohort)) {
+    .validate_result_abort(
+      "candidates$cohort_supported",
+      "Cohort support flags must not be missing."
+    )
+  }
+  invisible(NULL)
+}
+
+.discovery_candidate_support <- function(candidates, ids) {
+  support <- as.integer(candidates$n_candidate_support)
+  supporting <- candidates$supporting_individual_ids
+  if (!is.list(supporting) || length(supporting) != nrow(candidates)) {
+    .validate_result_abort(
+      "candidates$supporting_individual_ids",
+      "Expected one supporting-ID list per candidate pair."
+    )
+  }
+  if (!identical(as.integer(support), as.integer(lengths(supporting)))) {
+    .validate_result_abort(
+      "candidates$supporting_individual_ids",
+      "Supporting-ID counts must match `n_candidate_support`."
+    )
+  }
+  for (i in seq_along(supporting)) {
+    values <- as.character(supporting[[i]])
+    if (anyNA(values) || any(!nzchar(values)) ||
+        any(!values %in% ids) || anyDuplicated(values)) {
+      .validate_result_abort(
+        "candidates$supporting_individual_ids",
+        "Supporting IDs must be unique, non-missing test individuals."
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+.validate_discovery_topk <- function(topk, ids, candidates) {
+  topk_names <- if (is.null(names(topk)) && !length(topk)) {
+    character(0)
+  } else {
+    names(topk)
+  }
+  if (!is.list(topk) || !identical(topk_names, ids)) {
+    .validate_result_abort(
+      "topk",
+      "Expected a named list with one table per discovery individual, in order."
+    )
+  }
+  candidate_ids <- as.character(candidates$candidate_id)
+  for (i in seq_along(topk)) {
+    .validate_discovery_topk_table(
+      topk[[i]], ids[[i]], candidate_ids, candidates
+    )
+  }
+  invisible(NULL)
+}
+
+.validate_discovery_topk_table <- function(tab, id, candidate_ids, candidates) {
+  component <- paste0("topk$", id)
+  required <- c(
+    "rank", "candidate_id", "sire_id", "dam_id", "log_bf", "conflict_rate",
+    "effective_marker_count", "relation_gap_log_bf",
+    "relationship_effective_marker_count", "top_alternative_relationship"
+  )
+  .validate_result_frame(tab, component, required)
+  .validate_no_list_columns(tab, component)
+  .validate_result_column_types(tab, component, c(
+    rank = "integer",
+    candidate_id = "character",
+    sire_id = "character",
+    dam_id = "character",
+    log_bf = "numeric",
+    conflict_rate = "numeric",
+    effective_marker_count = "integer",
+    relation_gap_log_bf = "numeric",
+    relationship_effective_marker_count = "integer",
+    top_alternative_relationship = "character"
+  ))
+  if (!nrow(tab)) {
+    return(invisible(NULL))
+  }
+  candidate <- as.character(tab$candidate_id)
+  if (anyNA(candidate) || any(!nzchar(candidate)) ||
+      any(!candidate %in% candidate_ids) || anyDuplicated(candidate)) {
+    .validate_result_abort(
+      paste0(component, "$candidate_id"),
+      "Top-k candidate IDs must be unique and belong to the examined candidate catalog."
+    )
+  }
+  rank <- tab$rank
+  if (anyNA(rank) || anyDuplicated(rank) ||
+      !identical(as.integer(rank), seq_len(nrow(tab)))) {
+    .validate_result_abort(
+      paste0(component, "$rank"),
+      "Candidate ranks must be unique, non-missing and run from 1 to the table size."
+    )
+  }
+  index <- match(candidate, candidate_ids)
+  if (!identical(as.character(tab$sire_id), as.character(candidates$sire_id[index])) ||
+      !identical(as.character(tab$dam_id), as.character(candidates$dam_id[index]))) {
+    .validate_result_abort(
+      paste0(component, "$sire_id"),
+      "Top-k sire and dam IDs must match the candidate catalog."
+    )
+  }
+  invisible(NULL)
+}
+
+.validate_discovery_catalog <- function(discovery, candidates) {
+  candidate_ids <- as.character(candidates$candidate_id)
+  present <- !is.na(discovery$candidate_id)
+  index <- match(as.character(discovery$candidate_id), candidate_ids)
+  if (any(present & is.na(index))) {
+    .validate_result_abort(
+      "discovery$candidate_id",
+      "A recorded candidate ID must belong to the examined candidate catalog."
+    )
+  }
+  status <- as.character(discovery$discovery_status)
+  if (any(status == "CANDIDATE" & !present)) {
+    .validate_result_abort(
+      "discovery$candidate_id",
+      "Every `CANDIDATE` row must name its candidate pair."
+    )
+  }
+  if (any(present)) {
+    selected <- index[present]
+    if (!identical(
+      as.character(discovery$sire_id[present]),
+      as.character(candidates$sire_id[selected])
+    ) || !identical(
+      as.character(discovery$dam_id[present]),
+      as.character(candidates$dam_id[selected])
+    )) {
+      .validate_result_abort(
+        "discovery",
+        "Sire and dam IDs must match the recorded candidate pair."
+      )
+    }
+  }
+  expected <- unname(vapply(candidate_ids, function(id) {
+    sum(
+      status == "CANDIDATE" & !is.na(discovery$candidate_id) &
+        discovery$candidate_id == id
+    )
+  }, integer(1)))
+  if (!identical(as.integer(candidates$n_candidate_support), expected)) {
+    .validate_result_abort(
+      "candidates$n_candidate_support",
+      "Support counts must match the `CANDIDATE` discovery rows."
+    )
+  }
+  expected_ids <- lapply(candidate_ids, function(id) {
+    as.character(
+      discovery$individual_id[
+        status == "CANDIDATE" & !is.na(discovery$candidate_id) &
+          discovery$candidate_id == id
+      ]
+    )
+  })
+  actual_ids <- lapply(candidates$supporting_individual_ids, as.character)
+  if (!identical(actual_ids, expected_ids)) {
+    .validate_result_abort(
+      "candidates$supporting_individual_ids",
+      "Supporting IDs must match the `CANDIDATE` discovery rows."
+    )
+  }
+  invisible(NULL)
+}
+
+.validate_discovery_params <- function(params, discovery, candidates) {
+  .validate_params_list(params)
+  required <- c(
+    "model", "task", "search_status", "x_scope", "x_layout",
+    "n_examined", "n_pool_sire", "n_pool_dam", "n_test", "n_markers",
+    "top_k", "tau_known_bf", "tau_gap_bf", "tau_relation_bf",
+    "max_conflict", "min_effective_markers", "error_rate", "population_af",
+    "background_metadata", "cross_multiplicity_correction",
+    "multiplicity_penalty_log_bf", "min_cohort_support",
+    "store_full_matrices", "backend", "backend_used", "n_cores",
+    "n_cores_requested"
+  )
+  .validate_params_required(params, required)
+  .discovery_param_strings(params)
+  .discovery_param_counts(params)
+  .discovery_param_values(params)
+  .discovery_param_consistency(params, discovery, candidates)
+  invisible(NULL)
+}
+
+.discovery_param_strings <- function(params) {
+  for (field in c(
+    "model", "task", "search_status", "x_scope", "x_layout",
+    "cross_multiplicity_correction", "backend", "backend_used"
+  )) {
+    value <- params[[field]]
+    if (!is.character(value) || length(value) != 1L ||
+        is.na(value) || !nzchar(value)) {
+      .validate_result_abort(
+        paste0("params$", field),
+        "Expected one non-missing, nonblank string."
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+.discovery_param_counts <- function(params) {
+  for (field in c(
+    "n_examined", "n_pool_sire", "n_pool_dam", "n_test", "n_markers",
+    "min_effective_markers", "min_cohort_support", "n_cores",
+    "n_cores_requested", "top_k"
+  )) {
+    value <- params[[field]]
+    minimum <- if (field %in% c(
+      "n_markers", "n_cores", "n_cores_requested", "top_k"
+    )) {
+      1
+    } else {
+      0
+    }
+    if (!is.numeric(value) || length(value) != 1L ||
+        is.na(value) || !is.finite(value) || value < minimum) {
+      .validate_result_abort(
+        paste0("params$", field),
+        "Expected one finite count in the documented range."
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+.discovery_param_values <- function(params) {
+  .discovery_param_thresholds(params)
+  .discovery_param_conflict(params)
+  .discovery_param_vectors(params)
+  if (!is.logical(params$store_full_matrices) ||
+      length(params$store_full_matrices) != 1L ||
+      is.na(params$store_full_matrices)) {
+    .validate_result_abort(
+      "params$store_full_matrices",
+      "Expected one non-missing logical flag."
+    )
+  }
+  .validate_discovery_metadata(params$background_metadata, params$n_markers)
+  invisible(NULL)
+}
+
+.discovery_param_thresholds <- function(params) {
+  for (field in c(
+    "tau_known_bf", "tau_gap_bf", "tau_relation_bf",
+    "multiplicity_penalty_log_bf"
+  )) {
+    value <- params[[field]]
+    if (!is.numeric(value) || length(value) != 1L || is.na(value)) {
+      .validate_result_abort(
+        paste0("params$", field),
+        "Expected one non-missing numeric threshold."
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+.discovery_param_conflict <- function(params) {
+  max_conflict <- params$max_conflict
+  if (!is.numeric(max_conflict) || length(max_conflict) != 1L ||
+      is.na(max_conflict) || max_conflict < 0 || max_conflict > 1) {
+    .validate_result_abort(
+      "params$max_conflict",
+      "Expected one numeric conflict limit in [0, 1]."
+    )
+  }
+  invisible(NULL)
+}
+
+.discovery_param_vectors <- function(params) {
+  for (field in c("error_rate", "population_af")) {
+    value <- params[[field]]
+    if (!is.numeric(value) || length(value) != params$n_markers ||
+        anyNA(value) || any(value < 0 | value > 1)) {
+      .validate_result_abort(
+        paste0("params$", field),
+        "Expected one numeric value per marker in [0, 1]."
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+.validate_discovery_metadata <- function(metadata, n_markers) {
+  if (!is.list(metadata) ||
+      !is.character(metadata$frequency_source) ||
+      length(metadata$frequency_source) != 1L ||
+      is.na(metadata$frequency_source) ||
+      !nzchar(metadata$frequency_source)) {
+    .validate_result_abort(
+      "params$background_metadata",
+      "Expected a frequency source string."
+    )
+  }
+  if (!is.null(metadata$marker_ids) &&
+      length(metadata$marker_ids) != n_markers) {
+    .validate_result_abort(
+      "params$background_metadata$marker_ids",
+      "Expected one marker ID per scored marker."
+    )
+  }
+  invisible(NULL)
+}
+
+.discovery_param_consistency <- function(params, discovery, candidates) {
+  if (!identical(as.integer(params$n_test), nrow(discovery)) ||
+      !identical(as.integer(params$n_examined), nrow(candidates))) {
+    .validate_result_abort(
+      "params",
+      "`n_test` and `n_examined` must match the discovery and candidate tables."
+    )
+  }
+  if (!identical(as.integer(params$n_markers), length(params$population_af))) {
+    .validate_result_abort(
+      "params$population_af",
+      "Expected one allele frequency per marker."
+    )
+  }
+  if (length(unique(discovery$search_status)) > 1L ||
+      (nrow(discovery) &&
+        !identical(as.character(discovery$search_status[[1L]]), params$search_status))) {
+    .validate_result_abort(
+      "discovery$search_status",
+      "Row search status must match `params$search_status`."
+    )
+  }
+  expected_support <- as.integer(candidates$n_candidate_support) >=
+    as.integer(params$min_cohort_support)
+  if (!identical(as.logical(candidates$cohort_supported), expected_support)) {
+    .validate_result_abort(
+      "candidates$cohort_supported",
+      "Cohort support must match `n_candidate_support >= min_cohort_support`."
+    )
+  }
+  invisible(NULL)
+}
+
+.validate_discovery_matrices <- function(x, ids, candidates) {
+  background <- x$background_loglik
+  if (!is.numeric(background) || length(background) != length(ids)) {
+    .validate_result_abort(
+      "background_loglik",
+      "Expected one numeric background log likelihood per test individual."
+    )
+  }
+  if (length(background) &&
+      (is.null(names(background)) || !identical(names(background), ids))) {
+    .validate_result_abort(
+      "background_loglik",
+      "Names must be the discovery individual IDs in the same order."
+    )
+  }
+  components <- c(
+    "score_matrix", "predictive_loglik_matrix", "conflict_matrix",
+    "conflict_effective_marker_count", "effective_marker_count"
+  )
+  if (!isTRUE(x$params$store_full_matrices)) {
+    non_null <- components[!vapply(x[components], is.null, logical(1))]
+    if (length(non_null)) {
+      .validate_result_abort(
+        "result",
+        "Full scoring matrices must be NULL when `store_full_matrices = FALSE`."
+      )
+    }
+    return(invisible(NULL))
+  }
+  .validate_result_matrix(x$score_matrix, "score_matrix", ids)
+  family_ids <- colnames(x$score_matrix)
+  if (is.null(family_ids) && ncol(x$score_matrix) == 0L) {
+    family_ids <- character(0)
+  }
+  if (!identical(family_ids, as.character(candidates$candidate_id))) {
+    .validate_result_abort(
+      "score_matrix",
+      "Column names must be the examined candidate IDs in table order."
+    )
+  }
+  for (component in components[-1L]) {
+    .validate_result_matrix(
+      x[[component]], component, ids, family_ids
     )
   }
   invisible(NULL)

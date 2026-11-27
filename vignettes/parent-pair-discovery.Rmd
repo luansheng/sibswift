@@ -25,7 +25,7 @@ suppressPackageStartupMessages(library(sibswift))
 A **reference sibling** (`ref_sib`) is a genotyped offspring with a trusted
 registered family label, used as a reference for its family.
 
-`sibswift_discover_parent_pairs()` starts from genotypes alone. It does not need a
+`discover_parent_pairs()` starts from genotypes alone. It does not need a
 registered parent table, a reference-sibling family table, or a preassigned
 `family_id`.
 Given a set of offspring and a catalog of typed candidate parents, it asks:
@@ -40,7 +40,7 @@ parentage validation.
 The function is for the case where the breeding programme has genotyped
 candidate parents but has not registered the crosses that produced the test
 offspring. It reuses the same candidate generation, pair scoring, conflict
-checks, and top-k machinery that `sibswift_assign()` uses for unregistered crosses.
+checks, and top-k machinery that `assign_families()` uses for unregistered crosses.
 It does not invent a second scoring model.
 
 ## Inputs
@@ -58,7 +58,7 @@ role-compatible parents that could have produced the test offspring. A catalog
 built only from already registered parents is not a candidate catalog.
 
 ```{r example-data}
-sim <- simulate_sibswift_data(
+sim <- simulate_sibship_data(
   n_families = 3,
   n_snps = 300,
   n_offspring_per_family = 4,
@@ -87,7 +87,7 @@ registered `parents` table and no `ref_sibs` table are passed.
 ## The call
 
 ```{r discovery}
-fit <- sibswift_discover_parent_pairs(
+fit <- discover_parent_pairs(
   genotype = sim$genotype,
   candidate_parents = catalog,
   test_ids = test_ids,
@@ -130,7 +130,7 @@ estimated frequencies with names matching the marker columns:
 
 ```{r external-frequency, eval = FALSE}
 population_af <- setNames(rep(0.5, ncol(sim$genotype)), colnames(sim$genotype))
-fit <- sibswift_discover_parent_pairs(
+fit <- discover_parent_pairs(
   genotype = sim$genotype,
   candidate_parents = catalog,
   test_ids = test_ids,
@@ -157,8 +157,18 @@ thresholds, not posterior probabilities. The derived conflict limit and its meth
 are recorded in `fit$params$max_conflict` and
 `fit$params$conflict_calibration`.
 
+`error_rate = 0` requests an error-free likelihood model, not a missing value.
+An observed genotype that is impossible under every candidate then has
+probability zero. Its log likelihood or Bayes factor can be `-Inf`; a gap
+can be `-Inf` or `Inf`, while `-Inf - (-Inf)` is `NA`.
+These are arithmetic boundary diagnostics, not posterior probabilities or
+evidence that the candidate search failed. The function warns when any supplied
+rate is zero. Use a positive rate, or marker-specific estimates from
+`estimate_marker_error()`, when finite diagnostic gaps are required.
+
 **Computation and storage.** `backend` chooses the R or compiled scoring route;
-`"auto"` selects the available compiled route. `n_cores` controls parallel
+`"auto"` requires the compiled route and stops with toolchain guidance if it is
+unavailable. `"R"` selects the pure-R reference. `n_cores` controls parallel
 scoring and defaults to one. `store_full_matrices = FALSE` keeps the decisions,
 candidate table, and top-k tables but does not retain the full per-test
 candidate matrices. `store_full_matrices = TRUE` retains them for diagnostics.

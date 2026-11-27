@@ -264,7 +264,7 @@
 }
 
 .h4_check <- function(...) {
-  suppressMessages(sibswift_check_references(...))
+  suppressMessages(check_reference_records(...))
 }
 
 # A hand-built reference set with three families: one with recorded parents and

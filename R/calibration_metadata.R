@@ -53,6 +53,9 @@
   checkmate::assert_count(success)
   checkmate::assert_count(total)
   checkmate::assert_number(confidence, lower = 0, upper = 1)
+  if (confidence >= 1) {
+    cli::cli_abort("`confidence` must be less than 1.")
+  }
   if (success > total) {
     cli::cli_abort("`success` cannot exceed `total`.")
   }

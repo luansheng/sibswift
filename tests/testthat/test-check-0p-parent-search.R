@@ -60,7 +60,7 @@
 }
 
 .zp_check <- function(sim, ..., candidate_parents = sim$catalog) {
-  suppressMessages(sibswift_check_references(
+  suppressMessages(check_reference_records(
     sim$genotype,
     parents = NULL,
     ref_sibs = sim$ref_sibs,
@@ -194,7 +194,7 @@ test_that("families without 0P records produce an empty provisional table", {
     dam_id = "D1",
     stringsAsFactors = FALSE
   )
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype,
     parents = parents,
     ref_sibs = ref_sibs,
@@ -266,7 +266,7 @@ test_that("families without 0P records produce an empty provisional table", {
 }
 
 .zp_assign <- function(scenario, ...) {
-  suppressMessages(sibswift_assign(
+  suppressMessages(assign_families(
     genotype = scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,

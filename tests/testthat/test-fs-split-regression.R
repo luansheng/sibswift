@@ -24,7 +24,7 @@ test_that("a 24-member half-sib block recovers a hidden 8+8+8 split", {
   names(p) <- colnames(g)
   truth <- rep(seq_along(sizes), sizes)
 
-  res <- sibswift_reconstruct_sibs(g, population_af = p, verbose = FALSE)
+  res <- reconstruct_sibships(g, population_af = p, verbose = FALSE)
   expect_equal(nrow(res$fs_groups), 3L)
   expect_equal(sort(res$fs_groups$n_members), c(8L, 8L, 8L))
   for (id in unique(res$membership$fs_group_id)) {

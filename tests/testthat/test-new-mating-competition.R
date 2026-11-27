@@ -77,7 +77,7 @@
     list(min_effective_markers = 50L, store_full_matrices = TRUE),
     control
   )
-  suppressMessages(sibswift_assign(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
+  suppressMessages(assign_families(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
                      ref_sibs, test_ids = scenario$test_ids, candidate_parents = candidate_parents,
                    population_af = scenario$population_af, ..., control = control))
 }
@@ -125,7 +125,7 @@ test_that("an unregistered true pair wins as REJECT + new_mating_candidate with 
 
 test_that("a frozen ref_check built from the same catalog can be co-passed", {
   scenario <- .new_mating_scenario()
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype = scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,
@@ -143,7 +143,7 @@ test_that("a frozen ref_check built from the same catalog can be co-passed", {
   )
 
   # An ref_check built without the catalog cannot be paired with one afterwards.
-  no_catalog <- suppressMessages(sibswift_check_references(
+  no_catalog <- suppressMessages(check_reference_records(
     genotype = scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,
@@ -359,7 +359,7 @@ test_that("cross competition validates its inputs explicitly", {
     ),
     genotype = scenario$genotype
   )
-  empty <- suppressMessages(sibswift_assign(scenario$genotype, parents = one_family, ref_sibs = scenario$
+  empty <- suppressMessages(assign_families(scenario$genotype, parents = one_family, ref_sibs = scenario$
                               ref_sibs[scenario$ref_sibs$family_id == "F1", ], test_ids = "T_F1",
                             candidate_parents = registered_only, population_af = scenario$population_af,
                             control = list(min_effective_markers = 50L)))
@@ -429,7 +429,7 @@ test_that("cross competition validates its inputs explicitly", {
 }
 
 .one_sided_pool_assign <- function(scenario) {
-  suppressMessages(sibswift_assign(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
+  suppressMessages(assign_families(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
                      ref_sibs, test_ids = scenario$test_ids, candidate_parents = scenario$
                      candidates, population_af = scenario$population_af, control = list(
                      min_effective_markers = 50L)))
@@ -523,7 +523,7 @@ test_that("both pools empty (ungenotyped catalog) with reference-sibling-only fa
     ),
     genotype = genotype
   )
-  result <- suppressMessages(sibswift_assign(genotype, parents = NULL, ref_sibs = ref_sibs, test_ids = c(
+  result <- suppressMessages(assign_families(genotype, parents = NULL, ref_sibs = ref_sibs, test_ids = c(
                                "T1", "T_UNREL"), candidate_parents = catalog, population_af = rep(0.5,
                                n_markers), control = list(min_effective_markers = 50L)))
 
@@ -550,7 +550,7 @@ test_that("non-empty pools still produce X candidates (control)", {
 
 test_that("X/L node columns are slimmed by default and restorable in full", {
   scenario <- .new_mating_scenario()
-  slim <- suppressMessages(sibswift_assign(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
+  slim <- suppressMessages(assign_families(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
                              ref_sibs, test_ids = scenario$test_ids, candidate_parents = scenario$
                              candidates, population_af = scenario$population_af, control = list(
                              min_effective_markers = 50L)))

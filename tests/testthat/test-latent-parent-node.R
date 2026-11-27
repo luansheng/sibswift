@@ -99,7 +99,7 @@
     ),
     control
   )
-  suppressMessages(sibswift_assign(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
+  suppressMessages(assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
                      ref_sibs, test_ids = sim$test_ids, candidate_parents = candidate_parents,
                    population_af = sim$population_af, error_rate = 0.05, mating_system = mating_system,
                    backend = "R", ..., control = control))
@@ -557,7 +557,7 @@ test_that("a weak provisional dam cannot cannibalise the 0P cluster assignment",
     ),
     genotype = genotype
   )
-  result <- suppressMessages(sibswift_assign(genotype = genotype, parents = NULL, ref_sibs = ref_sibs,
+  result <- suppressMessages(assign_families(genotype = genotype, parents = NULL, ref_sibs = ref_sibs,
                                test_ids = c("T1", "T2", "T3"), candidate_parents = catalog, population_af = af,
                                error_rate = 0.05, mating_system = list(allow_sire_reuse = TRUE,
                                  allow_dam_reuse = TRUE), backend = "R", control = list(
@@ -790,7 +790,7 @@ test_that("exact L ties retain original column order in both layouts", {
 }
 
 .latent_two_relation_assign <- function(sim, tau_relation_bf, store) {
-  suppressMessages(sibswift_assign(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
+  suppressMessages(assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
                      ref_sibs, test_ids = sim$test_ids, candidate_parents = sim$catalog,
                    population_af = sim$population_af, error_rate = 0.05, backend = "R", control = list(
                      ref_sib_contamination = 0.05, min_effective_markers = 20L, tau_known_bf = -

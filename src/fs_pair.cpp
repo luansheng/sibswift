@@ -1,7 +1,6 @@
-// Guarded whole-cohort pair scoring; unverified builds return NULL for the R fallback.
+// Guarded whole-cohort pair scoring; unverified builds return NULL and public auto/cpp entries stop with guidance.
 #include <cmath>
 #include <cfloat>
-#include <cfenv>
 #include <climits>
 #include <cstdint>
 #include <cstring>
@@ -10,22 +9,9 @@
 #include <Rinternals.h>
 #include <Rmath.h>
 #include <Rversion.h>
+#include <R_ext/BLAS.h>
 #include "native_boundary.h"
-
-// dlsym() and dladdr() are resolved from libc only on glibc >= 2.34.
-// Makevars no longer links -ldl, so older glibc builds compile the pair
-// kernel out and report platform_supported = FALSE, which routes the public
-// call to the pure-R pair path. Other platform, FP, provider and runtime
-// guards below are unchanged.
-#if defined(__linux__) && defined(__x86_64__) && defined(__GLIBC__) && \
-    (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34))
-#include <xmmintrin.h>
-#include <gnu/libc-version.h>
-#include <dlfcn.h>
-#define FS_FUSED_PLATFORM 1
-#else
-#define FS_FUSED_PLATFORM 0
-#endif
+#include "fs_native_platform.h"
 
 #if defined(FS_FUSED_STRICT_BUILD) && !defined(__FAST_MATH__) && \
     (!defined(__FINITE_MATH_ONLY__) || __FINITE_MATH_ONLY__ == 0) && \
@@ -35,27 +21,8 @@
 #define FS_FUSED_SAFE 0
 #endif
 
-static unsigned int fs_pair_mxcsr() {
-#if FS_FUSED_PLATFORM
-  return _mm_getcsr();
-#else
-  return 0;
-#endif
-}
-
-static unsigned short fs_pair_x87_control() {
-#if FS_FUSED_PLATFORM
-  unsigned short word;
-  __asm__ volatile ("fnstcw %0" : "=m" (word));
-  return word;
-#else
-  return 0;
-#endif
-}
-
 static bool fs_pair_fp_ok() {
-  return FS_FUSED_SAFE && FS_FUSED_PLATFORM && std::fegetround() == FE_TONEAREST &&
-    (fs_pair_mxcsr() & 0xE040u) == 0 && (fs_pair_x87_control() & 0x0300u) == 0x0300u;
+  return FS_FUSED_SAFE;
 }
 
 static bool fs_pair_matrix(SEXP x, SEXPTYPE type, int nr, int nc) {
@@ -67,14 +34,14 @@ static bool fs_pair_matrix(SEXP x, SEXPTYPE type, int nr, int nc) {
 extern "C" SEXP fs_pairs_cpp(SEXP codes, SEXP fs_table, SEXP hs_table,
     SEXP fs_flags, SEXP hs_flags, SEXP lp, SEXP symmetry, SEXP max_individuals) {
   return sibswift_native_boundary([&]() -> SEXP {
-  if (!fs_pair_fp_ok() || sizeof(long double) != 16 || LDBL_MANT_DIG != 64) return R_NilValue;
+  if (!fs_pair_fp_ok()) return R_NilValue;
   SEXP d = Rf_getAttrib(codes, R_DimSymbol);
   if (TYPEOF(d) != INTSXP || Rf_length(d) != 2) return R_NilValue;
   const int n = INTEGER(d)[0], m = INTEGER(d)[1];
   if (TYPEOF(max_individuals) != INTSXP || XLENGTH(max_individuals) != 1) return R_NilValue;
   const int max_n = INTEGER(max_individuals)[0];
   const int width = 16;
-  if (max_n < 1 || max_n > 9999 || n < 1 || n > max_n || m < 1 || m > 100000 ||
+  if (max_n < 1 || n < 1 || n > max_n || m < 1 || m > 100000 ||
       !fs_pair_matrix(codes, INTSXP, n, m) ||
       !fs_pair_matrix(fs_table, REALSXP, width, m) || !fs_pair_matrix(hs_table, REALSXP, width, m) ||
       !fs_pair_matrix(fs_flags, LGLSXP, width, m) || !fs_pair_matrix(hs_flags, LGLSXP, width, m) ||
@@ -157,99 +124,63 @@ extern "C" SEXP fs_pairs_cpp(SEXP codes, SEXP fs_table, SEXP hs_table,
 }
 
 extern "C" SEXP fs_pair_info_cpp() {
-  const char* names[] = {"safe_build", "platform_supported", "compile_r", "compiler", "gcc_major", "gcc_minor",
-    "clang", "double_size", "double_digits", "long_size", "long_digits", "eval_method", "rounding_ok",
-    "mxcsr", "x87_control", "libc_version", ""};
+  const char* names[] = {"safe_build", "compile_r", "compiler", "gcc_major", "gcc_minor",
+    "clang", "double_size", "double_digits", "long_size", "long_digits", "eval_method", "libc_version", ""};
   SEXP out = PROTECT(Rf_mkNamed(VECSXP, names));
   SET_VECTOR_ELT(out, 0, Rf_ScalarLogical(FS_FUSED_SAFE));
-  SET_VECTOR_ELT(out, 1, Rf_ScalarLogical(FS_FUSED_PLATFORM));
-  SET_VECTOR_ELT(out, 2, Rf_mkString(R_MAJOR "." R_MINOR));
+  SET_VECTOR_ELT(out, 1, Rf_mkString(R_MAJOR "." R_MINOR));
 #ifdef __VERSION__
-  SET_VECTOR_ELT(out, 3, Rf_mkString(__VERSION__));
+  SET_VECTOR_ELT(out, 2, Rf_mkString(__VERSION__));
 #else
-  SET_VECTOR_ELT(out, 3, Rf_mkString("unknown"));
+  SET_VECTOR_ELT(out, 2, Rf_mkString("unknown"));
 #endif
 #ifdef __GNUC__
-  SET_VECTOR_ELT(out, 4, Rf_ScalarInteger(__GNUC__));
-  SET_VECTOR_ELT(out, 5, Rf_ScalarInteger(__GNUC_MINOR__));
+  SET_VECTOR_ELT(out, 3, Rf_ScalarInteger(__GNUC__));
+  SET_VECTOR_ELT(out, 4, Rf_ScalarInteger(__GNUC_MINOR__));
 #else
+  SET_VECTOR_ELT(out, 3, Rf_ScalarInteger(0));
   SET_VECTOR_ELT(out, 4, Rf_ScalarInteger(0));
-  SET_VECTOR_ELT(out, 5, Rf_ScalarInteger(0));
 #endif
 #ifdef __clang__
-  SET_VECTOR_ELT(out, 6, Rf_ScalarLogical(1));
+  SET_VECTOR_ELT(out, 5, Rf_ScalarLogical(1));
 #else
-  SET_VECTOR_ELT(out, 6, Rf_ScalarLogical(0));
+  SET_VECTOR_ELT(out, 5, Rf_ScalarLogical(0));
 #endif
-  SET_VECTOR_ELT(out, 7, Rf_ScalarInteger(sizeof(double)));
-  SET_VECTOR_ELT(out, 8, Rf_ScalarInteger(DBL_MANT_DIG));
-  SET_VECTOR_ELT(out, 9, Rf_ScalarInteger(sizeof(long double)));
-  SET_VECTOR_ELT(out, 10, Rf_ScalarInteger(LDBL_MANT_DIG));
-  SET_VECTOR_ELT(out, 11, Rf_ScalarInteger(FLT_EVAL_METHOD));
-  SET_VECTOR_ELT(out, 12, Rf_ScalarLogical(fs_pair_fp_ok()));
-  SET_VECTOR_ELT(out, 13, Rf_ScalarInteger(fs_pair_mxcsr()));
-  SET_VECTOR_ELT(out, 14, Rf_ScalarInteger(fs_pair_x87_control()));
-#if FS_FUSED_PLATFORM
-  SET_VECTOR_ELT(out, 15, Rf_mkString(gnu_get_libc_version()));
-#else
-  SET_VECTOR_ELT(out, 15, Rf_mkString("unverified"));
-#endif
+  SET_VECTOR_ELT(out, 6, Rf_ScalarInteger(sizeof(double)));
+  SET_VECTOR_ELT(out, 7, Rf_ScalarInteger(DBL_MANT_DIG));
+  SET_VECTOR_ELT(out, 8, Rf_ScalarInteger(sizeof(long double)));
+  SET_VECTOR_ELT(out, 9, Rf_ScalarInteger(LDBL_MANT_DIG));
+  SET_VECTOR_ELT(out, 10, Rf_ScalarInteger(FLT_EVAL_METHOD));
+  SET_VECTOR_ELT(out, 11, Rf_mkString(sib_fs_libc_version()));
   UNPROTECT(1);
   return out;
 }
 
-extern "C" SEXP fs_pair_backend_cpp() {
-#if FS_FUSED_PLATFORM
-  void* gemm = dlsym(RTLD_DEFAULT, "dgemm_");
-  void* kernel = dlsym(RTLD_DEFAULT, "dgemm_nt");
-  void* config = dlsym(RTLD_DEFAULT, "openblas_get_config");
-  void* core = dlsym(RTLD_DEFAULT, "openblas_get_corename");
-  void* threads = dlsym(RTLD_DEFAULT, "openblas_get_num_threads");
-  void* parallel = dlsym(RTLD_DEFAULT, "openblas_get_parallel");
-  Dl_info gd = {}, kd = {}, cd = {}, td = {}, od = {}, pd = {};
-  if (!gemm || !kernel || !config || !core || !threads || !parallel ||
-      !dladdr(gemm, &gd) || !dladdr(kernel, &kd) || !dladdr(config, &cd) ||
-      !dladdr(core, &od) || !dladdr(threads, &td) || !dladdr(parallel, &pd)) {
-    return R_NilValue;
-  }
-  // Report the comparison instead of collapsing a mixed BLAS to NULL: the R
-  // layer records a distinct `dgemm_library_mismatch` admission reason.
-  const bool same_library = gd.dli_fbase == kd.dli_fbase &&
-    kd.dli_fbase == cd.dli_fbase && kd.dli_fbase == od.dli_fbase &&
-    kd.dli_fbase == td.dli_fbase && kd.dli_fbase == pd.dli_fbase;
-  // Ubuntu's libopenblas0-pthread package places dgemm_ in a small
-  // `libblas.so.3` ABI wrapper whose dependency is the OpenBLAS backend that
-  // provides dgemm_nt and the identity symbols.  Accept that arrangement only
-  // when the wrapper's own dependency scope resolves openblas_get_config to
-  // the exact loaded backend; a mixed BLAS or unrelated wrapper still fails.
-  bool wrapper_library = false;
-  if (!same_library && gd.dli_fname && kd.dli_fname) {
-    const char* base = std::strrchr(gd.dli_fname, '/');
-    base = base ? base + 1 : gd.dli_fname;
-    if (std::strcmp(base, "libblas.so.3") == 0 || std::strcmp(base, "libblas.so") == 0) {
-      void* handle = dlopen(gd.dli_fname, RTLD_LAZY);
-      if (handle) {
-        void* scoped_config = dlsym(handle, "openblas_get_config");
-        Dl_info sd = {};
-        wrapper_library = scoped_config && dladdr(scoped_config, &sd) &&
-          sd.dli_fbase == kd.dli_fbase;
-        dlclose(handle);
-      }
+// Test-only linked-BLAS comparison. It is retained because src/init.c is
+// organizer-owned; no R admission path calls this entry after the classic
+// R+C++ switch.
+extern "C" SEXP fs_pair_blas_probe_cpp(SEXP a, SEXP b) {
+  return sibswift_native_boundary([&]() -> SEXP {
+    if (!fs_pair_fp_ok()) return R_NilValue;
+    SEXP da = Rf_getAttrib(a, R_DimSymbol);
+    SEXP db = Rf_getAttrib(b, R_DimSymbol);
+    if (TYPEOF(a) != REALSXP || TYPEOF(b) != REALSXP ||
+        Rf_isObject(a) || Rf_isObject(b) ||
+        TYPEOF(da) != INTSXP || TYPEOF(db) != INTSXP ||
+        Rf_length(da) != 2 || Rf_length(db) != 2) {
+      return R_NilValue;
     }
-  }
-  const char* names[] = {"gemm_library", "backend_library", "config", "core", "threads", "parallel", "same_library", "wrapper_library", ""};
-  SEXP out = PROTECT(Rf_mkNamed(VECSXP, names));
-  SET_VECTOR_ELT(out, 0, Rf_mkString(gd.dli_fname));
-  SET_VECTOR_ELT(out, 1, Rf_mkString(kd.dli_fname));
-  SET_VECTOR_ELT(out, 2, Rf_mkString(reinterpret_cast<const char*(*)()>(config)()));
-  SET_VECTOR_ELT(out, 3, Rf_mkString(reinterpret_cast<const char*(*)()>(core)()));
-  SET_VECTOR_ELT(out, 4, Rf_ScalarInteger(reinterpret_cast<int(*)()>(threads)()));
-  SET_VECTOR_ELT(out, 5, Rf_ScalarInteger(reinterpret_cast<int(*)()>(parallel)()));
-  SET_VECTOR_ELT(out, 6, Rf_ScalarLogical(same_library ? TRUE : FALSE));
-  SET_VECTOR_ELT(out, 7, Rf_ScalarLogical(wrapper_library ? TRUE : FALSE));
-  UNPROTECT(1);
-  return out;
-#else
-  return R_NilValue;
-#endif
+    const int m = INTEGER(da)[0];
+    const int k = INTEGER(da)[1];
+    const int kb = INTEGER(db)[0];
+    const int n = INTEGER(db)[1];
+    if (m < 1 || n < 1 || k < 1 || k != kb) return R_NilValue;
+    SEXP out = PROTECT(Rf_allocMatrix(REALSXP, m, n));
+    const double alpha = 1.0;
+    const double beta = 0.0;
+    F77_CALL(dgemm)("N", "N", &m, &n, &k, &alpha, REAL(a), &m,
+                    REAL(b), &k, &beta, REAL(out), &m FCONE FCONE);
+    UNPROTECT(1);
+    return out;
+  });
 }

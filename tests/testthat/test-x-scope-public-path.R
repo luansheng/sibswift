@@ -1,4 +1,4 @@
-# test-x-scope-public-path.R — the screened scope through `sibswift_assign()`.
+# test-x-scope-public-path.R — the screened scope through `assign_families()`.
 #
 # These cases are the review's counterexamples kept as regressions:
 #
@@ -75,7 +75,7 @@
 .reg_run <- function(params, scope, options = list()) {
   withr::with_options(
     c(list(sibswift.x_scope = scope), options),
-    suppressMessages(do.call(sibswift_assign, params))
+    suppressMessages(do.call(assign_families, params))
   )
 }
 

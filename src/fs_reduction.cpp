@@ -1,22 +1,14 @@
-// Fused matrix reduction candidate; unverified builds return NULL for R fallback.
+// Fused matrix reduction; unverified builds return NULL and public auto/cpp entries stop with guidance.
 // Arithmetic correspondence: R 4.5.3 arithmetic.c/.h, array.c and summary.c.
 #include <cmath>
 #include <cfloat>
-#include <cfenv>
 #define R_NO_REMAP
 #include <R.h>
 #include <Rinternals.h>
 #include <Rmath.h>
 #include <Rversion.h>
 #include "native_boundary.h"
-
-#if defined(__linux__) && defined(__x86_64__) && defined(__GLIBC__)
-#include <xmmintrin.h>
-#include <gnu/libc-version.h>
-#define FS_FUSED_PLATFORM 1
-#else
-#define FS_FUSED_PLATFORM 0
-#endif
+#include "fs_native_platform.h"
 
 #if defined(FS_FUSED_STRICT_BUILD) && !defined(__FAST_MATH__) && \
     (!defined(__FINITE_MATH_ONLY__) || __FINITE_MATH_ONLY__ == 0) && \
@@ -26,27 +18,8 @@
 #define FS_FUSED_SAFE 0
 #endif
 
-static unsigned int fs_mxcsr() {
-#if FS_FUSED_PLATFORM
-  return _mm_getcsr();
-#else
-  return 0;
-#endif
-}
-
-static unsigned short fs_x87_control() {
-#if FS_FUSED_PLATFORM
-  unsigned short word;
-  __asm__ volatile ("fnstcw %0" : "=m" (word));
-  return word;
-#else
-  return 0;
-#endif
-}
-
 static bool fs_fp_ok() {
-  return FS_FUSED_SAFE && FS_FUSED_PLATFORM && std::fegetround() == FE_TONEAREST &&
-    (fs_mxcsr() & 0xE040u) == 0 && (fs_x87_control() & 0x0300u) == 0x0300u;
+  return FS_FUSED_SAFE;
 }
 
 extern "C" SEXP fs_reduction_cpp(SEXP x) {
@@ -92,43 +65,34 @@ extern "C" SEXP fs_reduction_cpp(SEXP x) {
 }
 
 extern "C" SEXP fs_reduction_info_cpp() {
-  const char* names[] = {"safe_build", "platform_supported", "compile_r", "compiler", "gcc_major", "gcc_minor",
-    "clang", "double_size", "double_digits", "long_size", "long_digits", "eval_method", "rounding_ok",
-    "mxcsr", "x87_control", "libc_version", ""};
+  const char* names[] = {"safe_build", "compile_r", "compiler", "gcc_major", "gcc_minor",
+    "clang", "double_size", "double_digits", "long_size", "long_digits", "eval_method", "libc_version", ""};
   SEXP out = PROTECT(Rf_mkNamed(VECSXP, names));
   SET_VECTOR_ELT(out, 0, Rf_ScalarLogical(FS_FUSED_SAFE));
-  SET_VECTOR_ELT(out, 1, Rf_ScalarLogical(FS_FUSED_PLATFORM));
-  SET_VECTOR_ELT(out, 2, Rf_mkString(R_MAJOR "." R_MINOR));
+  SET_VECTOR_ELT(out, 1, Rf_mkString(R_MAJOR "." R_MINOR));
 #ifdef __VERSION__
-  SET_VECTOR_ELT(out, 3, Rf_mkString(__VERSION__));
+  SET_VECTOR_ELT(out, 2, Rf_mkString(__VERSION__));
 #else
-  SET_VECTOR_ELT(out, 3, Rf_mkString("unknown"));
+  SET_VECTOR_ELT(out, 2, Rf_mkString("unknown"));
 #endif
 #ifdef __GNUC__
-  SET_VECTOR_ELT(out, 4, Rf_ScalarInteger(__GNUC__));
-  SET_VECTOR_ELT(out, 5, Rf_ScalarInteger(__GNUC_MINOR__));
+  SET_VECTOR_ELT(out, 3, Rf_ScalarInteger(__GNUC__));
+  SET_VECTOR_ELT(out, 4, Rf_ScalarInteger(__GNUC_MINOR__));
 #else
+  SET_VECTOR_ELT(out, 3, Rf_ScalarInteger(0));
   SET_VECTOR_ELT(out, 4, Rf_ScalarInteger(0));
-  SET_VECTOR_ELT(out, 5, Rf_ScalarInteger(0));
 #endif
 #ifdef __clang__
-  SET_VECTOR_ELT(out, 6, Rf_ScalarLogical(1));
+  SET_VECTOR_ELT(out, 5, Rf_ScalarLogical(1));
 #else
-  SET_VECTOR_ELT(out, 6, Rf_ScalarLogical(0));
+  SET_VECTOR_ELT(out, 5, Rf_ScalarLogical(0));
 #endif
-  SET_VECTOR_ELT(out, 7, Rf_ScalarInteger(sizeof(double)));
-  SET_VECTOR_ELT(out, 8, Rf_ScalarInteger(DBL_MANT_DIG));
-  SET_VECTOR_ELT(out, 9, Rf_ScalarInteger(sizeof(long double)));
-  SET_VECTOR_ELT(out, 10, Rf_ScalarInteger(LDBL_MANT_DIG));
-  SET_VECTOR_ELT(out, 11, Rf_ScalarInteger(FLT_EVAL_METHOD));
-  SET_VECTOR_ELT(out, 12, Rf_ScalarLogical(fs_fp_ok()));
-  SET_VECTOR_ELT(out, 13, Rf_ScalarInteger(fs_mxcsr()));
-  SET_VECTOR_ELT(out, 14, Rf_ScalarInteger(fs_x87_control()));
-#if FS_FUSED_PLATFORM
-  SET_VECTOR_ELT(out, 15, Rf_mkString(gnu_get_libc_version()));
-#else
-  SET_VECTOR_ELT(out, 15, Rf_mkString("unverified"));
-#endif
+  SET_VECTOR_ELT(out, 6, Rf_ScalarInteger(sizeof(double)));
+  SET_VECTOR_ELT(out, 7, Rf_ScalarInteger(DBL_MANT_DIG));
+  SET_VECTOR_ELT(out, 8, Rf_ScalarInteger(sizeof(long double)));
+  SET_VECTOR_ELT(out, 9, Rf_ScalarInteger(LDBL_MANT_DIG));
+  SET_VECTOR_ELT(out, 10, Rf_ScalarInteger(FLT_EVAL_METHOD));
+  SET_VECTOR_ELT(out, 11, Rf_mkString(sib_fs_libc_version()));
   UNPROTECT(1);
   return out;
 }

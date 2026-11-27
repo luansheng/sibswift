@@ -153,7 +153,7 @@ test_that("the checker accepts a single row and a zero-row list", {
 # ---------------------------------------------------------------------------
 
 make_na_row_fixture <- function() {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3L, n_snps = 200L, n_offspring_per_family = 4L,
     n_ref_sibs_per_family = 2L, n_unknown = 4L, n_unknown_families = 1L,
     seed = 203L
@@ -165,12 +165,12 @@ make_na_row_fixture <- function() {
   list(sim = sim, test_ids = test_ids)
 }
 
-test_that("sibswift_assign survives an all-NA genotype row in the pure-R backend", {
+test_that("assign_families survives an all-NA genotype row in the pure-R backend", {
   fx <- make_na_row_fixture()
   genotype <- fx$sim$genotype
   genotype[fx$test_ids[[1L]], ] <- NA_integer_
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype = genotype, parents = fx$sim$parents, ref_sibs = fx$sim$ref_sibs,
     test_ids = fx$test_ids, backend = "R"
   ))
@@ -194,13 +194,13 @@ test_that("the assignment column layout matches a run without the all-NA row", {
   fx <- make_na_row_fixture()
   genotype <- fx$sim$genotype
 
-  clean <- suppressMessages(sibswift_assign(
+  clean <- suppressMessages(assign_families(
     genotype = genotype, parents = fx$sim$parents, ref_sibs = fx$sim$ref_sibs,
     test_ids = fx$test_ids, backend = "R"
   ))$assignment
 
   genotype[fx$test_ids[[1L]], ] <- NA_integer_
-  with_na <- suppressMessages(sibswift_assign(
+  with_na <- suppressMessages(assign_families(
     genotype = genotype, parents = fx$sim$parents, ref_sibs = fx$sim$ref_sibs,
     test_ids = fx$test_ids, backend = "R"
   ))$assignment
@@ -215,7 +215,7 @@ test_that("several all-NA rows at once still yield one aligned row per test indi
   na_ids <- fx$test_ids[c(1L, 3L, 5L)]
   genotype[na_ids, ] <- NA_integer_
 
-  assignment <- suppressMessages(sibswift_assign(
+  assignment <- suppressMessages(assign_families(
     genotype = genotype, parents = fx$sim$parents, ref_sibs = fx$sim$ref_sibs,
     test_ids = fx$test_ids, backend = "R"
   ))$assignment
@@ -231,7 +231,7 @@ test_that("the pure-R and compiled backends agree when a test row is all NA", {
   genotype[fx$test_ids[[1L]], ] <- NA_integer_
 
   run <- function(backend) {
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       genotype = genotype, parents = fx$sim$parents, ref_sibs = fx$sim$ref_sibs,
       test_ids = fx$test_ids, backend = backend
     ))$assignment
@@ -250,7 +250,7 @@ test_that("an all-NA test row also survives the pure Static path", {
   genotype <- fx$sim$genotype
   genotype[fx$test_ids[[1L]], ] <- NA_integer_
 
-  assignment <- suppressMessages(sibswift_assign(genotype = genotype, parents = fx$sim$parents, ref_sibs = fx$
+  assignment <- suppressMessages(assign_families(genotype = genotype, parents = fx$sim$parents, ref_sibs = fx$
                                  sim$ref_sibs, test_ids = fx$test_ids, backend = "R"))$assignment
 
   expect_identical(nrow(assignment), length(fx$test_ids))
@@ -264,7 +264,7 @@ test_that("the empty-row builder matches the scored row schema", {
   # (37 columns, while `.decide_one` produces 39), so rbind against scored
   # rows reported mismatched column counts.
   fx <- make_na_row_fixture()
-  scored <- suppressMessages(sibswift_assign(
+  scored <- suppressMessages(assign_families(
     genotype = fx$sim$genotype, parents = fx$sim$parents, ref_sibs = fx$sim$ref_sibs,
     test_ids = fx$test_ids, backend = "R"
   ))$assignment
@@ -294,7 +294,7 @@ test_that("no column is NA on the all-NA individual where the scored rows have v
   genotype <- fx$sim$genotype
   genotype[fx$test_ids[[1L]], ] <- NA_integer_
 
-  assignment <- suppressMessages(sibswift_assign(
+  assignment <- suppressMessages(assign_families(
     genotype = genotype, parents = fx$sim$parents, ref_sibs = fx$sim$ref_sibs,
     test_ids = fx$test_ids, backend = "R"
   ))$assignment

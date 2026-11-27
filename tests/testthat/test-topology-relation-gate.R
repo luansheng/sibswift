@@ -1,7 +1,7 @@
 # test-topology-relation-gate.R — Topology-aware relationship gate (design §4.6)
 
 .topology_shared_dam_scenario <- function(n_drop = 5L) {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 100,
     n_offspring_per_family = 6,
@@ -28,7 +28,7 @@
 }
 
 .topology_half_sib_scenario <- function() {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 4,
     n_snps = 300,
     n_offspring_per_family = 5,
@@ -58,7 +58,7 @@ test_that("shared-dam half-sib alternative is exempted only when dam reuse is al
   strong_scenario <- .topology_shared_dam_scenario(n_drop = 3L)
   target <- "FAM002_OFF6"
   run <- function(mating_system, input = scenario) {
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       genotype = input$genotype,
       parents = input$parents,
       ref_sibs = input$ref_sibs,
@@ -120,7 +120,7 @@ test_that("shared-dam half-sib alternative is exempted only when dam reuse is al
 
 test_that("sire reuse exemption keeps unregistered half-sib pollution rejected", {
   scenario <- .topology_half_sib_scenario()
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype = scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,
@@ -154,7 +154,7 @@ test_that("sire reuse exemption keeps unregistered half-sib pollution rejected",
 })
 
 test_that("single-parent family with reference siblings is assignable and marked as degenerate-exempt", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 100,
     n_offspring_per_family = 5,
@@ -165,7 +165,7 @@ test_that("single-parent family with reference siblings is assignable and marked
   parents <- sim$parents
   parents$sire_id <- NA_character_
   test_ids <- grep("FAM002_OFF", rownames(sim$genotype), value = TRUE)
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype = sim$genotype,
     parents = parents,
     ref_sibs = sim$ref_sibs,
@@ -210,7 +210,7 @@ test_that("single-parent record without offspring evidence is never bound", {
     sire_id = "S1",
     dam_id = NA_character_
   )
-  result <- suppressMessages(sibswift_assign(genotype = genotype, parents = parents, test_ids = "T1",
+  result <- suppressMessages(assign_families(genotype = genotype, parents = parents, test_ids = "T1",
                                population_af = rep(0.5, 4), error_rate = 0.01, reference_policy = "none",
                                backend = "R", control = list(tau_known_bf = -Inf, tau_gap_bf = -Inf,
                                  tau_relation_bf = -Inf, min_effective_markers = 0, max_conflict = 1)))
@@ -361,7 +361,7 @@ test_that("single-parent exemption removes only the degenerate self alternative"
 })
 
 test_that("topology-aware gate matches the legacy global max under default flags", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 120,
     n_offspring_per_family = 4,
@@ -374,7 +374,7 @@ test_that("topology-aware gate matches the legacy global max under default flags
     grep("^UNKNOWN", rownames(sim$genotype), value = TRUE)
   )
   run <- function(mating_system) {
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       genotype = sim$genotype,
       parents = sim$parents,
       ref_sibs = sim$ref_sibs,
@@ -414,7 +414,7 @@ test_that("topology-aware gate matches the legacy global max under default flags
   )
 
   shared <- .topology_shared_dam_scenario()
-  shared_default <- suppressMessages(sibswift_assign(
+  shared_default <- suppressMessages(assign_families(
     genotype = shared$genotype,
     parents = shared$parents,
     ref_sibs = shared$ref_sibs,
@@ -422,7 +422,7 @@ test_that("topology-aware gate matches the legacy global max under default flags
     reference_policy = "none",
     backend = "R"
   ))
-  shared_explicit <- suppressMessages(sibswift_assign(
+  shared_explicit <- suppressMessages(assign_families(
     genotype = shared$genotype,
     parents = shared$parents,
     ref_sibs = shared$ref_sibs,

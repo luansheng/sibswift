@@ -4,7 +4,7 @@
 
 test_that("posterior-predictive result plots use log Bayes-factor semantics", {
   skip_if_not_installed("ggplot2")
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 60,
     n_offspring_per_family = 2,
@@ -12,7 +12,7 @@ test_that("posterior-predictive result plots use log Bayes-factor semantics", {
     n_unknown = 1,
     seed = 91
   ))
-  result <- suppressMessages(sibswift_assign(sim$genotype, sim$parents, sim$ref_sibs))
+  result <- suppressMessages(assign_families(sim$genotype, sim$parents, sim$ref_sibs))
   individual_id <- result$assignment$individual_id[[1]]
 
   score_plot <- plot_score_distribution(result)
@@ -41,5 +41,20 @@ test_that("posterior-predictive result plots use log Bayes-factor semantics", {
   expect_error(
     plot_rejection_diagnostics(old_result),
     "current posterior-predictive result contract"
+  )
+
+  duplicate <- result
+  duplicate$topk[[1L]]$family_id[[2L]] <-
+    duplicate$topk[[1L]]$family_id[[1L]]
+  expect_error(
+    plot_topk(duplicate, individual_id),
+    "must be unique"
+  )
+
+  missing_conflict <- result
+  missing_conflict$topk[[1L]]$conflict <- NULL
+  expect_error(
+    plot_rejection_diagnostics(missing_conflict),
+    "conflict"
   )
 })

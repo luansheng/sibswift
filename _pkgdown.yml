@@ -13,10 +13,10 @@ reference:
   - title: "Assignment Workflow"
     desc: "Check the registered evidence, assign test individuals, and inspect results"
     contents:
-      - sibswift_check_references
-      - sibswift_assign
-      - sibswift_detect_mode
-      - sibswift_discover_parent_pairs
+      - check_reference_records
+      - assign_families
+      - classify_assignment_mode
+      - discover_parent_pairs
       - print.sibswift_preflight
       - print.sibswift_reference_check
       - print.sibswift_result
@@ -25,26 +25,26 @@ reference:
   - title: "Data and Quality Control"
     desc: "Read, validate, filter, and simulate genotype data"
     contents:
-      - sibswift_preflight
+      - assignment_preflight
       - read_genotype
       - read_parents
       - read_ref_sibs
       - read_candidate_parents
       - qc_filter
-      - sibswift_estimate_marker_error
-      - simulate_sibswift_data
+      - estimate_marker_error
+      - simulate_sibship_data
 
   - title: "Result Export and Validation"
     desc: "Validate result objects, inspect the output dictionary, and export public tables"
     contents:
-      - validate_sibswift_result
-      - sibswift_output_dictionary
-      - write_sibswift_results
+      - validate_result_object
+      - result_dictionary
+      - write_result_tables
 
   - title: "Offspring-only Reconstruction"
     desc: "Reconstruct full-sib families and anonymous shared-parent groups from offspring genotypes"
     contents:
-      - sibswift_reconstruct_sibs
+      - reconstruct_sibships
       - print.sibswift_fs_reconstruction
       - summary.sibswift_fs_reconstruction
 
@@ -53,14 +53,14 @@ reference:
     contents:
       - mendelian_conflict
       - ref_sib_ibs
-      - sibswift_unknown_likelihood_ratio
+      - assignment_diagnostics
 
-  - title: "Diagnostic and Compatibility Entry Points"
-    desc: "Checked diagnostic helpers retained for compatibility with older scripts"
+  - title: "Additional Diagnostic Entry Points"
+    desc: "Specialized parentage, parent-record and reference-sibling diagnostics"
     contents:
-      - sibswift_parent_likelihood
-      - sibswift_parent_repair
-      - sibswift_ref_sib_trust
+      - parentage_log_likelihood
+      - parent_repair_candidates
+      - ref_sib_evidence
 
   - title: "Visualization"
     desc: "Plotting functions for exploring assignment results"

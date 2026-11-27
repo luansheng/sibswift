@@ -345,7 +345,7 @@ test_that("parent_predictive_loglik matches the original bit for bit and is bloc
 })
 
 test_that("scoring on a real Static model matches the per-family loop bit for bit", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 8L,
     n_snps = 150L,
     n_offspring_per_family = 8L,
@@ -462,7 +462,7 @@ test_that("paternal scoring backend R and cpp agree bit for bit (and the compari
   expect_identical(is.na(res_cpp), is.na(res_r))
 })
 
-test_that("backend = 'cpp' errors when the kernel is unavailable instead of quietly falling back", {
+test_that("auto and cpp error when the kernel is unavailable; R remains", {
   # The three branches of `.score_backend()`. Use a kernel name that
   # certainly does not exist, so the test does not depend on whether this
   # installation compiled the kernel.
@@ -471,10 +471,10 @@ test_that("backend = 'cpp' errors when the kernel is unavailable instead of quie
 
   old <- options(sibswift.score_backend = "cpp")
   on.exit(options(old), add = TRUE)
-  expect_error(backend_of(missing_kernel), "not available")
+  expect_error(backend_of(missing_kernel), "symbol is not loaded")
 
   options(sibswift.score_backend = "auto")
-  expect_identical(backend_of(missing_kernel), "R")
+  expect_error(backend_of(missing_kernel), "symbol is not loaded")
   options(sibswift.score_backend = "R")
   expect_identical(backend_of(missing_kernel), "R")
 })

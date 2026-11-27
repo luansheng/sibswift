@@ -126,7 +126,7 @@
 .chunk_assign <- function(scenario, budget, backend = "R") {
   candidates <- .chunk_catalog(scenario)
   withr::with_options(list(sibswift.cross_block_bytes = budget), {
-    suppressMessages(sibswift_assign(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
+    suppressMessages(assign_families(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
                        ref_sibs, test_ids = scenario$test_ids, candidate_parents = candidates,
                      population_af = scenario$population_af, family_prior = c(F1 = 0.45, F2 = 0.45),
                      unknown_prior = 0.1, backend = backend, control = list(min_effective_markers = 50L,
@@ -899,7 +899,7 @@ test_that("a fractional count is refused instead of being published", {
   )
 })
 
-test_that("a failing block returns no partial result from sibswift_assign", {
+test_that("a failing block returns no partial result from assign_families", {
   withr::local_options(sibswift.score_backend = "R")
   scenario <- .chunk_scenario(n_markers = 120L)
   candidates <- .chunk_catalog(scenario)
@@ -925,7 +925,7 @@ test_that("a failing block returns no partial result from sibswift_assign", {
     )
   )
   expect_error(
-    suppressMessages(sibswift_assign(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
+    suppressMessages(assign_families(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
                        ref_sibs, test_ids = scenario$test_ids, candidate_parents = candidates,
                      population_af = scenario$population_af, backend = "R", control = list(
                        min_effective_markers = 50L, store_full_matrices = TRUE))),
@@ -933,7 +933,7 @@ test_that("a failing block returns no partial result from sibswift_assign", {
   )
 })
 
-test_that("sibswift_assign is bit-identical across block sizes with full matrices", {
+test_that("assign_families is bit-identical across block sizes with full matrices", {
   withr::local_options(sibswift.score_backend = "R")
   scenario <- .chunk_scenario()
   whole <- .chunk_assign(scenario, Inf)
@@ -976,8 +976,14 @@ test_that("sibswift_assign is bit-identical across block sizes with full matrice
       )
     }
     for (field in params) {
+      left <- whole$params[[field]]
+      right <- blocked$params[[field]]
+      if (identical(field, "native_status")) {
+        left <- strip_native_counts_status(left)
+        right <- strip_native_counts_status(right)
+      }
       expect_true(
-        .chunk_same(whole$params[[field]], blocked$params[[field]]),
+        .chunk_same(left, right),
         info = paste("param", field, "columns", columns)
       )
     }
@@ -989,7 +995,7 @@ test_that("sibswift_assign is bit-identical across block sizes with full matrice
   }
 })
 
-test_that("compiled sibswift_assign is exact across block sizes with priors", {
+test_that("compiled assign_families is exact across block sizes with priors", {
   skip_if_not(
     is.loaded("family_predictive_scores_cpp", PACKAGE = test_pkg_name()),
     "compiled cross kernel not loaded"
@@ -1037,13 +1043,13 @@ test_that("compiled sibswift_assign is exact across block sizes with priors", {
   }
 })
 
-test_that("sibswift_assign refuses an impossible budget without a partial result", {
+test_that("assign_families refuses an impossible budget without a partial result", {
   withr::local_options(sibswift.score_backend = "R")
   scenario <- .chunk_scenario(n_markers = 120L)
   candidates <- .chunk_catalog(scenario)
   withr::local_options(sibswift.cross_block_bytes = 16 * 1024^2)
   expect_error(
-    suppressMessages(sibswift_assign(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
+    suppressMessages(assign_families(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
                        ref_sibs, test_ids = scenario$test_ids, candidate_parents = candidates,
                      population_af = scenario$population_af, backend = "R", control = list(
                        min_effective_markers = 50L, store_full_matrices = TRUE))),
@@ -1103,7 +1109,7 @@ test_that("UNKNOWN family posterior uses the background position in full and bou
       .chunk_budget(2L, length(scenario$test_ids), ncol(scenario$genotype))
     }
     withr::with_options(list(sibswift.cross_block_bytes = budget), {
-      suppressMessages(sibswift_assign(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
+      suppressMessages(assign_families(scenario$genotype, parents = scenario$parents, ref_sibs = scenario$
                          ref_sibs, test_ids = scenario$test_ids, candidate_parents = candidates,
                        population_af = scenario$population_af, family_prior = c(UNKNOWN = 0.45, F2 = 0.45),
                        unknown_prior = 0.1, backend = "R", control = list(min_effective_markers = 20L,

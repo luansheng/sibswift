@@ -251,7 +251,7 @@ test_that("zero-reference-sibling cells with missing parents match the R backend
 })
 
 test_that("zero-reference-sibling joint model matches the R backend", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 23,
     n_offspring_per_family = 2,

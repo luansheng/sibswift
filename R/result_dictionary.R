@@ -1,27 +1,33 @@
 #' Data dictionary for sibswift result tables
 #'
-#' Describe every column written by [write_sibswift_results()] and every column
+#' Describe every column written by [write_result_tables()] and every column
 #' of the public result tables. The dictionary uses breeding and quantitative
 #' genetics language; it is a reference for column meaning, not a second
 #' statistical model.
 #'
 #' @return A data frame with columns `result_class`, `table`, `column`, `type`,
 #'   `description` and `na_meaning`.
-#' @details The dictionary covers assignment (`sibswift_result`) and
-#'   offspring-only reconstruction (`sibswift_fs_reconstruction`) tables. It
-#'   does not list columns removed from the public contract, such as the
-#'   duplicate conditional log Bayes-factor columns. Log Bayes factors,
-#'   ranking scores, log prior odds and log likelihoods are in natural-log
-#'   units (nats); `*_margin_bits` columns are in log2 description-length
-#'   bits. Neither scale is a probability, confidence or error rate. Posterior
-#'   fields are `NA` when the prior-dependent posterior is not defined for that
-#'   individual; the legacy `reliability` diagnostic is also documented there.
+#' @details The dictionary covers assignment (`sibswift_result`),
+#'   offspring-only reconstruction (`sibswift_fs_reconstruction`) and candidate
+#'   parent-pair discovery (`sibswift_parent_pair_discovery`) tables. It does
+#'   not list columns removed from the public contract, such as the duplicate
+#'   conditional log Bayes-factor columns. Log Bayes factors, ranking scores,
+#'   log prior odds and log likelihoods are in natural-log units (nats);
+#'   `*_margin_bits` columns are in log2 description-length bits. Neither scale
+#'   is a probability, confidence or error rate. Posterior fields are `NA` when
+#'   the prior-dependent posterior is not defined for that individual; the
+#'   legacy `reliability` diagnostic is also documented there. The public result
+#'   tables remain data frames; this dictionary and the typed summary objects
+#'   document their contract but are not a comprehensive typed accessor API for
+#'   every field. The discovery candidate table stores supporting test IDs as a
+#'   list column in the result object; CSV export flattens that column to a
+#'   semicolon-separated character column so every exported table is flat.
 #' @family result-contract
 #' @examples
-#' dict <- sibswift_output_dictionary()
+#' dict <- result_dictionary()
 #' subset(dict, table == "assignments", select = c(column, description))
 #' @export
-sibswift_output_dictionary <- function() {
+result_dictionary <- function() {
   rows <- list(
     .dictionary_rows(
       "sibswift_result", "assignments", .assignment_dictionary_columns(),
@@ -139,6 +145,60 @@ sibswift_output_dictionary <- function() {
         "n_cores_requested", "n_cores"
       ),
       .run_summary_descriptions()
+    ),
+    .dictionary_rows(
+      "sibswift_parent_pair_discovery", "discovery",
+      c(
+        "individual_id", "candidate_id", "sire_id", "dam_id",
+        "discovery_status", "clean_new_mating_candidate",
+        "candidate_reference_class", "cross_vs_unknown_log_bf",
+        "pair_gap_log_bf", "pair_gap_corrected_log_bf", "relation_gap_log_bf",
+        "top_alternative_relationship", "conflict_rate",
+        "effective_marker_count", "relationship_effective_marker_count",
+        "n_candidate_support", "cohort_supported", "reject_reason",
+        "search_status"
+      ),
+      .discovery_descriptions()
+    ),
+    .dictionary_rows(
+      "sibswift_parent_pair_discovery", "top_candidates",
+      c(
+        "individual_id", "rank", "candidate_id", "sire_id", "dam_id",
+        "log_bf", "conflict_rate", "effective_marker_count",
+        "relation_gap_log_bf", "relationship_effective_marker_count",
+        "top_alternative_relationship"
+      ),
+      .discovery_topk_descriptions()
+    ),
+    .dictionary_rows(
+      "sibswift_parent_pair_discovery", "candidate_pairs",
+      c(
+        "candidate_id", "sire_id", "dam_id", "candidate_reference_class",
+        "n_candidate_support", "cohort_supported", "supporting_individual_ids"
+      ),
+      .discovery_pair_descriptions()
+    ),
+    .dictionary_rows(
+      "sibswift_parent_pair_discovery", "rejection_reasons",
+      c("individual_id", "reason"),
+      c(
+        individual_id = "Test individual with discovery status UNCERTAIN.",
+        reason = paste0(
+          "One reason token for UNCERTAIN; an individual can have several ",
+          "rows. UNCERTAIN means evidence insufficient for a clean candidate, ",
+          "not proof that the pair is absent or unrelated."
+        )
+      )
+    ),
+    .dictionary_rows(
+      "sibswift_parent_pair_discovery", "run_summary",
+      c(
+        "schema_version", "package_version", "model", "n_individuals",
+        "n_candidate", "n_uncertain", "n_examined", "n_pool_sire",
+        "n_pool_dam", "n_markers", "frequency_source", "backend",
+        "n_cores_requested", "n_cores"
+      ),
+      .discovery_run_descriptions()
     )
   )
   do.call(rbind, rows)
@@ -158,6 +218,145 @@ sibswift_output_dictionary <- function() {
     description = unname(descriptions),
     na_meaning = vapply(columns, .dictionary_na, character(1)),
     stringsAsFactors = FALSE
+  )
+}
+
+.discovery_descriptions <- function() {
+  c(
+    individual_id = "Test individual identifier.",
+    candidate_id = paste0(
+      "Computational candidate-pair key `VIRTUAL:<sire_id>x<dam_id>`; not a ",
+      "registered family ID. NA when no supported pair was retained."
+    ),
+    sire_id = "Candidate sire ID for the leading pair; NA when no pair was retained.",
+    dam_id = "Candidate dam ID for the leading pair; NA when no pair was retained.",
+    discovery_status = paste0(
+      "CANDIDATE when every evidence check passed; UNCERTAIN otherwise. ",
+      "Neither status is an assignment, pedigree registration or independent ",
+      "confirmation."
+    ),
+    clean_new_mating_candidate = paste0(
+      "Logical form of `discovery_status == CANDIDATE`; not a probability, ",
+      "confidence or error rate."
+    ),
+    candidate_reference_class = paste0(
+      "Reference class of the candidate pair from the candidate-parent roster; ",
+      "NA when no supported pair was retained."
+    ),
+    cross_vs_unknown_log_bf = paste0(
+      "Log Bayes factor of the leading candidate pair against the unsampled ",
+      "background; natural-log units (nats), not a probability."
+    ),
+    pair_gap_log_bf = paste0(
+      "Gap between the leading and second candidate pairs; natural-log units ",
+      "(nats). It can be `Inf` when only one pair can be scored; this is not ",
+      "infinite identity certainty."
+    ),
+    pair_gap_corrected_log_bf = paste0(
+      "Pair gap after the search-size multiplicity correction; natural-log ",
+      "units (nats). It can be `Inf` when no second pair exists."
+    ),
+    relation_gap_log_bf = paste0(
+      "Log Bayes-factor gap between the full-sib candidate pair and the ",
+      "strongest relationship alternative; natural-log units (nats)."
+    ),
+    top_alternative_relationship = "Strongest alternative relationship for the leading pair.",
+    conflict_rate = paste0(
+      "Mendelian conflict proportion for the leading pair; NA when no ",
+      "informative marker supports a proportion. It is not a genotyping error ",
+      "rate."
+    ),
+    effective_marker_count = "Number of markers contributing informative evidence to the leading pair.",
+    relationship_effective_marker_count = "Number of markers contributing to the relationship contrast.",
+    n_candidate_support = paste0(
+      "Number of test individuals for which this pair is a clean candidate; ",
+      "NA when no pair was retained."
+    ),
+    cohort_supported = paste0(
+      "Whether clean support reaches `min_cohort_support`; NA when no pair ",
+      "was retained."
+    ),
+    reject_reason = paste0(
+      "Semicolon-separated evidence tokens. For a CANDIDATE row this can ",
+      "contain `new_mating_candidate`, which is not a failure. For an ",
+      "UNCERTAIN row it reports failed checks and is not proof that the pair ",
+      "is absent or unrelated."
+    ),
+    search_status = paste0(
+      "Candidate-search status for the row; COMPLETE means the full examined ",
+      "candidate-pair set was scored."
+    )
+  )
+}
+
+.discovery_topk_descriptions <- function() {
+  c(
+    individual_id = "Test individual whose candidate list this row belongs to.",
+    rank = "Rank of the candidate pair within the individual's top-k list.",
+    candidate_id = paste0(
+      "Computational candidate-pair key; not a registered family ID."
+    ),
+    sire_id = "Candidate sire ID.",
+    dam_id = "Candidate dam ID.",
+    log_bf = paste0(
+      "Conditional log Bayes factor of the candidate pair against the ",
+      "unsampled background; natural-log units (nats), not a probability."
+    ),
+    conflict_rate = paste0(
+      "Mendelian conflict proportion for the candidate pair; not a genotyping ",
+      "error rate."
+    ),
+    effective_marker_count = "Number of markers contributing informative evidence to the candidate pair.",
+    relation_gap_log_bf = paste0(
+      "Full-sib versus strongest relationship-alternative gap for the ",
+      "candidate pair; natural-log units (nats)."
+    ),
+    relationship_effective_marker_count = "Number of markers contributing to the relationship contrast.",
+    top_alternative_relationship = "Strongest alternative relationship for the candidate pair."
+  )
+}
+
+.discovery_pair_descriptions <- function() {
+  c(
+    candidate_id = paste0(
+      "Computational candidate-pair key `VIRTUAL:<sire_id>x<dam_id>`; not a ",
+      "registered family ID."
+    ),
+    sire_id = "Candidate sire ID.",
+    dam_id = "Candidate dam ID.",
+    candidate_reference_class = "Reference class of the candidate pair from the candidate-parent roster.",
+    n_candidate_support = "Number of test individuals for which this pair is a clean candidate.",
+    cohort_supported = "Whether clean support reaches the minimum cohort support.",
+    supporting_individual_ids = paste0(
+      "Semicolon-separated test individual IDs with a clean CANDIDATE call ",
+      "for this pair; empty when none. This is the flat CSV form of the result ",
+      "object's list column."
+    )
+  )
+}
+
+.discovery_run_descriptions <- function() {
+  c(
+    schema_version = "Output structure version.",
+    package_version = "Package version that produced the result.",
+    model = "Candidate parent-pair discovery model identifier.",
+    n_individuals = "Number of test individuals in the discovery result.",
+    n_candidate = paste0(
+      "Number of individuals with discovery_status CANDIDATE; not an ",
+      "assignment count or independent confirmation."
+    ),
+    n_uncertain = paste0(
+      "Number of individuals with discovery_status UNCERTAIN; not an error ",
+      "count or proof that the pair is absent."
+    ),
+    n_examined = "Number of role-compatible candidate parent pairs examined.",
+    n_pool_sire = "Number of candidate sires in the searched pool.",
+    n_pool_dam = "Number of candidate dams in the searched pool.",
+    n_markers = "Number of markers scored.",
+    frequency_source = "Source of the population allele frequencies.",
+    backend = "Scoring backend used for candidate discovery.",
+    n_cores_requested = "Number of compute lanes requested by the caller.",
+    n_cores = "Number of compute lanes actually used."
   )
 }
 
@@ -192,11 +391,18 @@ sibswift_output_dictionary <- function() {
     label_evidence_scope = "character", no_indirect_parentage_evidence = "logical",
     background_model_id = "character", calibration_id = "character",
     route_used = "character", route_fallback = "logical",
+    candidate_id = "character", sire_id = "character", dam_id = "character",
+    candidate_reference_class = "character",
+    discovery_status = "character", clean_new_mating_candidate = "logical",
+    search_status = "character", conflict_rate = "numeric",
+    supporting_individual_ids = "character",
     rank = "integer", family_id = "character", score = "numeric",
     log_bf = "numeric", record_log_bf = "numeric",
     family_log_prior_odds = "numeric", conflict = "numeric",
     x_topk_proven = "logical", model = "character",
     n_individuals = "integer", n_assigned = "integer", n_rejected = "integer",
+    n_candidate = "integer", n_uncertain = "integer", n_examined = "integer",
+    n_pool_sire = "integer", n_pool_dam = "integer", n_markers = "integer",
     n_scored_families = "integer", frequency_source = "character",
     backend = "character", n_cores_requested = "integer", n_cores = "integer",
     fs_group_id = "character", fs_status = "character", hs_group_id = "character",
@@ -253,6 +459,10 @@ sibswift_output_dictionary <- function() {
 }
 
 .dictionary_na <- function(column) {
+  discovery_na <- .discovery_dictionary_na(column)
+  if (!is.null(discovery_na)) {
+    return(discovery_na)
+  }
   if (column %in% c(
     "top1_posterior", "unknown_posterior", "split_posterior",
     "parent_bundle_posterior", "sibling_bundle_posterior"
@@ -315,9 +525,32 @@ sibswift_output_dictionary <- function() {
     return("NA when the evidence or candidate is not defined for that individual.")
   }
   if (identical(column, "reject_reason")) {
-    return("Empty when the individual is assigned; a non-empty value is a reason for REJECT.")
+    return(paste0(
+      "Empty when not applicable. For assignment, a non-empty value explains ",
+      "a REJECT row. For discovery, CANDIDATE can carry ",
+      "`new_mating_candidate` and UNCERTAIN carries failed-check reasons."
+    ))
   }
   "NA when not applicable."
+}
+
+.discovery_dictionary_na <- function(column) {
+  if (identical(column, "conflict_rate")) {
+    return(paste0(
+      "NA when no informative marker supports a Mendelian conflict ",
+      "proportion; this is not a genotyping error rate."
+    ))
+  }
+  if (column %in% c("candidate_id", "sire_id", "dam_id")) {
+    return(paste0(
+      "NA when no supported candidate pair was retained for that individual; ",
+      "a candidate ID is not a registered family ID."
+    ))
+  }
+  if (identical(column, "supporting_individual_ids")) {
+    return("Empty when no clean CANDIDATE call supports that candidate pair.")
+  }
+  NULL
 }
 
 .assignment_dictionary_columns <- function() {

@@ -11,8 +11,8 @@
 #'
 #' @param genotype Numeric matrix with individuals in rows, markers in columns,
 #'   and dosage encoding `0/1/2/NA`.
-#' @param parents Optional parent information accepted by [sibswift_assign()].
-#' @param ref_sibs Optional reference-sibling information accepted by [sibswift_assign()].
+#' @param parents Optional parent information accepted by [assign_families()].
+#' @param ref_sibs Optional reference-sibling information accepted by [assign_families()].
 #' @param test_ids Character vector of test IDs. If `NULL`, all individuals not
 #'   used as parents or reference siblings are checked as tests.
 #' @param marker_manifest Optional data frame with `marker_id`,
@@ -42,16 +42,31 @@
 #'   used with `calibration_metadata`. If omitted, the frozen value is used.
 #' @param duplicate_check Duplicate screening mode. `"fingerprint"` proposes
 #'   reference-test pairs using a deterministic informative-marker fingerprint
-#'   and verifies them on all jointly called markers. `"none"` disables it.
+#'   and verifies them on all jointly called markers. The fingerprint groups
+#'   records by exact 8-marker missing patterns, so pairs whose missing patterns
+#'   differ may not be proposed. Full-marker concordance verifies only proposed
+#'   pairs; an empty `duplicate_candidates` table is not proof that no duplicate
+#'   exists. An INFO issue records this limitation when relevant. `"none"`
+#'   disables screening.
 #' @param duplicate_concordance Minimum full-marker concordance for reporting a
 #'   proposed reference-test duplicate.
 #' @param min_duplicate_markers Minimum jointly called markers required for a
-#'   duplicate decision.
+#'   duplicate decision. When the panel has fewer markers than this threshold,
+#'   screening cannot decide and an INFO issue reports that the empty candidate
+#'   table is not a negative duplicate result. The threshold is never lowered
+#'   automatically.
 #' @param batch_shift_threshold Maximum tolerated batch-versus-pooled 95th
 #'   percentile absolute allele-frequency difference before a warning.
 #' @param min_batch_samples Minimum batch size for applying the shift warning.
 #' @param replicate_concordance Minimum concordance expected between
 #'   rows sharing a non-missing `technical_replicate_id`.
+#' @details Fingerprint duplicate screening is a candidate search, not a
+#'   complete all-pairs comparison. Two INFO issue IDs describe its limits:
+#'   `DUPLICATE_PANEL_TOO_SHORT` when the marker count is below
+#'   `min_duplicate_markers`, and `DUPLICATE_FINGERPRINT_MISSING_PATTERN` when
+#'   missing calls occur in the fingerprint markers. Neither issue changes
+#'   `status`, `duplicate_candidates`, or the screening algorithm; they prevent
+#'   an empty table from being read as proof of no duplicates.
 #' @return An `sibswift_preflight` object containing `status`, structured `issues`,
 #'   sample, marker, and batch QC tables, technical replicate concordance, the
 #'   `genotype_error_rate_qc` estimate derived from those replicates, duplicate
@@ -59,8 +74,8 @@
 #'   contract.
 #' @family quality-control
 #' @examples
-#' sim <- simulate_sibswift_data(n_families = 2, n_snps = 100, seed = 1)
-#' checked <- sibswift_preflight(
+#' sim <- simulate_sibship_data(n_families = 2, n_snps = 100, seed = 1)
+#' checked <- assignment_preflight(
 #'   sim$genotype,
 #'   sim$parents,
 #'   sim$ref_sibs,
@@ -68,7 +83,7 @@
 #' )
 #' checked$status
 #' @export
-sibswift_preflight <- function(genotype, parents = NULL, ref_sibs = NULL,
+assignment_preflight <- function(genotype, parents = NULL, ref_sibs = NULL,
                            test_ids = NULL, marker_manifest = NULL,
                            sample_manifest = NULL,
                            calibration_metadata = NULL,
@@ -251,6 +266,43 @@ print.sibswift_preflight <- function(x, ...) {
         scope = "SAMPLE",
         entity_id = NA_character_,
         message = "The fingerprint candidate limit was reached; duplicate screening is incomplete."
+      )
+    )
+  }
+  if (duplicate_result$panel_too_short) {
+    issues <- .bind_preflight_issues(
+      issues,
+      .preflight_issue(
+        issue_id = "DUPLICATE_PANEL_TOO_SHORT",
+        severity = "INFO",
+        scope = "MARKER",
+        entity_id = NA_character_,
+        message = sprintf(
+          paste0(
+            "Duplicate screening cannot decide at min_duplicate_markers = %d ",
+            "because the panel has only %d markers; an empty ",
+            "duplicate_candidates table does not mean that no duplicate exists."
+          ),
+          as.integer(min_duplicate_markers),
+          ncol(genotype)
+        )
+      )
+    )
+  }
+  if (duplicate_result$missing_pattern_limited) {
+    issues <- .bind_preflight_issues(
+      issues,
+      .preflight_issue(
+        issue_id = "DUPLICATE_FINGERPRINT_MISSING_PATTERN",
+        severity = "INFO",
+        scope = "SAMPLE",
+        entity_id = NA_character_,
+        message = paste0(
+          "Fingerprint duplicate screening compares exact missing patterns ",
+          "within 8-marker bands; pairs whose missing patterns differ may not ",
+          "be proposed. Full-marker concordance verifies proposed pairs only, ",
+          "so an empty duplicate_candidates table is not proof of no duplicates."
+        )
       )
     )
   }
@@ -841,8 +893,14 @@ print.sibswift_preflight <- function(x, ...) {
     stringsAsFactors = FALSE
   )
   if (duplicate_check == "none" || length(reference_ids) == 0L || length(test_ids) == 0L) {
-    return(list(table = empty, truncated = FALSE))
+    return(list(
+      table = empty,
+      truncated = FALSE,
+      panel_too_short = FALSE,
+      missing_pattern_limited = FALSE
+    ))
   }
+  panel_too_short <- ncol(genotype) < min_duplicate_markers
   informative <- order(
     marker_qc$missing_rate,
     abs(marker_qc$allele_frequency - 0.5),
@@ -851,13 +909,27 @@ print.sibswift_preflight <- function(x, ...) {
   )
   fingerprint_index <- utils::head(informative, 32L)
   if (length(fingerprint_index) == 0L) {
-    return(list(table = empty, truncated = FALSE))
+    return(list(
+      table = empty,
+      truncated = FALSE,
+      panel_too_short = panel_too_short,
+      missing_pattern_limited = FALSE
+    ))
   }
+  checked_ids <- c(reference_ids, test_ids)
+  missing_pattern_limited <- anyNA(
+    genotype[checked_ids, fingerprint_index, drop = FALSE]
+  )
   generated <- .dup_candidate_pairs(
     genotype, reference_ids, test_ids, fingerprint_index, max_candidates
   )
   if (is.null(generated$pairs)) {
-    return(list(table = empty, truncated = generated$truncated))
+    return(list(
+      table = empty,
+      truncated = generated$truncated,
+      panel_too_short = panel_too_short,
+      missing_pattern_limited = missing_pattern_limited
+    ))
   }
   candidate <- generated$pairs
   truncated <- generated$truncated
@@ -880,7 +952,12 @@ print.sibswift_preflight <- function(x, ...) {
     is.finite(table$concordance) & table$concordance >= duplicate_concordance
   table <- table[keep, , drop = FALSE]
   rownames(table) <- NULL
-  list(table = table, truncated = truncated)
+  list(
+    table = table,
+    truncated = truncated,
+    panel_too_short = panel_too_short,
+    missing_pattern_limited = missing_pattern_limited
+  )
 }
 
 .preflight_replicate_qc <- function(

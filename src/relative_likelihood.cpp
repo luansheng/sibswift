@@ -1,7 +1,25 @@
+// Strict floating-point build gate, kept before every include in this file.
+#if defined(__FAST_MATH__) || \
+    (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__) || \
+    defined(__UNSAFE_MATH_OPTIMIZATIONS__) || defined(__ASSOCIATIVE_MATH__) || \
+    defined(__RECIPROCAL_MATH__) || defined(__NO_SIGNED_ZEROS__) || \
+    defined(__NO_TRAPPING_MATH__) || \
+    (defined(__FLT_EVAL_METHOD__) && __FLT_EVAL_METHOD__ != 0)
+#define SIB_CANDIDATE_FP_SAFE 0
+#else
+#define SIB_CANDIDATE_FP_SAFE 1
+#endif
+
 #include <cmath>
 
 #include <R.h>
 #include <Rinternals.h>
+
+#include "native_fp_safe.h"
+
+int sibswift_fp_safe_relative_likelihood() {
+  return SIB_CANDIDATE_FP_SAFE;
+}
 
 extern "C" SEXP relative_pair_loglik_cpp(
     SEXP sire_sexp, SEXP dam_sexp, SEXP test_sexp, SEXP gamete_sexp,

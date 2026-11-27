@@ -43,14 +43,20 @@
 .fs_fused_state$status <- NULL
 .fs_fused_state$pair_status <- NULL
 .fs_fused_state$split_status <- NULL
-.fs_fused_state$pair_cache <- NULL
-.fs_fused_state$split_cache <- NULL
+.fs_fused_state$calls <- list(reduction = 0L, pair = 0L, split = 0L)
+
+.fs_count_call <- function(component) {
+  calls <- .fs_fused_state$calls
+  calls[[component]] <- calls[[component]] + 1L
+  .fs_fused_state$calls <- calls
+  invisible(NULL)
+}
 
 .fs_native_backends <- c("auto", "cpp", "R")
 
-# The exact environment is the certified reproduction profile, not the only
-# capability gate.  General C++ use is decided by the capability checks and the
-# numerical probes below; the profile is recorded separately in native_status.
+# The exact environment is the certified reproduction profile, recorded only
+# for diagnostics. General C++ use is decided by symbol availability and the
+# compile-time floating-point safety flag.
 .fs_reproduction_profile <- function() {
   list(
     r_version = "4.5.3",
@@ -58,13 +64,7 @@
     r_platform = "x86_64-pc-linux-gnu",
     gcc_major = 13L,
     gcc_minor = 3L,
-    libc_version = "2.39",
-    openblas_config = "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Cooperlake MAX_THREADS=64",
-    openblas_core = "Cooperlake",
-    openblas_md5 = c(
-      "0873f3d5f4ed4fb857790e506f6a4871",
-      "36434bab7b4ac08124d5cd34d0225209"
-    )
+    libc_version = "2.39"
   )
 }
 
@@ -85,34 +85,11 @@
 
 .fs_cpp_required <- function() identical(.fs_fused_state$status$requested, "cpp")
 
-.fs_native_info_key <- function(info) {
-  if (is.null(info)) return("NULL")
-  fields <- c(
-    "safe_build", "platform_supported", "compile_r", "compiler", "gcc_major",
-    "gcc_minor", "clang", "double_size", "double_digits", "long_size",
-    "long_digits", "eval_method", "rounding_ok", "libc_version"
-  )
-  paste(vapply(fields, function(nm) {
-    value <- info[[nm]]
-    if (is.null(value)) "NULL" else paste(value, collapse = ",")
-  }, character(1L)), collapse = "\x1f")
-}
-
 .fs_capability_check <- function(info) {
   fail <- function(reason) list(eligible = FALSE, reason = reason, info = info)
   if (is.null(info)) return(fail("native_symbol_unavailable"))
   if (!isTRUE(info$safe_build)) return(fail("unsafe_native_build"))
-  if (!isTRUE(info$platform_supported)) return(fail("unsupported_native_platform"))
-  if (isTRUE(info$clang)) return(fail("clang_native_build"))
-  if (!isTRUE(info$rounding_ok)) return(fail("unsupported_floating_point_mode"))
-  fp <- c(info$double_size, info$double_digits, info$long_size,
-          info$long_digits, info$eval_method)
-  if (!identical(as.integer(fp), c(8L, 53L, 16L, 64L, 0L)) ||
-      !identical(.Machine$sizeof.longdouble, 16L) ||
-      !identical(.Machine$longdouble.digits, 64L)) {
-    return(fail("unsupported_floating_point_types"))
-  }
-  list(eligible = TRUE, reason = "capability_ok", info = info)
+  list(eligible = TRUE, reason = "symbol_and_build_ready", info = info)
 }
 
 .fs_profile_same_environment <- function(info, profile) {
@@ -126,22 +103,10 @@
     identical(info$libc_version, profile$libc_version)
 }
 
-.fs_profile_same_pair <- function(pair_backend, profile) {
-  identical(pair_backend$config, profile$openblas_config) &&
-    identical(pair_backend$core, profile$openblas_core) &&
-    identical(pair_backend$threads, 1L) &&
-    identical(pair_backend$parallel, 1L) &&
-    (isTRUE(pair_backend$same_library) ||
-       isTRUE(pair_backend$wrapper_library)) &&
-    identical(pair_backend$md5, profile$openblas_md5)
-}
-
-.fs_profile_certified <- function(info, pair_backend = NULL) {
+.fs_profile_certified <- function(info) {
   profile <- .fs_reproduction_profile()
   if (is.null(info)) return(FALSE)
-  if (!.fs_profile_same_environment(info, profile)) return(FALSE)
-  if (is.null(pair_backend)) return(TRUE)
-  .fs_profile_same_pair(pair_backend, profile)
+  .fs_profile_same_environment(info, profile)
 }
 
 .fs_fused_info <- function() {
@@ -151,9 +116,9 @@
 .fs_fused_check <- function(.symbol = "fs_reduction_cpp") {
   info <- .fs_fused_info()
   capability <- .fs_capability_check(info)
-  fail <- function(reason, probe = NULL) {
+  fail <- function(reason) {
     list(eligible = FALSE, reason = reason, info = info, pointer = NULL,
-         certified = FALSE, capability = capability, probe = probe)
+         certified = FALSE, capability = capability)
   }
   if (!isTRUE(capability$eligible)) return(fail(capability$reason))
   pointer <- tryCatch(
@@ -161,80 +126,31 @@
     error = function(e) NULL
   )
   if (is.null(pointer)) return(fail("native_symbol_unavailable"))
-  probes <- list(
-    matrix(c(0, -53, -53), 1L), matrix(c(0, rep(-54, 8L)), 1L),
-    matrix(c(0, -1074, -1075, -0, -Inf, -.Machine$double.xmin), 2L),
-    matrix(sin(seq_len(63L)) * 73.123 - 51.275, 7L, 9L),
-    matrix(c(NA_real_, NaN, Inf, -Inf, -0, NaN, NA_real_, -Inf, 0), 3L),
-    matrix(c(-1, -2, -3), 1L, dimnames = list(NULL, c("a", "b", "c")))
-  )
-  for (i in seq_along(probes)) {
-    input <- probes[[i]]
-    result <- .Call(pointer, input)
-    if (is.null(result)) {
-      return(fail("unsupported_floating_point_mode", list(
-        eligible = FALSE, reason = "reduction_native_null", case = i
-      )))
-    }
-    names(result) <- names(input[, 1L])
-    if (!identical(result, .fs_logsumexp2_r(input), num.eq = FALSE, single.NA = FALSE)) {
-      return(fail("numeric_probe_mismatch", list(
-        eligible = FALSE, reason = "reduction_numeric_probe_mismatch", case = i
-      )))
-    }
-  }
   certified <- .fs_profile_certified(info)
   list(
     eligible = TRUE,
-    reason = if (certified) "verified_scoped_candidate" else "capability_and_probes",
+    reason = if (certified) "certified_profile" else "symbol_and_build_ready",
     info = info,
     pointer = pointer,
     certified = certified,
-    capability = capability,
-    probe = list(eligible = TRUE, reason = "reduction_numeric_probe_ok",
-                 cases = length(probes))
+    capability = capability
   )
 }
 
-.fs_pair_status_key <- function(info, backend) {
-  paste(
-    .fs_native_info_key(info),
-    if (is.null(backend)) "NULL" else paste(
-      backend$config, backend$core, backend$threads, backend$parallel,
-      isTRUE(backend$same_library), isTRUE(backend$wrapper_library),
-      paste(backend$md5, collapse = ","), sep = "\x1f"
-    ),
-    sep = "\x1e"
+.fs_native_abort <- function(components, failed) {
+  labels <- c(
+    reduction = "reduction",
+    pair = "pair scoring",
+    split = "split scoring"
   )
-}
-
-.fs_native_failure <- function(backend, reason, component = NULL) {
-  detail <- if (is.null(component)) "" else paste0(" [", component, "]")
-  if (identical(backend, "cpp")) {
-    cli::cli_abort(c(
-      paste0("C++ backend requested but native admission failed", detail, "."),
-      "x" = paste0("Reason: ", reason, "."),
-      "i" = paste0(
-        "Use `control$backend = \"auto\"` to allow the pure-R fallback, ",
-        "`control$backend = \"R\"` to request it explicitly, or rebuild with a ",
-        "supported C++ toolchain and matching native runtime."
-      )
-    ))
-  }
-  message <- paste0(
-    "Native C++ backend unavailable; using the pure-R reference path. ",
-    "Reason: ", reason, ". Pure R can be substantially slower on large cohorts."
+  details <- vapply(failed, function(component) {
+    paste0(labels[[component]], ": ", components[[component]]$reason)
+  }, character(1L))
+  .native_cpp_abort(
+    "sibship reconstruction",
+    reason = paste(details, collapse = "; "),
+    pure_r = "`control$backend = \"R\"`"
   )
-  cli::cli_warn(c(
-    "Native C++ backend unavailable; using the pure-R reference path.",
-    "i" = paste0("Reason: ", reason, "."),
-    "i" = paste0(
-      "Pure R can be substantially slower on large cohorts. ",
-      "Use `control$backend = \"R\"` to request it explicitly or ",
-      "`control$backend = \"cpp\"` to make native admission mandatory."
-    )
-  ))
-  message
 }
 
 .fs_native_admission <- function(backend = "auto") {
@@ -249,65 +165,86 @@
   }
 
   reduction <- tryCatch(.fs_fused_check(), error = function(e) {
-    list(eligible = FALSE, reason = paste0("reduction_probe_error: ", conditionMessage(e)),
+    list(eligible = FALSE, reason = paste0("reduction_check_error: ", conditionMessage(e)),
          info = NULL, pointer = NULL, certified = FALSE)
   })
-  if (!isTRUE(reduction$eligible)) {
-    warning <- .fs_native_failure(backend, reduction$reason, "reduction")
-    return(list(
-      requested = backend, use_cpp = FALSE,
-      reason = reduction$reason, warning = warning,
-      certified = FALSE, reduction = reduction, pair = NULL, split = NULL,
-      profile = profile
-    ))
-  }
-
   pair <- tryCatch(.fs_pair_capability(), error = function(e) {
-    list(eligible = FALSE, reason = paste0("pair_probe_error: ", conditionMessage(e)))
+    list(eligible = FALSE, reason = paste0("pair_check_error: ", conditionMessage(e)))
   })
-  if (!isTRUE(pair$eligible)) {
-    warning <- .fs_native_failure(backend, pair$reason, "pair")
-    return(list(
-      requested = backend, use_cpp = FALSE, reason = pair$reason,
-      warning = warning, certified = FALSE, reduction = reduction,
-      pair = pair, split = NULL, profile = profile
-    ))
-  }
-
   split <- tryCatch(.fs_split_capability(), error = function(e) {
-    list(eligible = FALSE, reason = paste0("split_probe_error: ", conditionMessage(e)))
+    list(eligible = FALSE, reason = paste0("split_check_error: ", conditionMessage(e)))
   })
-  if (!isTRUE(split$eligible)) {
-    warning <- .fs_native_failure(backend, split$reason, "split")
-    return(list(
-      requested = backend, use_cpp = FALSE, reason = split$reason,
-      warning = warning, certified = FALSE, reduction = reduction,
-      pair = pair, split = split, profile = profile
-    ))
+  # Evaluate every component before failing so the error names every missing
+  # kernel. Component status remains independent in the returned object.
+  components <- list(
+    reduction = reduction, pair = pair, split = split
+  )
+  failed <- names(components)[!vapply(
+    components, function(component) isTRUE(component$eligible), logical(1L)
+  )]
+  if (length(failed)) {
+    .fs_native_abort(components, failed)
   }
 
   certified <- isTRUE(reduction$certified) && isTRUE(pair$certified) &&
     isTRUE(split$certified)
-  reason <- if (certified) "certified_profile" else "capability_and_probes"
   list(
-    requested = backend, use_cpp = TRUE, reason = reason, warning = NULL,
-    certified = certified, reduction = reduction, pair = pair, split = split,
+    requested = backend,
+    use_cpp = TRUE,
+    reason = if (certified) "certified_profile" else "symbol_and_build_ready",
+    warning = NULL,
+    certified = certified,
+    reduction = reduction,
+    pair = pair,
+    split = split,
     profile = profile
   )
 }
 
+# A PSOCK worker starts as a fresh R session and therefore has no inherited
+# native pointer. Resolve the same component selection the master used, once
+# per worker process, so closure scoring can use the C++ kernels where the
+# master did. Fork workers inherit a non-NULL status and skip this step.
+.fs_worker_native_begin <- function(backend = "auto") {
+  if (!is.null(.fs_fused_state$status)) return(invisible(NULL))
+  status <- .fs_native_admission(backend)
+  .fs_fused_state$status <- status
+  .fs_fused_state$pointer <- if (isTRUE(status$use_cpp)) {
+    status$reduction$pointer
+  } else {
+    NULL
+  }
+  .fs_fused_state$pair_status <- status$pair
+  .fs_fused_state$split_status <- status$split
+  .fs_fused_state$calls <- list(reduction = 0L, pair = 0L, split = 0L)
+  invisible(status)
+}
+
 .fs_native_public_status <- function(status) {
+  calls <- .fs_fused_state$calls
+  component <- function(value, dispatch) {
+    list(
+      eligible = isTRUE(value$eligible),
+      reason = if (is.null(value$reason)) "not_evaluated" else value$reason,
+      dispatch = if (isTRUE(value$eligible)) dispatch else "R",
+      calls = calls[[sub("^cpp_fs_", "", dispatch)]]
+    )
+  }
   if (is.null(status)) {
     return(list(
       requested = "auto", dispatch = "R", reason = "no_native_scope",
-      certified = FALSE, probes = list()
+      certified = FALSE, warning = NULL,
+      compile_fp_safe = .sibswift_compile_fp_safe(),
+      components = list(
+        reduction = list(eligible = FALSE, reason = "no_native_scope",
+                         dispatch = "R", calls = calls$reduction),
+        pair = list(eligible = FALSE, reason = "no_native_scope",
+                    dispatch = "R", calls = calls$pair),
+        split = list(eligible = FALSE, reason = "no_native_scope",
+                     dispatch = "R", calls = calls$split)
+      ),
+      calls = calls
     ))
-  }
-  clean <- function(x) {
-    if (is.null(x)) return(NULL)
-    x$pointer <- NULL
-    x$key <- NULL
-    x
   }
   list(
     requested = status$requested,
@@ -316,14 +253,12 @@
     certified = isTRUE(status$certified),
     warning = status$warning,
     compile_fp_safe = .sibswift_compile_fp_safe(),
-    external_tools = .native_tool_status(),
-    openblas_coretype = Sys.getenv("OPENBLAS_CORETYPE", unset = "NA"),
-    profile = status$profile,
-    probes = list(
-      reduction = clean(status$reduction),
-      pair = clean(status$pair),
-      split = clean(status$split)
-    )
+    components = list(
+      reduction = component(status$reduction, "cpp_fs_reduction"),
+      pair = component(status$pair, "cpp_fs_pair"),
+      split = component(status$split, "cpp_fs_split")
+    ),
+    calls = calls
   )
 }
 
@@ -333,44 +268,34 @@
   previous_status <- .fs_fused_state$status
   previous_pair <- .fs_fused_state$pair_status
   previous_split <- .fs_fused_state$split_status
-  previous_pair_cache <- .fs_fused_state$pair_cache
-  previous_split_cache <- .fs_fused_state$split_cache
+  previous_calls <- .fs_fused_state$calls
   on.exit({
     .fs_fused_state$pointer <- previous_pointer
     .fs_fused_state$status <- previous_status
     .fs_fused_state$pair_status <- previous_pair
     .fs_fused_state$split_status <- previous_split
-    .fs_fused_state$pair_cache <- previous_pair_cache
-    .fs_fused_state$split_cache <- previous_split_cache
+    .fs_fused_state$calls <- previous_calls
   })
   .fs_fused_state$pointer <- NULL
   .fs_fused_state$status <- NULL
   .fs_fused_state$pair_status <- NULL
   .fs_fused_state$split_status <- NULL
-  .fs_fused_state$pair_cache <- NULL
-  .fs_fused_state$split_cache <- NULL
+  .fs_fused_state$calls <- list(reduction = 0L, pair = 0L, split = 0L)
   status <- .fs_native_admission(backend)
   .fs_fused_state$status <- status
   if (isTRUE(status$use_cpp)) .fs_fused_state$pointer <- status$reduction$pointer
   .fs_fused_state$pair_status <- status$pair
   .fs_fused_state$split_status <- status$split
-  if (!is.null(status$pair) && !is.null(status$pair$key)) {
-    .fs_fused_state$pair_cache <- list(key = status$pair$key, status = status$pair)
-  }
-  if (!is.null(status$split) && !is.null(status$split$key)) {
-    .fs_fused_state$split_cache <- list(
-      key = status$split$key,
-      eligible = isTRUE(status$split$eligible),
-      pointer = if (isTRUE(status$split$eligible)) status$split$pointer else NULL
-    )
-  }
   force(code)
 }
 
 .fs_logsumexp2 <- function(la) {
   pointer <- .fs_fused_state$pointer
   if (!is.null(pointer) && is.matrix(la) && is.double(la) && !is.object(la) && ncol(la) %in% c(3L, 9L)) {
-    result <- .Call(pointer, la)
+    .fs_count_call("reduction")
+    # Use the registered string entry: `.Call(pointer, ...)` bypasses the
+    # registration check and is reported by `R CMD check`.
+    result <- .Call("fs_reduction_cpp", la, PACKAGE = .pkg_name())
     if (is.null(result)) {
       cli::cli_abort(c(
         "Native reduction returned no result after native dispatch.",
@@ -1748,8 +1673,9 @@
   invisible(NULL)
 }
 
-.fs_closure_worker <- function(job, eval_q, dtop) {
+.fs_closure_worker <- function(job, eval_q, dtop, native_backend = "auto") {
   tryCatch({
+    if (.parallel_worker_active()) .fs_worker_native_begin(native_backend)
     scores <- vector("list", length(job))
     best <- Inf
     best_q <- NA_integer_
@@ -1809,11 +1735,14 @@
   if (!length(ch)) return(list())
   .parallel_guard(workers, "Closure dispatch")
   cores <- min(workers, length(ch))
-  # These refinements inherit the admitted native pointer through fork. Fresh
-  # socket sessions cannot inherit it, so use the reference serial path there.
-  if (cores > 1L && (!.parallel_can_fork() || !.parallel_backend() %in% c("auto", "fork"))) cores <- 1L
+  # The common resolver applies serial and platform backend rules before any
+  # worker starts. Fork and PSOCK both carry the main process's native backend
+  # choice; PSOCK workers resolve their own symbols in .fs_worker_native_begin().
+  cores <- .resolve_cores(cores)
+  native_backend <- .fs_fused_state$status$requested
+  if (is.null(native_backend)) native_backend <- "auto"
   jobs <- split(ch, rep_len(seq_len(cores), length(ch)))
-  worker <- function(job) .fs_closure_worker(job, eval_q, dtop)
+  worker <- function(job) .fs_closure_worker(job, eval_q, dtop, native_backend)
   gathered <- tryCatch(.parallel_map_blocks(jobs, worker, cores), error = function(e) {
     .fs_stop("C02", "Closure worker failed; no partial results applied: %s", conditionMessage(e))
   })
@@ -1841,12 +1770,14 @@
   }
 }
 
-.fs_closure_eval_q <- function(q, pa_i, pa_j, bs, keys, refine, bbits) {
+.fs_closure_eval_q <- function(q, pa_i, pa_j, bs, keys, kern, sub_fs, cfg,
+                                   stirling, refine_memo, bbits) {
   a <- pa_i[q]
   b <- pa_j[q]
   uu <- sort(c(bs[[a]]$members, bs[[b]]$members))
-  mg <- refine(uu)
-  list(q = q, key = keys[q], dc = mg$bits - bbits[a] - bbits[b], kb = as.integer(mg$kb), mg = mg)
+  mg <- .fs_closure_refine(kern, uu, sub_fs, cfg, stirling, refine_memo)
+  list(q = q, key = keys[q], dc = mg$bits - bbits[a] - bbits[b],
+       kb = as.integer(mg$kb), mg = mg)
 }
 
 .fs_closure_prepare <- function(blocks, stirling, cfg, single_ll, n) {
@@ -1936,8 +1867,11 @@
 
 .fs_closure_workers <- function(cfg) {
   workers <- if (is.null(cfg$closure_workers)) 1L else cfg$closure_workers
-  if (!is.numeric(workers) || length(workers) != 1L || is.na(workers) ||
-      !workers %in% c(1L, 2L, 4L)) .fs_stop("C01", "Closure workers must be 1, 2 or 4")
+  if (!is.numeric(workers) || length(workers) != 1L || !is.finite(workers) ||
+      workers < 1 || workers != floor(workers) ||
+      workers > .Machine$integer.max) {
+    .fs_stop("C01", "Closure workers must be a positive whole number")
+  }
   as.integer(workers)
 }
 
@@ -2124,9 +2058,26 @@
     n_rescued <- n_rescued + scr$n_rescued
     n_edge <- n_edge + scr$n_edge
     n_proposals <- n_proposals + scr$n_proposals
+    bbits <- prep$bbits
+    eval_env <- new.env(parent = baseenv())
+    eval_env$.fs_closure_eval_q <- .fs_closure_eval_q
+    eval_env$pa_i <- pa_i
+    eval_env$pa_j <- pa_j
+    eval_env$bs <- bs
+    eval_env$keys <- keys
+    eval_env$kern <- kern
+    eval_env$sub_fs <- sub_fs
+    eval_env$cfg <- cfg
+    eval_env$stirling <- stirling
+    eval_env$refine_memo <- refine_memo
+    eval_env$bbits <- bbits
     eval_q <- function(q) {
-      .fs_closure_eval_q(q, pa_i, pa_j, bs, keys, refine, prep$bbits)
+      .fs_closure_eval_q(
+        q, pa_i, pa_j, bs, keys, kern, sub_fs, cfg, stirling,
+        refine_memo, bbits
+      )
     }
+    environment(eval_q) <- eval_env
     have <- .fs_closure_have(keys, reuse, dcache, admitted)
     need <- which(admitted & !have)
     if (screened) {
@@ -2636,10 +2587,13 @@
 }
 
 # Evaluate independent fixed-snapshot merge candidates with the existing lane
-# budget.  Fork and auto are used because the candidate closure is read-only;
-# PSOCK and serial stay on the caller's serial path.  A failure is returned as a
-# condition and is re-run on the caller's path if that candidate is reached, so
-# prefetch cannot turn an unused-candidate error into a run failure.
+# budget. Fork and auto are used because the candidate closure is read-only.
+# PSOCK and serial stay on the caller's serial path: each prefetched value is a
+# complete refinement result, so the serialized payload and round-trip cost are
+# larger than the work saved for the small candidate set this prefetch covers.
+# A failure is returned as a condition and is re-run on the caller's path if
+# that candidate is reached, so prefetch cannot turn an unused-candidate error
+# into a run failure.
 .fs_coordinate_prefetch <- function(unions, kern, sub_set, cfg, stirling, workers) {
   if (!length(unions)) {
     return(list())

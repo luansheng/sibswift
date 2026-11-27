@@ -31,7 +31,7 @@ individual, or two registered labels may describe the same parental pair. If
 those problems enter the test scoring unchecked, a wrong reference label can
 look like strong evidence.
 
-`sibswift_check_references()` examines the registered evidence before any test
+`check_reference_records()` examines the registered evidence before any test
 individual is scored. The check does not decide test membership. It answers a
 separate question: which parent, reference-sibling, and family records are coherent
 enough to freeze for the assignment stage?
@@ -46,7 +46,7 @@ quarter of the parent records with a related alternative. The genotype matrix,
 the true labels, and the recorded labels are kept separately.
 
 ```{r simulate}
-sim <- simulate_sibswift_data(
+sim <- simulate_sibship_data(
   n_families = 4,
   n_snps = 250,
   n_offspring_per_family = 5,
@@ -88,7 +88,7 @@ passed to the check and then to the assignment, so that both stages use the
 same error model.
 
 ```{r error}
-error_fit <- sibswift_estimate_marker_error(
+error_fit <- estimate_marker_error(
   genotype = sim$genotype,
   parents = sim$parents,
   ref_sibs = sim$ref_sibs
@@ -104,7 +104,7 @@ and whether the label is assignment-ready. The reference-sibling and parent tabl
 the individual records that produced those conclusions.
 
 ```{r check}
-check <- sibswift_check_references(
+check <- check_reference_records(
   genotype = sim$genotype,
   parents = sim$parents,
   ref_sibs = sim$ref_sibs,
@@ -155,13 +155,13 @@ best alternative parent and the log-likelihood difference. It does not apply
 the alternative, change the parent table, or silently drop the family. A
 correction is a separate, reviewable decision.
 
-`sibswift_parent_repair()` and `sibswift_ref_sib_trust()` provide more detailed
+`parent_repair_candidates()` and `ref_sib_evidence()` provide more detailed
 diagnostics for individual records. They are advisory entry points; they do
 not change the formal assignment model.
 
 ## Evidence modes
 
-`sibswift_detect_mode()` reports which family evidence configuration is available
+`classify_assignment_mode()` reports which family evidence configuration is available
 for each registered family. The mode depends on the number of typed parents
 and the number of usable reference siblings, not on the test individuals.
 
@@ -181,7 +181,7 @@ ref_sibs_0p1o <- rbind(
 )
 
 detect_modes <- function(parents, ref_sibs) {
-  sibswift_detect_mode(sim$genotype, parents, ref_sibs)$mode
+  classify_assignment_mode(sim$genotype, parents, ref_sibs)$mode
 }
 
 data.frame(
@@ -219,7 +219,7 @@ test_ids <- c(
   grep("^UNKNOWN", rownames(sim$genotype), value = TRUE)
 )
 
-fit <- sibswift_assign(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
+fit <- assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
          ref_sibs, test_ids = test_ids, reference_check = check, error_rate = error_fit$
          marker_error, backend = "auto", control = list(min_effective_markers = 20L,
          cluster_self_only = FALSE, single_parent_cluster_check = FALSE))
@@ -265,7 +265,7 @@ informative families is below the minimum; it does not mean the assignment
 failed. A larger reference set can support a `WITHIN_ASSUMED` result.
 
 ```{r error-consistency-six}
-sim6 <- simulate_sibswift_data(
+sim6 <- simulate_sibship_data(
   n_families = 6,
   n_snps = 250,
   n_offspring_per_family = 4,
@@ -281,13 +281,13 @@ test_ids6 <- c(
   grep("^UNKNOWN", rownames(sim6$genotype), value = TRUE)
 )
 
-error_fit6 <- sibswift_estimate_marker_error(
+error_fit6 <- estimate_marker_error(
   genotype = sim6$genotype,
   parents = sim6$parents,
   ref_sibs = sim6$ref_sibs
 )
 
-check6 <- sibswift_check_references(
+check6 <- check_reference_records(
   genotype = sim6$genotype,
   parents = sim6$parents,
   ref_sibs = sim6$ref_sibs,
@@ -295,7 +295,7 @@ check6 <- sibswift_check_references(
   min_effective_markers = 20L
 )
 
-fit6 <- sibswift_assign(genotype = sim6$genotype, parents = sim6$parents, ref_sibs = sim6$
+fit6 <- assign_families(genotype = sim6$genotype, parents = sim6$parents, ref_sibs = sim6$
           ref_sibs, test_ids = test_ids6, reference_check = check6, error_rate = error_fit6$
           marker_error, backend = "auto", control = list(min_effective_markers = 20L,
           cluster_self_only = FALSE, single_parent_cluster_check = FALSE))
@@ -319,6 +319,9 @@ not a replacement for an external calibration data set.
 
 ## What the check does not do
 
+- It does not calibrate `tau_unsampled_bf`. The default `log(10)` is a
+  development placeholder, not a validated production threshold; evaluate it
+  on independent data before routine use.
 - It does not rewrite parent or reference-sibling records.
 - It does not turn a `POSSIBLE_ERROR` parent into an accepted alternative.
 - It does not guarantee that a passing family is biologically correct; it

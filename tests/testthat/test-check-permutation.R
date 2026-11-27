@@ -4,7 +4,7 @@
 # ============================================================================
 
 .make_ref_sib_label_swap <- function(seed = 8117) {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 300,
     n_offspring_per_family = 3,
@@ -33,7 +33,7 @@
 
 test_that("default mode diagnoses a reference-sibling-label swap without applying it", {
   case <- .make_ref_sib_label_swap()
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     case$genotype,
     case$parents,
     case$ref_sibs,
@@ -56,7 +56,7 @@ test_that("default mode diagnoses a reference-sibling-label swap without applyin
   expect_false(any(rows$assignment_ready))
   expect_false(any(ref_check$checked_ref_sibs$family_id %in% case$swap_families))
 
-  explicit_false <- suppressMessages(sibswift_check_references(
+  explicit_false <- suppressMessages(check_reference_records(
     case$genotype,
     case$parents,
     case$ref_sibs,
@@ -69,14 +69,14 @@ test_that("default mode diagnoses a reference-sibling-label swap without applyin
 test_that("opt-in applies an unambiguous two-family reference-sibling-label permutation", {
   case <- .make_ref_sib_label_swap()
   ref_sibs_before <- case$ref_sibs
-  applied <- suppressMessages(sibswift_check_references(
+  applied <- suppressMessages(check_reference_records(
     case$genotype,
     case$parents,
     case$ref_sibs,
     min_effective_markers = 20,
     apply_permutation = TRUE
   ))
-  default <- suppressMessages(sibswift_check_references(
+  default <- suppressMessages(check_reference_records(
     case$genotype,
     case$parents,
     case$ref_sibs,
@@ -149,7 +149,7 @@ test_that("opt-in applies an unambiguous two-family reference-sibling-label perm
 test_that("apply_permutation is validated as a flag", {
   case <- .make_ref_sib_label_swap()
   expect_error(
-    suppressMessages(sibswift_check_references(
+    suppressMessages(check_reference_records(
       case$genotype,
       case$parents,
       case$ref_sibs,
@@ -161,7 +161,7 @@ test_that("apply_permutation is validated as a flag", {
 })
 
 test_that("opt-in does not apply when reference-sibling and parent permutations are equivalent", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 300,
     n_offspring_per_family = 3,
@@ -173,7 +173,7 @@ test_that("opt-in does not apply when reference-sibling and parent permutations 
   ))
   ref_sibs <- sim$ref_sibs
   ref_sibs$family_id[1:2] <- rev(ref_sibs$family_id[1:2])
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     ref_sibs,
@@ -196,7 +196,7 @@ test_that("opt-in does not apply when reference-sibling and parent permutations 
 })
 
 test_that("opt-in does not apply a three-family reference-sibling-only tangle", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 400,
     n_offspring_per_family = 3,
@@ -223,7 +223,7 @@ test_that("opt-in does not apply a three-family reference-sibling-only tangle", 
     },
     character(1)
   )
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents,
     ref_sibs,
@@ -243,14 +243,14 @@ test_that("opt-in does not apply a three-family reference-sibling-only tangle", 
 
 test_that("a permutation-applied ref_check propagates checked labels to scoring", {
   case <- .make_ref_sib_label_swap()
-  applied <- suppressMessages(sibswift_check_references(
+  applied <- suppressMessages(check_reference_records(
     case$genotype,
     case$parents,
     case$ref_sibs,
     min_effective_markers = 20,
     apply_permutation = TRUE
   ))
-  result <- suppressMessages(sibswift_assign(case$genotype, case$parents, case$ref_sibs, reference_check = applied,
+  result <- suppressMessages(assign_families(case$genotype, case$parents, case$ref_sibs, reference_check = applied,
                              control = list(min_effective_markers = 20)))
 
   expect_true(result$reference_check$permutation_applied)
@@ -275,16 +275,16 @@ test_that("a permutation-applied ref_check propagates checked labels to scoring"
 
 test_that("a non-applied ref_check leaves scoring labels bitwise unchanged", {
   case <- .make_ref_sib_label_swap()
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     case$genotype,
     case$parents,
     case$ref_sibs,
     min_effective_markers = 20,
     apply_permutation = FALSE
   ))
-  frozen <- suppressMessages(sibswift_assign(case$genotype, case$parents, case$ref_sibs, reference_check = ref_check,
+  frozen <- suppressMessages(assign_families(case$genotype, case$parents, case$ref_sibs, reference_check = ref_check,
                              control = list(min_effective_markers = 20)))
-  internal <- suppressMessages(sibswift_assign(case$genotype, case$parents, case$ref_sibs, control = list(
+  internal <- suppressMessages(assign_families(case$genotype, case$parents, case$ref_sibs, control = list(
                                  min_effective_markers = 20)))
 
   expect_false(frozen$params$permutation_applied_scoring)
@@ -304,7 +304,7 @@ test_that("a non-applied ref_check leaves scoring labels bitwise unchanged", {
 
 test_that("a permutation-applied ref_check still rejects tampered raw reference siblings", {
   case <- .make_ref_sib_label_swap()
-  applied <- suppressMessages(sibswift_check_references(
+  applied <- suppressMessages(check_reference_records(
     case$genotype,
     case$parents,
     case$ref_sibs,
@@ -316,7 +316,7 @@ test_that("a permutation-applied ref_check still rejects tampered raw reference 
   tampered$family_id[[1L]] <- third_family
 
   expect_error(
-    suppressMessages(sibswift_assign(case$genotype, case$parents, tampered, reference_check = applied,
+    suppressMessages(assign_families(case$genotype, case$parents, tampered, reference_check = applied,
                      control = list(min_effective_markers = 20))),
     "reference-sibling-family mapping does not match"
   )

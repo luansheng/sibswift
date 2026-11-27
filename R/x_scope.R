@@ -2127,7 +2127,7 @@
   )
 }
 
-# The two call sites in `sibswift_assign()` (design section 4.6.5.5). They take the
+# The two call sites in `assign_families()` (design section 4.6.5.5). They take the
 # switch themselves so the main function gains no branch: under `full`, or
 # whenever the cross competition is absent, each returns its input untouched.
 .x_scope_active <- function(x_scope, cross_competition) {

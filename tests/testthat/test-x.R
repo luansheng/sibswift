@@ -2,8 +2,8 @@
 # test-x.R — sibswift-X mode-aware likelihood and repair helpers
 # ============================================================================
 
-test_that("sibswift_detect_mode covers all supported evidence modes", {
-  sim <- simulate_sibswift_data(
+test_that("classify_assignment_mode covers all supported evidence modes", {
+  sim <- simulate_sibship_data(
     n_families = 3,
     n_snps = 100,
     n_offspring_per_family = 3,
@@ -13,18 +13,18 @@ test_that("sibswift_detect_mode covers all supported evidence modes", {
     error_rate = 0
   )
 
-  full_mode <- sibswift_detect_mode(sim$genotype, sim$parents, sim$ref_sibs)
+  full_mode <- classify_assignment_mode(sim$genotype, sim$parents, sim$ref_sibs)
   expect_true(all(full_mode$mode == "trio_ref_sib"))
 
   single_parent <- sim$parents
   single_parent$dam_id <- NA_character_
-  duo_mode <- sibswift_detect_mode(sim$genotype, single_parent, sim$ref_sibs)
+  duo_mode <- classify_assignment_mode(sim$genotype, single_parent, sim$ref_sibs)
   expect_true(all(duo_mode$mode == "duo_ref_sib"))
 
-  sibling_mode <- sibswift_detect_mode(sim$genotype, parents = NULL, ref_sibs = sim$ref_sibs)
+  sibling_mode <- classify_assignment_mode(sim$genotype, parents = NULL, ref_sibs = sim$ref_sibs)
   expect_true(all(sibling_mode$mode == "ref_sib_only"))
 
-  parent_only <- sibswift_detect_mode(sim$genotype, sim$parents, ref_sibs = NULL)
+  parent_only <- classify_assignment_mode(sim$genotype, sim$parents, ref_sibs = NULL)
   expect_true(all(parent_only$mode == "trio_no_ref_sib"))
 
   result_label <- getFromNamespace(".result_mode_label", test_pkg_name())
@@ -38,7 +38,7 @@ test_that("sibswift_detect_mode covers all supported evidence modes", {
   )
 })
 
-test_that("sibswift_detect_mode infers known parents from IDs when genotype is omitted", {
+test_that("classify_assignment_mode infers known parents from IDs when genotype is omitted", {
   parents <- data.frame(
     family_id = c("F1", "F2"),
     sire_id = c("S1", "S2"),
@@ -51,7 +51,7 @@ test_that("sibswift_detect_mode infers known parents from IDs when genotype is o
     stringsAsFactors = FALSE
   )
 
-  mode <- sibswift_detect_mode(parents = parents, ref_sibs = ref_sibs)
+  mode <- classify_assignment_mode(parents = parents, ref_sibs = ref_sibs)
   expect_true(all(mode$mode == "trio_ref_sib"))
 })
 
@@ -94,8 +94,8 @@ test_that("mode detection counts only non-missing parent genetic evidence", {
     )
   )
 
-  from_df <- sibswift_detect_mode(genotype, parents, ref_sibs)
-  from_list <- sibswift_detect_mode(genotype, parent_list, ref_sibs)
+  from_df <- classify_assignment_mode(genotype, parents, ref_sibs)
+  from_list <- classify_assignment_mode(genotype, parent_list, ref_sibs)
   expect_identical(from_df, from_list)
   expect_identical(from_df$has_sire, c(FALSE, TRUE, TRUE))
   expect_identical(from_df$has_dam, c(FALSE, FALSE, TRUE))
@@ -113,13 +113,13 @@ test_that("mode detection counts only non-missing parent genetic evidence", {
   expect_identical(entries$F1$sire_geno, stats::setNames(c(0, NA, 1, 2), colnames(genotype)))
   expect_false(.has_genetic_evidence(numeric(0)))
   expect_identical(
-    sibswift_detect_mode(parents = parents, ref_sibs = ref_sibs)$mode,
+    classify_assignment_mode(parents = parents, ref_sibs = ref_sibs)$mode,
     c("trio_ref_sib", "duo_ref_sib", "trio_ref_sib")
   )
 })
 
-test_that("sibswift_parent_likelihood ranks true families highly for clean trio data", {
-  sim <- simulate_sibswift_data(
+test_that("parentage_log_likelihood ranks true families highly for clean trio data", {
+  sim <- simulate_sibship_data(
     n_families = 4,
     n_snps = 300,
     n_offspring_per_family = 6,
@@ -131,7 +131,7 @@ test_that("sibswift_parent_likelihood ranks true families highly for clean trio 
   )
 
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
-  ll <- sibswift_parent_likelihood(sim$genotype, sim$parents, test_ids, error_rate = 0.001)
+  ll <- parentage_log_likelihood(sim$genotype, sim$parents, test_ids, error_rate = 0.001)
 
   expect_equal(dim(ll), c(length(test_ids), nrow(sim$parents)))
   expect_equal(dim(attr(ll, "effective_marker_count")), dim(ll))
@@ -142,8 +142,8 @@ test_that("sibswift_parent_likelihood ranks true families highly for clean trio 
   expect_true(accuracy >= 0.8)
 })
 
-test_that("sibswift_parent_likelihood estimates background frequencies without test individuals", {
-  sim <- simulate_sibswift_data(
+test_that("parentage_log_likelihood estimates background frequencies without test individuals", {
+  sim <- simulate_sibship_data(
     n_families = 3,
     n_snps = 80,
     n_offspring_per_family = 4,
@@ -157,33 +157,48 @@ test_that("sibswift_parent_likelihood estimates background frequencies without t
   reference_ids <- setdiff(rownames(sim$genotype), test_ids)
   reference_af <- colMeans(sim$genotype[reference_ids, , drop = FALSE]) / 2
 
-  estimated <- sibswift_parent_likelihood(
+  estimated <- parentage_log_likelihood(
     sim$genotype, sim$parents, test_ids,
     error_rate = 0.001, backend = "R"
   )
-  supplied <- sibswift_parent_likelihood(
+  supplied <- parentage_log_likelihood(
     sim$genotype, sim$parents, test_ids,
     error_rate = 0.001, population_af = reference_af, backend = "R"
   )
   expect_equal(estimated, supplied, tolerance = 1e-12, ignore_attr = TRUE)
 
   expect_error(
-    sibswift_parent_likelihood(
+    parentage_log_likelihood(
       sim$genotype, sim$parents, rownames(sim$genotype),
       error_rate = 0.001, backend = "R"
     ),
     "population_af.*required"
   )
-  expect_no_error(sibswift_parent_likelihood(
+  expect_no_error(parentage_log_likelihood(
     sim$genotype, sim$parents, rownames(sim$genotype),
     error_rate = 0.001,
     population_af = rep(0.5, ncol(sim$genotype)),
     backend = "R"
   ))
+  expect_error(
+    parentage_log_likelihood(
+      sim$genotype, sim$parents, test_ids,
+      error_rate = 0.001,
+      population_af = stats::setNames(0.5, colnames(sim$genotype)[[1L]]),
+      backend = "R"
+    ),
+    "named .*population_af.*scalar"
+  )
+  expect_no_error(parentage_log_likelihood(
+    sim$genotype, sim$parents, test_ids,
+    error_rate = 0.001,
+    population_af = 0.5,
+    backend = "R"
+  ))
 })
 
-test_that("sibswift_parent_likelihood supports single-parent duo scoring", {
-  sim <- simulate_sibswift_data(
+test_that("parentage_log_likelihood supports single-parent duo scoring", {
+  sim <- simulate_sibship_data(
     n_families = 3,
     n_snps = 150,
     n_offspring_per_family = 4,
@@ -196,14 +211,14 @@ test_that("sibswift_parent_likelihood supports single-parent duo scoring", {
   single_parent <- sim$parents
   single_parent$dam_id <- NA_character_
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
-  ll <- sibswift_parent_likelihood(sim$genotype, single_parent, test_ids, error_rate = 0.001)
+  ll <- parentage_log_likelihood(sim$genotype, single_parent, test_ids, error_rate = 0.001)
 
   expect_equal(dim(ll), c(length(test_ids), nrow(single_parent)))
   expect_true(all(attr(ll, "parent_mode") == "duo_sire"))
   expect_true(any(is.finite(ll)))
 })
 
-test_that("sibswift_unknown_likelihood_ratio returns open-set diagnostics", {
+test_that("assignment_diagnostics returns open-set diagnostics", {
   score <- matrix(c(
     10, 5, 2,
     3, 4, 9
@@ -212,7 +227,7 @@ test_that("sibswift_unknown_likelihood_ratio returns open-set diagnostics", {
   colnames(score) <- c("F1", "F2", "F3")
 
   background <- c(IND1 = 6, IND2 = 8)
-  diag <- sibswift_unknown_likelihood_ratio(score, background = background)
+  diag <- assignment_diagnostics(score, background = background)
 
   expect_equal(diag$top1_family, c("F1", "F3"))
   expect_equal(diag$score_gap, c(5, 5))
@@ -220,22 +235,22 @@ test_that("sibswift_unknown_likelihood_ratio returns open-set diagnostics", {
   expect_equal(diag$known_vs_unknown_llr, c(4, 1))
 })
 
-test_that("sibswift_unknown_likelihood_ratio preserves infinite evidence ordering", {
+test_that("assignment_diagnostics preserves infinite evidence ordering", {
   score <- matrix(
     c(Inf, 2, NA, -Inf),
     nrow = 2,
     byrow = TRUE,
     dimnames = list(c("I1", "I2"), c("F1", "F2"))
   )
-  diagnostic <- sibswift_unknown_likelihood_ratio(score)
+  diagnostic <- assignment_diagnostics(score)
 
   expect_equal(diagnostic$top1_family, c("F1", "F2"))
   expect_equal(diagnostic$known_vs_unknown_llr, c(Inf, -Inf))
   expect_equal(diagnostic$score_gap, c(Inf, Inf))
 })
 
-test_that("sibswift_ref_sib_trust flags a deliberately mislabeled reference sibling", {
-  sim <- simulate_sibswift_data(
+test_that("ref_sib_evidence flags a deliberately mislabeled reference sibling", {
+  sim <- simulate_sibship_data(
     n_families = 3,
     n_snps = 500,
     n_offspring_per_family = 3,
@@ -251,7 +266,7 @@ test_that("sibswift_ref_sib_trust flags a deliberately mislabeled reference sibl
   wrong_family <- setdiff(unique(ref_sibs$family_id), true_family)[[1]]
   ref_sibs$family_id[[1]] <- wrong_family
 
-  trust <- sibswift_ref_sib_trust(sim$genotype, ref_sibs, sim$parents, error_rate = 0.001)
+  trust <- ref_sib_evidence(sim$genotype, ref_sibs, sim$parents, error_rate = 0.001)
 
   expect_equal(trust$status[[1]], "MISASSIGNED")
   expect_equal(trust$suggested_family[[1]], true_family)
@@ -259,8 +274,8 @@ test_that("sibswift_ref_sib_trust flags a deliberately mislabeled reference sibl
   expect_true(all(!is.na(trust$responsibility)))
 })
 
-test_that("sibswift_parent_repair proposes better parent pairs for swapped records", {
-  sim <- simulate_sibswift_data(
+test_that("parent_repair_candidates proposes better parent pairs for swapped records", {
+  sim <- simulate_sibship_data(
     n_families = 3,
     n_snps = 400,
     n_offspring_per_family = 6,
@@ -280,7 +295,7 @@ test_that("sibswift_parent_repair proposes better parent pairs for swapped recor
   )
   members <- members[members$family_id != "UNKNOWN", ]
 
-  repair <- sibswift_parent_repair(
+  repair <- parent_repair_candidates(
     sim$genotype,
     corrupted,
     members,

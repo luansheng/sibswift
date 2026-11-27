@@ -11,7 +11,7 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
-This vignette shows how to use `sibswift_reconstruct_sibs()` when the only
+This vignette shows how to use `reconstruct_sibships()` when the only
 available material is a same-generation set of offspring genotypes. The function
 infers anonymous full-sib families and block-inferred, direction-independent
 shared-parent groups. It does not assign registered family IDs, identify sires or
@@ -37,7 +37,7 @@ All-missing individuals or markers are rejected rather than silently removed.
 
 There are no parent, reference-sibling, family-label, or test-individual
 arguments. Every row of the matrix is analysed. If you have registered parents
-or reference siblings, use `sibswift_check_references()` and `sibswift_assign()`
+or reference siblings, use `check_reference_records()` and `assign_families()`
 instead.
 
 ## Genetic model and scope
@@ -72,7 +72,7 @@ population or training set, not from the animals being grouped.
 ```{r example-data}
 library(sibswift)
 
-sim <- simulate_sibswift_data(
+sim <- simulate_sibship_data(
   n_families = 3,
   n_snps = 500,
   n_offspring_per_family = 6,
@@ -121,7 +121,7 @@ af_qc <- population_af[colnames(qc$genotype)]
 length(population_af)
 length(af_qc)
 
-qc_result <- sibswift_reconstruct_sibs(
+qc_result <- reconstruct_sibships(
   qc$genotype,
   af_qc,
   pairs = "fs",
@@ -156,7 +156,7 @@ The default returns only confirmed full-sib pairs. The membership table and the
 `fs_groups` and `hs_groups` tables are still returned in full.
 
 ```{r fs-pairs}
-fs <- sibswift_reconstruct_sibs(
+fs <- reconstruct_sibships(
   genotype,
   population_af,
   pairs = "fs",
@@ -172,9 +172,14 @@ table(fs$pairs$relation_status)
 ```
 
 `n_cores = 1L` is used in this vignette so the document builds serially. The
-function default is `n_cores = 2L`; accepted requests are 1, 2 or 4. The request
-and the actual number of worker processes are recorded separately in
-`params$n_cores_requested` and `params$n_cores`.
+function default is `n_cores = 2L`; any positive whole-number request is
+accepted. The actual number of workers is bounded by the closure tasks and the
+selected backend, and is 1 when there are no closure tasks. The `"auto"`
+backend uses fork on Unix except macOS and PSOCK on macOS and Windows; fork is
+unavailable on macOS because Accelerate can crash in a forked R child. The
+request and the actual number of worker processes are recorded separately in
+`params$n_cores_requested` and
+`params$n_cores`.
 
 ## Full-sib and half-sib pairs
 
@@ -184,7 +189,7 @@ to a shared-parent hypothesis, not that a particular parent is the sire or the
 dam.
 
 ```{r fs-hs-pairs}
-fs_hs <- sibswift_reconstruct_sibs(
+fs_hs <- reconstruct_sibships(
   genotype,
   population_af,
   pairs = "fs_hs",
@@ -237,7 +242,7 @@ and no mating-system declaration is required or accepted.
 family tables, diagnostics and internal pair scoring are unchanged.
 
 ```{r membership-only}
-membership_only <- sibswift_reconstruct_sibs(
+membership_only <- reconstruct_sibships(
   genotype,
   population_af,
   pairs = "none",
@@ -285,7 +290,7 @@ singleton_keep <- !is.na(singleton[1, ])
 singleton <- singleton[, singleton_keep, drop = FALSE]
 singleton_af <- population_af[singleton_keep]
 
-one <- sibswift_reconstruct_sibs(
+one <- reconstruct_sibships(
   singleton,
   singleton_af,
   pairs = "none",
@@ -309,23 +314,26 @@ family.
 ## Backend selection
 
 `control$backend` chooses the reconstruction kernels. `"auto"` (default)
-checks the strict build and floating-point flags, the single-threaded OpenBLAS
-identity, and per-process C++-versus-R numerical probes for reduction, pair and
-split. It uses native kernels only when every required check passes; otherwise
-it runs pure R and warns with the failed check and the performance cost.
-`"cpp"` makes all three native admissions mandatory and stops with environment
-guidance instead of silently using R. `"R"` selects the pure-R reference for
-small inputs, portability and numerical comparison. A native computation error
-is reported without a late duplicate R computation.
+requires the native reduction, pair and split components, with their symbols
+loaded and the compile-time floating-point safety check passed. R/C++
+numerical parity is exercised in the package tests rather than by runtime
+admission probes. If any component is unavailable, the call stops and names
+every unavailable component; it does not substitute the pure-R reference.
+`"cpp"` has the same required-native contract. The component admission is the
+same for every `pairs` mode; even `pairs = "none"` requires the reduction, pair
+and split kernels under `"auto"` and `"cpp"`. `"R"` selects the pure-R reference
+for small inputs, portability and numerical comparison. A native computation
+error is reported without a late duplicate R computation.
 
-The exact R 4.5.3/svn 89597 + GCC 13.3 + glibc 2.39 + verified OpenBLAS 0.3.26
-profile is the certified reproduction profile for formal benchmarks, not the
-only way to use the C++ path. An explicit `OPENBLAS_CORETYPE=Cooperlake`
-setting records a runtime kernel choice; it is not evidence that the CPU was
-detected as Cooperlake. Inspect `params$reduction_backend`,
-`params$backend_requested` and `params$native_status` for the realized route,
-capability checks, probe outcomes, warning, OpenBLAS identity and
-certified-profile result.
+The exact R 4.5.3/svn 89597 + GCC 13.3 + glibc 2.39 profile is the certified
+reproduction profile for formal benchmarks and is diagnostic only. An explicit
+`OPENBLAS_CORETYPE=Cooperlake` setting records a runtime kernel choice; it is
+not evidence that the CPU was detected as Cooperlake. Inspect
+`params$reduction_backend`, `params$backend_requested` and
+`params$native_status` for the realized route, component eligibility, actual
+call counts, warning, and certified-profile result. Runtime probes, BLAS
+provider names, library digests, `dlsym()`/`dladdr()` and glibc versions are
+not ordinary admission gates.
 
 ## Search and workers
 
@@ -343,23 +351,38 @@ fast-mode coverage choices; `diagnostics$closure$pool_state` records the
 pre-cap, retained, added and uncovered counts.
 
 `n_cores` controls closure candidates only. It does not make the whole function
-parallel. Fork is used where available; otherwise execution is serial. A nested
-worker request errors before core work. The actual count is capped by available
-candidates and never exceeds the request.
+parallel. The `"auto"` backend uses fork on Unix except macOS and PSOCK on
+macOS and Windows. An explicit fork request on macOS errors before core work
+because Accelerate can crash in a forked R child. A nested worker request also
+errors before core work. Any positive whole-number
+request is accepted; the actual count is capped by available candidates and the
+backend, and is 1 when there are no closure tasks. Coordinate prefetch remains
+on the calling process because its per-candidate refinement payload is larger
+than the transfer it would save on PSOCK; this is a conservative transport
+choice, not an admission restriction.
 
 ## Result validation and export
 
 Reconstruction results carry top-level `schema_version = 1L` and
-`package_version`. `validate_sibswift_result()` checks membership, group tables,
+`package_version`. `validate_result_object()` checks membership, group tables,
 pair ordering and status columns before the result leaves the fitting call.
 `summary()` returns a typed `sibswift_reconstruction_summary`, and
-`write_sibswift_results()` writes the public tables to UTF-8 CSV with overwrite
+`write_result_tables()` writes the public tables to UTF-8 CSV with overwrite
 protection and empty-table headers.
 
 ## Computational limits and batching
 
-The function accepts cohorts up to `control$max_individuals` (default 9999)
-when the capacity preflight fits `control$working_bytes` (default 8 GiB).
+The function has no fixed cohort cap beyond R's matrix and native integer
+layout. `control$max_individuals` is an optional user ceiling; when it is
+omitted, the capacity preflight still checks R vector lengths and arithmetic
+overflow. `control$working_bytes` is an optional byte budget; its default
+`Inf` applies no fixed development-machine budget, while a finite value still
+stops a request before the estimated working set exceeds it. Removing the
+default budget does not reduce the estimated memory requirement: internal
+pair matrices and the pair index remain quadratic in the number of
+individuals, and a request can still fail when the allocation exceeds
+available memory.
+
 Cohorts up to 1024 keep the original description-length label bound
 `k_max = 1024` and `label_bits = 10`; larger cohorts use `k_max = n` and
 `label_bits = log2(n)`. The preflight estimates genotype copies, internal pair
@@ -369,14 +392,15 @@ in that pre-core check; `pairs = "none"` has no public output; `pairs = "fs"`
 and `pairs = "fs_hs"` defer the unknown emitted rows and check the exact
 output bytes after inference but before the public table is allocated. A
 deferred request can therefore stop after inference. Each rejection reports the
-request, effective bound, budget and estimate.
+request, effective bound, budget and estimate; when no finite budget is set,
+the budget entry says that no fixed byte budget applies.
 
 Internal pair matrices and the internal pair index grow quadratically with the
 number of individuals, so `pairs = "none"` saves output but not the internal
-pair scoring. The `"all"` mode emits one row per unordered pair; at 9,999
-individuals that is 49,985,001 rows, and the output estimate alone can reject a
-request that the internal matrices would fit. The 9,999 setting is a resource
-ceiling, not a validated performance or capacity result.
+pair scoring. The `"all"` mode emits one row per unordered pair; at 10,000
+individuals that is 49,995,000 rows, and a finite output budget can reject a
+request that the internal matrices would fit. The 10,000 example is a
+representable size, not a validated performance or capacity result.
 
 Do not split a cohort into batches and merge the inferred group labels across
 batches. Each call estimates allele frequencies and relationships within its own

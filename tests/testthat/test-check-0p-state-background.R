@@ -25,7 +25,7 @@
 # Five families, one of which is handed no registered parents: it becomes the
 # 0P family the search runs on, and the other four supply the candidate pools.
 .sb_fixture <- function(seed = 20262L, n_markers = 120L) {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 5L,
     n_snps = n_markers,
     n_offspring_per_family = 3L,

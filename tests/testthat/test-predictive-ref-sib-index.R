@@ -34,7 +34,7 @@
                         n_offspring_per_family = 3L,
                         n_ref_sibs_per_family = 3L,
                         seed = 20261L) {
-  suppressMessages(simulate_sibswift_data(
+  suppressMessages(simulate_sibship_data(
     n_families = n_families,
     n_snps = n_snps,
     n_offspring_per_family = n_offspring_per_family,
@@ -78,18 +78,21 @@
 }
 
 .h6_model <- function(comp, static_cache = NULL) {
-  .build_family_models(
-    genotype = comp$genotype,
-    parent_entries = comp$parent_entries,
-    ref_sib_table = comp$ref_sibs,
-    family_ids = comp$family_ids,
-    population_af = comp$population_af,
-    error_rate = comp$error_rate,
-    ref_sib_contamination = comp$ref_sib_contamination,
-    return_log_state = TRUE,
-    static_cache = static_cache,
-    return_conflict_probability = TRUE
-  )
+  # The probes in this file instrument the pure-R per-cell lookup functions.
+  withr::with_options(list(sibswift.h3_family_model = "r"), {
+    .build_family_models(
+      genotype = comp$genotype,
+      parent_entries = comp$parent_entries,
+      ref_sib_table = comp$ref_sibs,
+      family_ids = comp$family_ids,
+      population_af = comp$population_af,
+      error_rate = comp$error_rate,
+      ref_sib_contamination = comp$ref_sib_contamination,
+      return_log_state = TRUE,
+      static_cache = static_cache,
+      return_conflict_probability = TRUE
+    )
+  })
 }
 
 # The same call, with the per-cell lookup forced back on: the state function

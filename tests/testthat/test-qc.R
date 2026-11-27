@@ -101,3 +101,25 @@ test_that("qc_filter rejects malformed marker-block mappings", {
     "match genotype marker IDs"
   )
 })
+
+test_that("qc_filter rejects removal of every individual", {
+  genotype <- matrix(
+    c(
+      0, NA, 1,
+      NA, 1, 2,
+      2, 0, NA
+    ),
+    nrow = 3, byrow = TRUE,
+    dimnames = list(c("I1", "I2", "I3"), c("M1", "M2", "M3"))
+  )
+  expect_error(
+    qc_filter(
+      genotype,
+      max_snp_missing = 1,
+      max_ind_missing = 0,
+      min_maf = 0,
+      verbose = FALSE
+    ),
+    "No individuals remain"
+  )
+})

@@ -7,9 +7,9 @@
 # and a PSOCK cluster, where every worker is a fresh R session that receives its
 # input and sends its results over a socket. Which one runs is decided inside the
 # dispatch entry, so stages and callers see no branch: `options(sibswift.parallel_backend = )`
-# chooses "auto" (the default -- fork where the platform has it, PSOCK where it
-# does not), "fork", "psock" or "serial". Serial is reached by declining to
-# dispatch, never by a missing fork: a platform without fork runs PSOCK.
+# chooses "auto" (the default -- fork on Unix except macOS, PSOCK elsewhere),
+# "fork", "psock" or "serial". Serial is reached by declining to dispatch,
+# never by an unavailable fork backend: those platforms run PSOCK.
 #
 # Stages reach the dispatch in one of two shapes. A stage whose loop
 # does not move keeps its original expression and puts the dispatch in an
@@ -91,13 +91,15 @@
 .parallel_state$cluster_failure <- NULL
 .parallel_state$warned_no_backend <- FALSE
 
-# Process forking needs a Unix-alike system. This is the capability the fork
-# backend needs and the only thing that separates it from the PSOCK backend; it
+# Process forking needs a Unix-alike system. macOS is excluded because a forked
+# R process can crash when Accelerate starts worker threads in the child; PSOCK
+# provides process parallelism without inheriting that state. This capability
 # is asked at every entry so the choice between backends stays explicit rather
-# than implicit. It no longer decides whether the call can run in parallel --
-# a platform without fork runs PSOCK (design 10.5.5, item 8).
-.parallel_can_fork <- function() {
-  identical(.Platform$OS.type, "unix")
+# than implicit. It does not decide whether the call can run in parallel --
+# a platform without the fork backend runs PSOCK (design 10.5.5, item 8).
+.parallel_can_fork <- function(sysname = Sys.info()[["sysname"]],
+                               os_type = .Platform$OS.type) {
+  identical(os_type, "unix") && !identical(sysname, "Darwin")
 }
 
 # How a value is named in a message about a dispatch -- an option's value, a
@@ -151,16 +153,16 @@
   getOption(.pkg_opt("score_backend"), "auto")
 }
 
-# The candidate-scoring kernel's two switches, read in the master for the same
+# The candidate-scoring kernel's switches, read in the master for the same
 # reason as the scoring backend above: a socket worker never saw the caller's
-# `options()`. A call that turned the compiled kernel off, or pointed it at a
-# build record outside the installed package, would otherwise have its workers
-# decide from their own defaults -- and the serial and parallel paths would be
-# free to reduce the same cache with different arithmetic. Both values travel
-# with the dispatch and are put back in the worker's `options()` before its
-# first task. `record` is carried as the master holds it, including `NULL` for
-# "not set", so the worker is left with no record option rather than with one of
-# its own.
+# `options()`. The `kernel` value decides the arithmetic, so a call that turned
+# the compiled kernel off would otherwise have its workers decide from their
+# own defaults -- and the serial and parallel paths would be free to reduce the
+# same cache through different routes. The `record` value travels for status
+# and reproduction consistency only; it takes no part in candidate admission.
+# Both values are put back in the worker's `options()` before its first task.
+# `record` is carried as the master holds it, including `NULL` for "not set", so
+# the worker is left with no record option rather than with one of its own.
 .parallel_candidate <- function() {
   list(
     kernel = getOption(.pkg_opt("candidate_kernel"), "auto"),
@@ -227,9 +229,9 @@
 # and `options(sibswift.parallel_backend = "serial")`, which is the diagnostic
 # opt-out and dispatches nothing.
 #
-# Asking for the fork backend on a platform that cannot fork is a contradiction
-# the package will not resolve on the caller's behalf, so it is refused here,
-# before any work starts, rather than silently rerouted to PSOCK or serial.
+# Asking for an unsupported fork backend is a contradiction the package will
+# not resolve on the caller's behalf, so it is refused here, before any work
+# starts, rather than silently rerouted to PSOCK or serial.
 .resolve_cores <- function(n_cores) {
   if (n_cores <= 1L) {
     return(1L)
@@ -242,7 +244,7 @@
     cli::cli_abort(c(
       paste0(
         "{.code options(", .pkg_opt("parallel_backend"),
-        " = \"fork\")} needs a platform that can fork, and this one cannot."
+        " = \"fork\")} requests a backend that is not supported on this platform."
       ),
       "i" = paste(
         "Use {.val auto} to let the package pick the backend, or {.val psock}",
@@ -440,7 +442,7 @@
 
 # Choose the backend for this dispatch and run it (design 10.5.5, item 8). The
 # rules are ordered, and `"auto"` is the only one that looks at the platform:
-# fork where it exists, PSOCK where it does not. The returned value is either
+# fork where supported, PSOCK elsewhere. The returned value is either
 # `list(value = <block results>, workers = <lanes that ran>)` or `NULL`, the
 # latter meaning PSOCK could not start and the caller runs the work serially --
 # after the warning below, never silently.
@@ -458,6 +460,9 @@
       "i" = "This is an internal inconsistency: {.code n_cores} reaches a dispatch only when the call may dispatch."
     ))
   }
+  # Internal callers also pass through here, so an explicit unsupported fork
+  # request cannot bypass the public entries' early validation.
+  .resolve_cores(n_cores)
   score_backend <- .parallel_score_backend()
   candidate <- .parallel_candidate()
   if (identical(backend, "fork") || (identical(backend, "auto") && .parallel_can_fork())) {
@@ -506,7 +511,7 @@
   if (.parallel_can_fork()) {
     paste0("the socket backend was named with options(", .pkg_opt("parallel_backend"), " = )")
   } else {
-    "this platform does not provide process forking"
+    "the package does not support the fork backend on this platform"
   }
 }
 

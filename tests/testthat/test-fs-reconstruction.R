@@ -19,7 +19,7 @@
 test_that("the unified public API preserves science across pair choices", {
   g <- .fs_test_genotype()
   results <- lapply(c("fs", "fs_hs", "all", "none"), function(scope) {
-    sibswift_reconstruct_sibs(g, pairs = scope, verbose = FALSE)
+    reconstruct_sibships(g, pairs = scope, verbose = FALSE)
   })
   for (i in 2:4) {
     expect_true(.fs_test_exact(.fs_test_without_pairs(results[[1]]), .fs_test_without_pairs(results[[i]])))
@@ -70,29 +70,65 @@ test_that("the unified public API preserves science across pair choices", {
 
 test_that("explicit defaults and screened search are independent of pairs and workers", {
   g <- .fs_test_genotype()
-  omitted <- sibswift_reconstruct_sibs(g, verbose = FALSE)
-  explicit <- sibswift_reconstruct_sibs(
+  omitted <- reconstruct_sibships(g, verbose = FALSE)
+  explicit <- reconstruct_sibships(
     g, pairs = "fs", control = list(search = "unscreened"), n_cores = 2L, verbose = FALSE
   )
   expect_true(.fs_test_exact(omitted, explicit))
-  screened <- sibswift_reconstruct_sibs(g, control = list(search = "screened"), verbose = FALSE)
+  screened <- reconstruct_sibships(g, control = list(search = "screened"), verbose = FALSE)
   expect_identical(screened$params$control$search, "screened")
   expect_identical(screened$params$model$closure_policy, "screened")
   withr::local_options(sibswift.parallel_backend = "serial")
-  for (workers in c(1L, 2L, 4L)) {
-    requested <- sibswift_reconstruct_sibs(g, n_cores = workers, verbose = FALSE)
+  for (workers in c(1L, 2L, 3L, 4L, 8L)) {
+    requested <- reconstruct_sibships(g, n_cores = workers, verbose = FALSE)
     expect_identical(requested$params$n_cores_requested, workers)
     expect_identical(requested$params$n_cores, 1L)
   }
 })
 
+test_that("serial, fork and PSOCK preserve the five FS result fields", {
+  set.seed(283)
+  n <- 8L
+  m <- 40L
+  family <- rep_len(c(1L, 2L), n)
+  p <- stats::runif(m, 0.22, 0.65)
+  sire <- stats::rbinom(m, 2L, p)
+  dams <- matrix(stats::rbinom(2L * m, 2L, rep(p, each = 2L)), 2L, m)
+  g <- matrix(
+    stats::rbinom(n * m, 1L, rep(sire / 2, each = n)) +
+      matrix(stats::rbinom(n * m, 1L, as.vector(dams[family, ] / 2)), n),
+    n
+  )
+  dimnames(g) <- list(sprintf("I%02d", seq_len(n)), sprintf("M%02d", seq_len(m)))
+  p <- stats::setNames(p, colnames(g))
+  core <- function(x) x[c("membership", "fs_groups", "hs_groups", "pairs", "diagnostics")]
+  run <- function(backend, cores) {
+    old <- options(sibswift.parallel_backend = backend)
+    on.exit(options(old), add = TRUE)
+    suppressWarnings(reconstruct_sibships(
+      g, population_af = p, pairs = "all", n_cores = cores, verbose = FALSE
+    ))
+  }
+  serial <- run("serial", 1L)
+  # This public fixture has one effective closure task and compares values only.
+  # Actual multi-worker execution is asserted in test-fs-closure.R.
+  if (.parallel_can_fork()) {
+    forked <- run("fork", 4L)
+    expect_true(identical(core(serial), core(forked),
+                          num.eq = FALSE, single.NA = FALSE))
+  }
+  psock <- run("psock", 4L)
+  expect_true(identical(core(serial), core(psock),
+                        num.eq = FALSE, single.NA = FALSE))
+})
+
 test_that("frequency alignment and realized model controls are explicit", {
   g <- .fs_test_genotype()
   p <- stats::setNames(rep(.5, ncol(g)), colnames(g))
-  a <- sibswift_reconstruct_sibs(g, p, verbose = FALSE)
-  b <- sibswift_reconstruct_sibs(g, rev(p), verbose = FALSE)
+  a <- reconstruct_sibships(g, p, verbose = FALSE)
+  b <- reconstruct_sibships(g, rev(p), verbose = FALSE)
   expect_identical(a, b)
-  estimated <- sibswift_reconstruct_sibs(g, verbose = FALSE)
+  estimated <- reconstruct_sibships(g, verbose = FALSE)
   expect_identical(a$membership, estimated$membership)
   expect_identical(estimated$params$population_af, colMeans(g) / 2)
   expect_identical(a$params$population_af_source, "supplied")
@@ -103,10 +139,10 @@ test_that("frequency alignment and realized model controls are explicit", {
   expect_identical(a$params$model$k_max, 1024L)
   expect_equal(nrow(a$params$model$cells), 7L)
   expect_identical(
-    sibswift_reconstruct_sibs(g, control = list(exact_max = 0), verbose = FALSE)$params$control,
+    reconstruct_sibships(g, control = list(exact_max = 0), verbose = FALSE)$params$control,
     list(exact_max = 0L, split_exact_max = 16L, search = "unscreened", backend = "auto")
   )
-  expect_identical(sibswift_reconstruct_sibs(g[1, , drop = FALSE],
+  expect_identical(reconstruct_sibships(g[1, , drop = FALSE],
     control = list(exact_max = 9), verbose = FALSE
   )$params$control$exact_max, 9L)
   for (bad in list(
@@ -115,10 +151,10 @@ test_that("frequency alignment and realized model controls are explicit", {
     replace(p, 1, Inf), replace(p, 1, NA), replace(p, 1, NaN), replace(p, 1, -.1),
     replace(p, 1, 1.1), as.character(p), matrix(p, 1L)
   )) {
-    expect_error(sibswift_reconstruct_sibs(g, bad, verbose = FALSE), "population_af")
+    expect_error(reconstruct_sibships(g, bad, verbose = FALSE), "population_af")
   }
   boundary <- matrix(c(0L, 0L, 2L, 2L), 2L, dimnames = list(c("01", "02"), c("a", "b")))
-  expect_no_error(sibswift_reconstruct_sibs(boundary, c(b = 1, a = 0), verbose = FALSE))
+  expect_no_error(reconstruct_sibships(boundary, c(b = 1, a = 0), verbose = FALSE))
 })
 
 test_that("a one-row genotype with missing markers can be filtered for SINGLE_INDIVIDUAL", {
@@ -128,7 +164,7 @@ test_that("a one-row genotype with missing markers can be filtered for SINGLE_IN
   )
   af <- stats::setNames(rep(0.5, ncol(g)), colnames(g))
   keep <- !is.na(g[1, ])
-  x <- sibswift_reconstruct_sibs(
+  x <- reconstruct_sibships(
     g[, keep, drop = FALSE],
     af[keep],
     pairs = "none",
@@ -142,21 +178,21 @@ test_that("a one-row genotype with missing markers can be filtered for SINGLE_IN
 
 test_that("split_exact_max is recorded, defaults to 16, and supports disable or cap", {
   g <- .fs_test_genotype()
-  default <- sibswift_reconstruct_sibs(g, verbose = FALSE)
+  default <- reconstruct_sibships(g, verbose = FALSE)
   expect_identical(default$params$control$split_exact_max, 16L)
   expect_identical(default$params$model$split_exact_max, 16L)
-  explicit <- sibswift_reconstruct_sibs(
+  explicit <- reconstruct_sibships(
     g, control = list(split_exact_max = 16L), verbose = FALSE
   )
   expect_true(.fs_test_exact(default, explicit))
 
-  disabled <- sibswift_reconstruct_sibs(
+  disabled <- reconstruct_sibships(
     g, control = list(split_exact_max = 0L), verbose = FALSE
   )
   expect_identical(disabled$params$control$split_exact_max, 0L)
   expect_identical(disabled$params$model$split_exact_max, 0L)
 
-  capped <- sibswift_reconstruct_sibs(
+  capped <- reconstruct_sibships(
     g, control = list(split_exact_max = 8L), verbose = FALSE
   )
   expect_identical(capped$params$control$split_exact_max, 8L)
@@ -164,7 +200,7 @@ test_that("split_exact_max is recorded, defaults to 16, and supports disable or 
 
   for (bad in list(-1, 1, 3, 17, NA, Inf, .5, TRUE, "16", c(16, 8))) {
     expect_error(
-      sibswift_reconstruct_sibs(g, control = list(split_exact_max = bad), verbose = FALSE),
+      reconstruct_sibships(g, control = list(split_exact_max = bad), verbose = FALSE),
       "split_exact_max"
     )
   }
@@ -191,15 +227,15 @@ test_that("split_exact_max caps the exhaustive family split", {
 test_that("invalid inputs and obsolete controls fail clearly", {
   g <- .fs_test_genotype()
   expect_false(exists("sibswift_reconstruct_fs", envir = asNamespace("sibswift"), inherits = FALSE))
-  expect_error(sibswift_reconstruct_sibs(g, mating_system = "one_to_many", verbose = FALSE), "unused argument")
-  expect_error(sibswift_reconstruct_sibs(g, pairs = "confirmed", verbose = FALSE))
-  expect_error(sibswift_reconstruct_sibs(g, control = list(closure_policy = "screened"), verbose = FALSE), "control")
-  expect_error(sibswift_reconstruct_sibs(g, control = list(closure_workers = 2), verbose = FALSE), "control")
-  for (workers in list(0, 3, 5, 7, 8, 15, 16, 17, 32, .5, NA, Inf, TRUE, "2", c(1, 2), NULL)) {
-    expect_error(sibswift_reconstruct_sibs(g, n_cores = workers, verbose = FALSE), "n_cores")
+  expect_error(reconstruct_sibships(g, mating_system = "one_to_many", verbose = FALSE), "unused argument")
+  expect_error(reconstruct_sibships(g, pairs = "confirmed", verbose = FALSE))
+  expect_error(reconstruct_sibships(g, control = list(closure_policy = "screened"), verbose = FALSE), "control")
+  expect_error(reconstruct_sibships(g, control = list(closure_workers = 2), verbose = FALSE), "control")
+  for (workers in list(0, -1, .5, NA, Inf, TRUE, "2", c(1, 2), NULL)) {
+    expect_error(reconstruct_sibships(g, n_cores = workers, verbose = FALSE), "n_cores")
   }
   for (search in list("exhaustive", "other", NA, TRUE, c("screened", "unscreened"))) {
-    expect_error(sibswift_reconstruct_sibs(g, control = list(search = search), verbose = FALSE), "search")
+    expect_error(reconstruct_sibships(g, control = list(search = search), verbose = FALSE), "search")
   }
   for (control in list(
     list(other = 1), list(7), list(exact_max = 7, exact_max = 7),
@@ -207,31 +243,36 @@ test_that("invalid inputs and obsolete controls fail clearly", {
     list(exact_max = 10), list(exact_max = NA), list(exact_max = Inf),
     list(exact_max = TRUE), list(exact_max = c(1, 2)), list(exact_max = "7"), 7
   )) {
-    expect_error(sibswift_reconstruct_sibs(g, control = control, verbose = FALSE), "control")
+    expect_error(reconstruct_sibships(g, control = control, verbose = FALSE), "control")
   }
   for (choice in list("FS", "other", NA, c("fs", "all"))) {
-    expect_error(sibswift_reconstruct_sibs(g, pairs = choice, verbose = FALSE))
+    expect_error(reconstruct_sibships(g, pairs = choice, verbose = FALSE))
   }
-  expect_error(sibswift_reconstruct_sibs(g, verbose = NA))
+  expect_error(reconstruct_sibships(g, verbose = NA))
   for (value in c(-1, .5, 3, Inf, -Inf, NaN)) {
     bad <- g
     bad[1, 1] <- value
-    expect_error(sibswift_reconstruct_sibs(bad, verbose = FALSE))
+    expect_error(reconstruct_sibships(bad, verbose = FALSE))
   }
   for (bad in list(unname(g), as.data.frame(g), matrix("0", 2, 2), matrix(0, 0, 1), matrix(0, 1, 0))) {
-    expect_error(sibswift_reconstruct_sibs(bad, verbose = FALSE))
+    expect_error(reconstruct_sibships(bad, verbose = FALSE))
   }
   too_large <- matrix(
     0, 10000L, 1L,
     dimnames = list(paste0("I", seq_len(10000L)), "M1")
   )
-  expect_error(sibswift_reconstruct_sibs(too_large), "capacity preflight")
+  expect_error(
+    reconstruct_sibships(
+      too_large, control = list(max_individuals = 9999L), verbose = FALSE
+    ),
+    "capacity preflight"
+  )
 })
 
 test_that("single individuals and zero-group results have stable empty types", {
   g <- matrix(c(0L, 2L), 1L, dimnames = list('A""B', c("M,1", 'M"2')))
   for (scope in c("fs", "fs_hs", "all", "none")) {
-    x <- sibswift_reconstruct_sibs(g, pairs = scope, n_cores = 2L, verbose = FALSE)
+    x <- reconstruct_sibships(g, pairs = scope, n_cores = 2L, verbose = FALSE)
     expect_identical(x$membership$individual_id, rownames(g))
     expect_identical(x$membership$fs_status, "NOT_ASSERTED")
     expect_identical(x$membership$hs_status, "NOT_ASSERTED")
@@ -251,7 +292,7 @@ test_that("single individuals and zero-group results have stable empty types", {
   }
   two <- g[c(1, 1), , drop = FALSE]
   rownames(two) <- c("001", "002")
-  expect_warning(z <- sibswift_reconstruct_sibs(two, verbose = FALSE), "Allele frequencies")
+  expect_warning(z <- reconstruct_sibships(two, verbose = FALSE), "Allele frequencies")
   expect_identical(nrow(z$fs_groups), 0L)
   expect_identical(z$pairs$relation_status, character())
   expect_identical(z$diagnostics$block_certificates, list())
@@ -310,28 +351,28 @@ test_that("nested requests fail before core while serial routes and scope cleanu
   for (input in list(g, single)) {
     for (workers in c(2L, 4L)) {
       expect_error(
-        sibswift_reconstruct_sibs(input, n_cores = workers, verbose = FALSE),
+        reconstruct_sibships(input, n_cores = workers, verbose = FALSE),
         "n_cores = 1L", fixed = TRUE
       )
     }
   }
   restore_core()
   assign("in_worker", FALSE, envir = .parallel_state)
-  serial <- sibswift_reconstruct_sibs(g, n_cores = 1L, verbose = FALSE)
+  serial <- reconstruct_sibships(g, n_cores = 1L, verbose = FALSE)
   expect_identical(serial$params$n_cores, 1L)
   assign("workers", 8L, envir = .parallel_state)
-  one <- sibswift_reconstruct_sibs(single, n_cores = 2L, verbose = FALSE)
+  one <- reconstruct_sibships(single, n_cores = 2L, verbose = FALSE)
   expect_identical(one$params$n_cores, 1L)
   expect_identical(.parallel_state$workers, 8L)
-  expect_error(sibswift_reconstruct_sibs(g, population_af = rep(0.5, ncol(g)), n_cores = 2L, verbose = FALSE))
+  expect_error(reconstruct_sibships(g, population_af = rep(0.5, ncol(g)), n_cores = 2L, verbose = FALSE))
   expect_identical(.parallel_state$workers, 8L)
 })
 
 test_that("permutation, double input and legacy saved-object methods remain deterministic", {
   g <- .fs_test_genotype()
-  result <- sibswift_reconstruct_sibs(g, pairs = "all", verbose = FALSE)
+  result <- reconstruct_sibships(g, pairs = "all", verbose = FALSE)
   permutation <- c(6L, 1L, 4L, 3L, 2L, 5L)
-  permuted <- sibswift_reconstruct_sibs(g[permutation, ], pairs = "all", verbose = FALSE)
+  permuted <- reconstruct_sibships(g[permutation, ], pairs = "all", verbose = FALSE)
   expect_identical(permuted$membership, result$membership[permutation, ] |> `rownames<-`(NULL))
   expect_identical(permuted$fs_groups, result$fs_groups)
   expect_identical(permuted$hs_groups, result$hs_groups)
@@ -339,7 +380,7 @@ test_that("permutation, double input and legacy saved-object methods remain dete
   expect_identical(permuted$diagnostics, result$diagnostics)
   double <- g
   storage.mode(double) <- "double"
-  expect_identical(sibswift_reconstruct_sibs(double, pairs = "all", verbose = FALSE), result)
+  expect_identical(reconstruct_sibships(double, pairs = "all", verbose = FALSE), result)
 
   old <- result
   old$groups <- old$fs_groups
@@ -392,7 +433,7 @@ test_that("permutation, double input and legacy saved-object methods remain dete
 
 test_that("saved schema-2 objects use the current group-table methods", {
   g <- .fs_test_genotype()
-  result <- suppressWarnings(sibswift_reconstruct_sibs(g, verbose = FALSE))
+  result <- suppressWarnings(reconstruct_sibships(g, verbose = FALSE))
   schema2 <- result
   schema2$schema_version <- NULL
   schema2$package_version <- NULL
@@ -420,30 +461,38 @@ test_that("saved schema-2 objects use the current group-table methods", {
 
 test_that("reconstruction records its reduction backend and realizes the stage-1 budget", {
   g <- .fs_test_genotype()
-  x <- suppressWarnings(sibswift_reconstruct_sibs(g, verbose = FALSE))
+  x <- suppressWarnings(reconstruct_sibships(g, verbose = FALSE))
   expect_true(x$params$reduction_backend %in% c("R", "cpp_fs_reduction"))
   expect_identical(x$params$backend_requested, "auto")
   expect_identical(x$params$native_status$requested, "auto")
   expect_identical(x$params$native_status$dispatch, x$params$reduction_backend)
-  expect_null(x$params$native_status$probes$pair$pointer)
-  expect_null(x$params$native_status$probes$pair$key)
-  expect_null(x$params$native_status$probes$split$pointer)
+  expect_named(
+    x$params$native_status$components$pair,
+    c("eligible", "reason", "dispatch", "calls")
+  )
+  expect_named(
+    x$params$native_status$components$split,
+    c("eligible", "reason", "dispatch", "calls")
+  )
+  expect_named(x$params$native_status$calls,
+               c("reduction", "pair", "split"))
+  expect_true(is.integer(x$params$native_status$calls$reduction))
   expect_true(nzchar(x$params$native_status$reason))
-  r <- suppressWarnings(sibswift_reconstruct_sibs(g, control = list(backend = "R"), verbose = FALSE))
+  r <- suppressWarnings(reconstruct_sibships(g, control = list(backend = "R"), verbose = FALSE))
   expect_identical(r$params$reduction_backend, "R")
   expect_identical(r$params$backend_requested, "R")
   expect_identical(r$params$native_status$reason, "backend_requested_R")
   expect_identical(r$params$control$backend, "R")
   expect_error(
-    sibswift_reconstruct_sibs(g, control = list(backend = "gpu"), verbose = FALSE),
+    reconstruct_sibships(g, control = list(backend = "gpu"), verbose = FALSE),
     "backend"
   )
   expect_identical(.fs_config(7L, 1024L)$block_eval_budget, 20480L)
   expect_identical(.fs_config(7L)$block_eval_budget, 15000L)
-  y <- suppressWarnings(sibswift_reconstruct_sibs(g, control = list(block_eval_budget = 100L), verbose = FALSE))
+  y <- suppressWarnings(reconstruct_sibships(g, control = list(block_eval_budget = 100L), verbose = FALSE))
   expect_identical(y$params$control$block_eval_budget, 100L)
   expect_error(
-    sibswift_reconstruct_sibs(g, control = list(block_eval_budget = 0L), verbose = FALSE),
+    reconstruct_sibships(g, control = list(block_eval_budget = 0L), verbose = FALSE),
     "control"
   )
 })
@@ -488,5 +537,5 @@ test_that("pairs = 'fs_hs' follows the public relation and membership states", {
   expect_identical(fs_hs$membership, all$membership)
   expect_identical(fs_hs$hs_groups, all$hs_groups)
   expect_identical(nrow(fs_hs$pairs), 0L)
-  expect_identical(validate_sibswift_result(fs_hs), fs_hs)
+  expect_identical(validate_result_object(fs_hs), fs_hs)
 })

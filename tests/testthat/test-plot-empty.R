@@ -27,7 +27,7 @@
 # scored for diagnostics as usual now (the matrix has 3 columns) and no longer
 # give empty scores, so it was replaced.
 .plot_empty_result <- function() {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3, n_snps = 160, n_offspring_per_family = 5,
     n_ref_sibs_per_family = 1, n_unknown = 6, n_unknown_families = 2, seed = 202
   ))
@@ -36,7 +36,7 @@
     grep("^UNKNOWN", rownames(sim$genotype), value = TRUE)
   )
   list(
-    result = suppressMessages(sibswift_assign(
+    result = suppressMessages(assign_families(
       sim$genotype,
       parents = NULL, ref_sibs = sim$ref_sibs,
       test_ids = test_ids, backend = "R"

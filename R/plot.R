@@ -30,12 +30,12 @@
 #'   R plot is produced and NULL is returned invisibly.
 #' @family visualization
 #' @examples
-#' sim <- simulate_sibswift_data(
+#' sim <- simulate_sibship_data(
 #'   n_families = 2, n_snps = 80, n_offspring_per_family = 3,
 #'   n_ref_sibs_per_family = 2, n_unknown = 1, seed = 31
 #' )
 #' test_ids <- grep("_OFF|^UNKNOWN", rownames(sim$genotype), value = TRUE)
-#' fit <- sibswift_assign(
+#' fit <- assign_families(
 #'   sim$genotype, sim$parents, sim$ref_sibs, test_ids = test_ids,
 #'   error_rate = 0, backend = "R", n_cores = 1L
 #' )
@@ -146,12 +146,12 @@ plot_score_distribution <- function(result, type = "histogram") {
 #'   is drawn and `NULL` is returned invisibly.
 #' @family visualization
 #' @examples
-#' sim <- simulate_sibswift_data(
+#' sim <- simulate_sibship_data(
 #'   n_families = 2, n_snps = 80, n_offspring_per_family = 3,
 #'   n_ref_sibs_per_family = 2, n_unknown = 1, seed = 32
 #' )
 #' test_ids <- grep("_OFF|^UNKNOWN", rownames(sim$genotype), value = TRUE)
-#' fit <- sibswift_assign(
+#' fit <- assign_families(
 #'   sim$genotype, sim$parents, sim$ref_sibs, test_ids = test_ids,
 #'   error_rate = 0, backend = "R", n_cores = 1L
 #' )
@@ -171,6 +171,11 @@ plot_topk <- function(result, individual_id) {
   if (length(missing_topk) > 0L) {
     cli::cli_abort(
       "This result lacks current top-k fields: {paste(missing_topk, collapse = ', ')}."
+    )
+  }
+  if (anyDuplicated(as.character(topk$family_id))) {
+    cli::cli_abort(
+      "Top-k candidate families must be unique for plotting."
     )
   }
   topk$conflict_label <- sprintf("C=%.3f", topk$conflict)
@@ -235,12 +240,12 @@ plot_topk <- function(result, individual_id) {
 #'   score, not a probability or a confidence level.
 #' @family visualization
 #' @examples
-#' sim <- simulate_sibswift_data(
+#' sim <- simulate_sibship_data(
 #'   n_families = 2, n_snps = 80, n_offspring_per_family = 3,
 #'   n_ref_sibs_per_family = 2, n_unknown = 1, seed = 33
 #' )
 #' test_ids <- grep("_OFF|^UNKNOWN", rownames(sim$genotype), value = TRUE)
-#' fit <- sibswift_assign(
+#' fit <- assign_families(
 #'   sim$genotype, sim$parents, sim$ref_sibs, test_ids = test_ids,
 #'   error_rate = 0, backend = "R", n_cores = 1L
 #' )
@@ -253,6 +258,14 @@ plot_rejection_diagnostics <- function(result) {
     result_fields = c("topk", "params"),
     param_fields = c("tau_known_bf", "tau_gap_bf")
   )
+  missing_conflict <- vapply(result$topk, function(tab) {
+    nrow(tab) > 0L && !"conflict" %in% names(tab)
+  }, logical(1))
+  if (any(missing_conflict)) {
+    cli::cli_abort(
+      "This result lacks the top-k `conflict` field required for plotting."
+    )
+  }
   asgn <- result$assignment
   params <- result$params
 

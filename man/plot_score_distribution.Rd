@@ -22,12 +22,12 @@ Bayes factor (natural-log units) for assigned and not-assigned (REJECT)
 individuals. The groups are assignment outcomes, not an error rate.
 }
 \examples{
-sim <- simulate_sibswift_data(
+sim <- simulate_sibship_data(
   n_families = 2, n_snps = 80, n_offspring_per_family = 3,
   n_ref_sibs_per_family = 2, n_unknown = 1, seed = 31
 )
 test_ids <- grep("_OFF|^UNKNOWN", rownames(sim$genotype), value = TRUE)
-fit <- sibswift_assign(
+fit <- assign_families(
   sim$genotype, sim$parents, sim$ref_sibs, test_ids = test_ids,
   error_rate = 0, backend = "R", n_cores = 1L
 )

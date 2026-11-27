@@ -23,10 +23,10 @@ test_that("standalone binary scoring retains the R path and no split pointer is 
 })
 
 test_that("verified native dispatch preserves boundaries and labelled split outputs", {
-  skip_if_not(isTRUE(.fs_fused_check()$eligible), "Native reduction envelope is unverified")
+  fs_test_require_reduction()
   force_native_siblings()
   .fs_fused_scope({
-    skip_if(is.null(.fs_split_pointer()), "Native split envelope is unverified")
+    fs_test_require_split()
     for (size in c(4L, 8L, 16L)) {
       input <- .fs_split_fixture(size)
       input$f <- setNames(rev(input$f), paste0("member", seq_len(size)))
@@ -37,22 +37,24 @@ test_that("verified native dispatch preserves boundaries and labelled split outp
     expected <- do.call(.fs_best_binary_split_r, input)
     local_mocked_bindings(.fs_best_binary_split_r = function(...) stop("R_SPLIT_SENTINEL"), .package = "sibswift")
     expect_true(.fs_split_same(do.call(.fs_best_binary_split, input), expected))
+    expect_gt(.fs_fused_state$calls$split, 0L)
   })
   expect_null(.fs_fused_state$pointer)
 })
 
 test_that("canonical tied masks and registered native shape guards are preserved", {
-  skip_if_not(isTRUE(.fs_fused_check()$eligible), "Native reduction envelope is unverified")
+  fs_test_require_reduction()
   force_native_siblings()
   .fs_fused_scope({
     pointer <- .fs_split_pointer()
-    skip_if(is.null(pointer), "Native split envelope is unverified")
+    fs_test_require(!is.null(pointer), "FS split", "split pointer is NULL")
     input <- .fs_split_fixture(4L)
     input$kern$codes[, ] <- 1L
     input$cnt1 <- lapply(1:4, function(i) .fs_counts(input$kern$codes, i))
     prepared <- do.call(.fs_split_inputs, input)
     score <- function(codes = prepared$codes, lh = prepared$lh, audit = TRUE) {
-      .Call(pointer, codes, lh, prepared$other, prepared$dots, as.double(prepared$price), audit)
+      .Call("fs_split_cpp", codes, lh, prepared$other, prepared$dots,
+            as.double(prepared$price), audit, PACKAGE = test_pkg_name())
     }
     result <- score()
     expect_identical(result$evaluated, 3L)
@@ -93,40 +95,49 @@ test_that("unsupported model and count inputs execute the actual R scorer", {
   expect_identical(calls, 6L)
 })
 
-test_that("missing symbols and unverified metadata keep native reduction with R split scoring", {
-  skip_if_not(isTRUE(.fs_fused_check()$eligible), "Native reduction envelope is unverified")
-  force_native_siblings(split = FALSE)
-  .fs_fused_scope({
-    expect_null(.fs_split_pointer("fs_split_symbol_that_does_not_exist"))
-    input <- .fs_split_fixture(4L)
-    expected <- do.call(.fs_best_binary_split_r, input)
-    actual <- .fs_split_info()
-    skip_if(is.null(actual), "Native split information is unavailable")
-    for (field in c("safe_build", "rounding_ok", "platform_supported")) {
-      altered <- actual
-      altered[[field]] <- FALSE
-      local_mocked_bindings(.fs_split_info = function() altered, .package = "sibswift")
-      expect_null(.fs_split_pointer())
-      expect_true(.fs_split_same(do.call(.fs_best_binary_split, input), expected))
-    }
-    local_mocked_bindings(.fs_split_info = function() NULL, .package = "sibswift")
-    expect_true(.fs_split_same(do.call(.fs_best_binary_split, input), expected))
-    local_mocked_bindings(.fs_split_info = function() stop("SPLIT_ADMISSION_ERROR"), .package = "sibswift")
-    expect_true(.fs_split_same(do.call(.fs_best_binary_split, input), expected))
-    expect_false(is.null(.fs_fused_state$pointer))
-  })
-  expect_null(.fs_fused_state$pointer)
+test_that("split status follows symbol availability and build safety", {
+  fs_test_require_reduction()
+  fs_test_require_split()
+  info <- .fs_split_info()
+  altered <- info
+  altered$safe_build <- FALSE
+  local_mocked_bindings(.fs_split_info = function() altered, .package = "sibswift")
+  status <- .fs_split_capability()
+  expect_false(status$eligible)
+  expect_identical(status$reason, "unsafe_native_build")
+  expect_null(status$pointer)
+  local_mocked_bindings(.fs_split_info = function() NULL, .package = "sibswift")
+  expect_identical(.fs_split_capability()$reason, "native_symbol_unavailable")
 })
 
-test_that("unsupported matrix runtime uses R and interrupts unwind the reconstruction scope", {
+test_that("explicit R uses reference split scoring", {
   input <- .fs_split_fixture(4L)
-  withr::local_options(matprod = "internal")
+  local_mocked_bindings(
+    .fs_split_pointer = function(...) NULL,
+    .package = "sibswift"
+  )
   .fs_fused_scope({
     expect_null(.fs_split_pointer())
-    expect_true(.fs_split_same(do.call(.fs_best_binary_split, input), do.call(.fs_best_binary_split_r, input)))
+    expect_true(.fs_split_same(do.call(.fs_best_binary_split, input),
+                               do.call(.fs_best_binary_split_r, input)))
+  }, backend = "R")
+})
+
+test_that("split remains native under non-default matprod", {
+  input <- .fs_split_fixture(4L)
+  withr::with_options(list(matprod = "internal"), {
+    .fs_fused_scope({
+      fs_test_require_split()
+      expect_false(is.null(.fs_split_pointer()))
+      expect_true(.fs_split_same(do.call(.fs_best_binary_split, input),
+                                 do.call(.fs_best_binary_split_r, input)))
+    })
   })
-  options(matprod = "default")
-  skip_if_not(isTRUE(.fs_fused_check()$eligible), "Native reduction envelope is unverified")
+})
+
+test_that("split interrupts unwind the reconstruction scope", {
+  input <- .fs_split_fixture(4L)
+  fs_test_require_reduction()
   force_native_siblings(split = FALSE)
   local_mocked_bindings(.fs_split_inputs = function(...) {
     stop(structure(list(message = "SPLIT_TEST_INTERRUPT"), class = c("interrupt", "condition")))
@@ -136,39 +147,19 @@ test_that("unsupported matrix runtime uses R and interrupts unwind the reconstru
   expect_null(.fs_fused_state$pointer)
 })
 
-test_that("split numerical probe compares every candidate and reports its fields", {
-  probe <- .fs_split_probe()
-  skip_if_not(isTRUE(probe$eligible), "Native split numerical probe is not available")
-  expect_identical(probe$reason, "split_numeric_probe_ok")
-  expect_match(probe$details, "all_ll=TRUE")
-  expect_match(probe$details, "best=TRUE")
-  expect_match(probe$details, "cases=[0-9]+")
-})
-
-test_that("a failed split probe blocks admission", {
-  skip_if_not(isTRUE(.fs_capability_check(.fs_split_info())$eligible),
-              "Native split capability is not available")
-  local_mocked_bindings(.fs_split_probe = function() {
-    list(eligible = FALSE, reason = "split_numeric_probe_mismatch", details = "test")
-  }, .package = "sibswift")
-  status <- .fs_split_capability()
-  expect_false(status$eligible)
-  expect_identical(status$reason, "split_numeric_probe_mismatch")
-  expect_null(status$pointer)
-})
-
 test_that("a native split computation error does not retry in R", {
-  skip_if_not(isTRUE(.fs_fused_check()$eligible), "Native reduction envelope is unverified")
-  skip_if_not(isTRUE(.fs_split_probe()$eligible), "Native split numerical probe is not available")
+  fs_test_require_reduction()
+  fs_test_require_split()
   force_native_siblings(split = FALSE)
   input <- .fs_split_fixture(4L)
   prepared <- do.call(.fs_split_inputs, input)
   .fs_fused_scope({
-    skip_if(is.null(.fs_split_pointer()), "Native split envelope is unverified")
+    fs_test_require(!is.null(.fs_split_pointer()), "FS split",
+                    "split pointer is NULL")
     local_mocked_bindings(.fs_split_inputs = function(...) prepared, .package = "sibswift")
     env <- new.env(parent = asNamespace("sibswift"))
     env[[".Call"]] <- function(name, ...) {
-      if (inherits(name, "NativeSymbol")) return(NULL)
+      if (identical(name, "fs_split_cpp")) return(NULL)
       base::.Call(name, ...)
     }
     score <- .fs_best_binary_split
@@ -178,11 +169,11 @@ test_that("a native split computation error does not retry in R", {
 })
 
 test_that("directional final contributions preserve every candidate across markers and calls", {
-  skip_if_not(isTRUE(.fs_fused_check()$eligible), "Native reduction envelope is unverified")
+  fs_test_require_reduction()
   force_native_siblings()
   .fs_fused_scope({
     pointer <- .fs_split_pointer()
-    skip_if(is.null(pointer), "Native split envelope is unverified")
+    fs_test_require(!is.null(pointer), "FS split", "split pointer is NULL")
     codes <- matrix(rep(c(1L, 1L, 2L, 2L, 3L, 3L, 4L, 4L, 2L, 3L), 7L), 10L)
     codes[, 2L] <- rev(codes[, 2L])
     codes[, 4L] <- 4L
@@ -194,8 +185,11 @@ test_that("directional final contributions preserve every candidate across marke
       for (f in list(1:8, stats::setNames(8:1, paste0("member", 1:8)))) {
         input$f <- f
         prepared <- do.call(.fs_split_inputs, input)
-        actual <- .Call(pointer, prepared$codes, prepared$lh, prepared$other,
-                        prepared$dots, as.double(prepared$price), TRUE)
+        actual <- .Call(
+          "fs_split_cpp", prepared$codes, prepared$lh, prepared$other,
+          prepared$dots, as.double(prepared$price), TRUE,
+          PACKAGE = test_pkg_name()
+        )
         log_a <- function(g) .fs_log_a_family(input$kern, Reduce(`+`, input$cnt1[g]))
         other <- log_a(9:10)
         reference <- numeric()
@@ -216,52 +210,4 @@ test_that("directional final contributions preserve every candidate across marke
     }
   })
   expect_null(.fs_fused_state$pointer)
-})
-
-test_that("split probe preserves the caller RNG, including absent seed and errors", {
-  set.seed(42)
-  seed <- .Random.seed
-  expected <- stats::runif(3L)
-  set.seed(42)
-  invisible(.fs_split_probe())
-  expect_identical(.Random.seed, seed)
-  expect_identical(stats::runif(3L), expected)
-  set.seed(42)
-  invisible(.fs_split_probe())
-  invisible(.fs_split_probe())
-  expect_identical(.Random.seed, seed)
-
-  rng_name <- ".Random.seed"
-  had_seed <- exists(rng_name, envir = .GlobalEnv, inherits = FALSE)
-  if (had_seed) {
-    old_seed <- get(rng_name, envir = .GlobalEnv, inherits = FALSE)
-    rm(list = rng_name, envir = .GlobalEnv)
-  }
-  invisible(.fs_split_probe())
-  expect_false(exists(rng_name, envir = .GlobalEnv, inherits = FALSE))
-  if (had_seed) {
-    assign(rng_name, old_seed, envir = .GlobalEnv)
-  }
-
-  set.seed(42)
-  seed <- .Random.seed
-  local_mocked_bindings(
-    .fs_split_probe_impl = function() stop("split probe error"),
-    .package = "sibswift"
-  )
-  expect_error(.fs_split_probe(), "split probe error")
-  expect_identical(.Random.seed, seed)
-
-  set.seed(42)
-  seed <- .Random.seed
-  local_mocked_bindings(
-    .fs_split_probe_impl = function() {
-      stop(structure(list(message = "split probe interrupt"),
-                     class = c("interrupt", "condition")))
-    },
-    .package = "sibswift"
-  )
-  interrupted <- tryCatch(.fs_split_probe(), interrupt = function(e) TRUE)
-  expect_true(interrupted)
-  expect_identical(.Random.seed, seed)
 })

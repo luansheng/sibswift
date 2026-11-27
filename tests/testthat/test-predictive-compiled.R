@@ -1,5 +1,5 @@
 test_that("compiled predictive scores match R across mixed evidence modes", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 3,
     n_snps = 47,
     n_offspring_per_family = 3,
@@ -74,7 +74,7 @@ test_that("compiled predictive scores match R across mixed evidence modes", {
 })
 
 test_that("compiled predictive scoring returns the R-equivalent joint model", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 31,
     n_offspring_per_family = 2,
@@ -110,7 +110,7 @@ test_that("compiled predictive scoring returns the R-equivalent joint model", {
 })
 
 test_that("compiled predictive scores preserve all-missing test semantics", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 2,
     n_snps = 19,
     n_offspring_per_family = 2,
@@ -197,7 +197,7 @@ test_that("compiled predictive scores drop families without family-specific evid
 })
 
 test_that("compiled and R assignment backends produce identical decisions", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 4,
     n_snps = 180,
     n_offspring_per_family = 4,
@@ -209,7 +209,7 @@ test_that("compiled and R assignment backends produce identical decisions", {
   ))
   test_ids <- setdiff(names(sim$true_labels), sim$ref_sibs$individual_id)
 
-  result_r <- suppressMessages(sibswift_assign(
+  result_r <- suppressMessages(assign_families(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
@@ -217,7 +217,7 @@ test_that("compiled and R assignment backends produce identical decisions", {
     error_rate = 0.003,
     backend = "R"
   ))
-  result_cpp <- suppressMessages(sibswift_assign(
+  result_cpp <- suppressMessages(assign_families(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,

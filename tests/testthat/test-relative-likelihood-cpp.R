@@ -63,7 +63,7 @@ test_that("relative likelihood preserves impossible observations and empty dimen
 
 test_that("relative backend choice preserves discovery decisions in both layouts", {
   skip_if_not(is.loaded("relative_pair_loglik_cpp", PACKAGE = test_pkg_name()))
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 2L, n_snps = 120L, n_offspring_per_family = 2L,
     n_ref_sibs_per_family = 2L, n_unknown = 0L, seed = 11409L
   )
@@ -78,7 +78,7 @@ test_that("relative backend choice preserves discovery decisions in both layouts
     run <- function(backend) {
       withr::with_options(
         list(sibswift.score_backend = backend),
-        sibswift_discover_parent_pairs(
+        discover_parent_pairs(
           genotype, candidates,
           test_ids = test_ids, population_af = 0.5,
           min_effective_markers = 10L, store_full_matrices = full, backend = "cpp"

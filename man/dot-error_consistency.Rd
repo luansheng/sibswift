@@ -106,28 +106,30 @@ approximations. They are not calibrated confidence intervals and are not
 used for a formal test.
 }
 \examples{
-sim <- simulate_sibswift_data(n_families = 2, n_snps = 80, seed = 1)
+sim <- simulate_sibship_data(n_families = 2, n_snps = 80, seed = 1)
 tmp_parents <- tempfile(fileext = ".csv")
 write.csv(sim$parents, tmp_parents, row.names = FALSE)
 parents <- read_parents(tmp_parents, sim$genotype)
 tmp_ref_sibs <- tempfile(fileext = ".csv")
 write.csv(sim$ref_sibs, tmp_ref_sibs, row.names = FALSE)
 ref_sibs <- read_ref_sibs(tmp_ref_sibs, sim$genotype)
-result <- sibswift_assign(sim$genotype, parents, ref_sibs)
+result <- assign_families(sim$genotype, parents, ref_sibs)
 str(result$error_consistency)
 unlink(c(tmp_parents, tmp_ref_sibs))
 }
 \seealso{
 Other assignment: 
+\code{\link{assign_families}()},
+\code{\link{assignment_diagnostics}()},
+\code{\link{check_reference_records}()},
+\code{\link{classify_assignment_mode}()},
+\code{\link{discover_parent_pairs}()},
+\code{\link{parent_repair_candidates}()},
+\code{\link{print.sibswift_parent_pair_discovery}()},
 \code{\link{print.sibswift_reference_check}()},
 \code{\link{print.sibswift_result}()},
-\code{\link{sibswift_assign}()},
-\code{\link{sibswift_check_references}()},
-\code{\link{sibswift_detect_mode}()},
-\code{\link{sibswift_discover_parent_pairs}()},
-\code{\link{sibswift_parent_repair}()},
-\code{\link{sibswift_ref_sib_trust}()},
-\code{\link{sibswift_unknown_likelihood_ratio}()},
+\code{\link{ref_sib_evidence}()},
+\code{\link{summary.sibswift_parent_pair_discovery}()},
 \code{\link{summary.sibswift_result}()}
 }
 \concept{assignment}

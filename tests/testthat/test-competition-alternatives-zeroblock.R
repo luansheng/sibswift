@@ -103,7 +103,7 @@
   if (!is.null(research_candidates)) {
     control$research_candidates <- research_candidates
   }
-  suppressMessages(sibswift_assign(
+  suppressMessages(assign_families(
     genotype = scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,
@@ -118,7 +118,7 @@
 
 .zb_control <- function(scenario, error_rate = 0,
                         population_af = scenario$population_af, ...) {
-  suppressMessages(sibswift_assign(
+  suppressMessages(assign_families(
     genotype = scenario$genotype,
     parents = scenario$parents[scenario$parents$family_id != "F3", ],
     ref_sibs = scenario$ref_sibs[scenario$ref_sibs$family_id != "F3", ],
@@ -165,7 +165,7 @@ test_that("a zero-reference-sibling family is scored as a research candidate and
   )))
 
   # Design 6.3.1: the frozen ref_check carries the same verdict, column by column.
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     scenario$genotype,
     scenario$parents,
     scenario$ref_sibs,
@@ -282,7 +282,7 @@ test_that("a trusted zero-reference-sibling record keeps the label it always had
   expect_identical(row$qualification_tier, "RESEARCH_CANDIDATE")
   expect_true(all(.zb_rows(unchecked, offspring)$assigned_family == "F3"))
 
-  trusted <- suppressMessages(sibswift_assign(
+  trusted <- suppressMessages(assign_families(
     genotype = scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,
@@ -290,7 +290,7 @@ test_that("a trusted zero-reference-sibling record keeps the label it always had
     population_af = scenario$population_af,
     error_rate = 0,
     backend = "R",
-    reference_check = suppressMessages(sibswift_check_references(
+    reference_check = suppressMessages(check_reference_records(
       scenario$genotype,
       scenario$parents,
       scenario$ref_sibs,
@@ -480,7 +480,7 @@ test_that("a candidate sharing a known parent cannot absorb that family's offspr
   scenario$parents$sire_id[scenario$parents$family_id == "F3"] <- "S1"
   mating <- list(allow_sire_reuse = TRUE, allow_dam_reuse = FALSE)
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype = scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,
@@ -522,7 +522,7 @@ test_that("a single-parent record the reference check trusts externally still ne
   scenario <- .zb_scenario()
   scenario$parents$dam_id[scenario$parents$family_id == "F3"] <- NA_character_
 
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     scenario$genotype,
     scenario$parents,
     scenario$ref_sibs,
@@ -542,7 +542,7 @@ test_that("a single-parent record the reference check trusts externally still ne
   expect_false(frozen$assignment_ready)
   expect_identical(frozen$qualification_tier, "PARENT_OFFSPRING_EVIDENCE")
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype = scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,
@@ -577,7 +577,7 @@ test_that("a prior written before the candidate existed names the family it miss
   scenario <- .zb_scenario()
   prior <- c(F1 = 0.45, F2 = 0.45)
   expect_error(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       genotype = scenario$genotype,
       parents = scenario$parents,
       ref_sibs = scenario$ref_sibs,
@@ -594,7 +594,7 @@ test_that("a prior written before the candidate existed names the family it miss
   # the strict equality still refuses the call.
   stale <- c(F1 = 0.3, F2 = 0.3, F3 = 0.3, F9 = 0.1)
   expect_error(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       genotype = scenario$genotype,
       parents = scenario$parents,
       ref_sibs = scenario$ref_sibs,
@@ -667,7 +667,7 @@ test_that("a family the reference check concluded wrong neither scores nor compe
       stringsAsFactors = FALSE
     )
   )
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype = genotype,
     parents = parents,
     ref_sibs = ref_sibs,
@@ -676,7 +676,7 @@ test_that("a family the reference check concluded wrong neither scores nor compe
     error_rate = 0,
     backend = "R"
   ))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype,
     parents,
     ref_sibs,
@@ -1070,7 +1070,7 @@ test_that("the control removes the candidate on the Static route", {
 
 test_that("an authorised zero-reference-sibling record is not part of the removal set", {
   scenario <- .zb_scenario()
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     scenario$genotype, scenario$parents, scenario$ref_sibs,
     population_af = scenario$population_af, error_rate = 0,
     min_effective_markers = 20, allow_unverified_parents = TRUE
@@ -1176,7 +1176,7 @@ test_that("the layer binds what the reference authorised, and never a 1P+0O reco
     single_parent$parents$family_id == "F3"
   ] <- NA_character_
   checked <- function(shape) {
-    suppressMessages(sibswift_check_references(
+    suppressMessages(check_reference_records(
       shape$genotype, shape$parents, shape$ref_sibs,
       population_af = shape$population_af, error_rate = 0,
       min_effective_markers = 20, allow_unverified_parents = TRUE

@@ -3,7 +3,7 @@
 **Sibship reconstruction and parentage assignment from SNP data**
 
 [![R-CMD-check](https://github.com/luansheng/sibswift/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/luansheng/sibswift/actions/workflows/R-CMD-check.yaml)
-[![License: GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](LICENSE.md)
+[![License: GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://www.r-project.org/Licenses/GPL-3)
 
 `sibswift` is an R package for assigning genotyped individuals to registered
 families, discovering candidate parent pairs, and reconstructing full-sib and
@@ -15,8 +15,8 @@ insufficient. A rejection is not evidence that an individual is unrelated.
 
 ## Installation
 
-The current version is the development version `0.4.0.9000`. Install it from
-GitHub, or replace the repository address with `"."` in a source checkout:
+The current version is `0.5.0`. Install it from GitHub, or replace the
+repository address with `"."` in a source checkout:
 
 ```r
 # install.packages("pak")  # once
@@ -24,8 +24,14 @@ pak::pak("luansheng/sibswift")
 ```
 
 A source installation requires R >= 4.1, a C++ compiler, GNU make, and
-BLAS/LAPACK. Optional native acceleration is platform-dependent; pure R
-reference implementations remain available.
+BLAS/LAPACK. The core assignment, discovery, reconstruction and scoring
+analyses require their compiled native kernels by default. A missing symbol or
+an unsafe floating-point build stops the analysis with toolchain and repair
+guidance; it does not silently fall back to pure R. The pure-R implementations
+remain available through the explicit `backend = "R"` settings and the
+component options for numerical comparison, debugging and controlled
+reproduction. R/C++ numerical parity is exercised in the test suite, not by
+runtime admission probes.
 
 ```r
 library(sibswift)
@@ -35,13 +41,13 @@ library(sibswift)
 
 | Available data and analysis goal | Function |
 |---|---|
-| Registered families are available; assign test individuals to them | `sibswift_assign()` |
-| Possible sires and dams are genotyped but their crosses are not registered; rank candidate sire-by-dam pairs | `sibswift_discover_parent_pairs()` |
-| The goal is anonymous full-sib and shared-parent groups from same-generation offspring, not parent identification | `sibswift_reconstruct_sibs()` |
+| Registered families are available; assign test individuals to them | `assign_families()` |
+| Possible sires and dams are genotyped but their crosses are not registered; rank candidate sire-by-dam pairs | `discover_parent_pairs()` |
+| The goal is anonymous full-sib and shared-parent groups from same-generation offspring, not parent identification | `reconstruct_sibships()` |
 
-Use `sibswift_check_references()` to inspect registered evidence before
-assignment. `validate_sibswift_result()`, `write_sibswift_results()`, and
-`sibswift_output_dictionary()` support result checking, export, and field
+Use `check_reference_records()` to inspect registered evidence before
+assignment. `validate_result_object()`, `write_result_tables()`, and
+`result_dictionary()` support result checking, export, and field
 interpretation.
 
 ## Input data
@@ -78,17 +84,36 @@ folded minor-allele frequency. Use a named vector aligned to the retained
 marker IDs after QC, preferably from an independent, representative reference
 population.
 
+An unnamed length-one value is broadcast to every marker in assignment,
+reference checking, and parent-pair discovery. A named scalar is not broadcast;
+it must name every marker or the call errors. Supply a full named vector when
+markers differ. Offspring-only reconstruction requires a full named vector.
+
 If `population_af = NULL`, assignment uses non-test records, parent-pair
 discovery uses candidate parents only, and offspring-only reconstruction uses
 the offspring being grouped. The last option can be misleading for a single
 family or a small, related group.
+
+### Missing values and zero error
+
+Use `NA` for missing genotype calls. All supported entry points reject `NaN`;
+normalise `NaN` to `NA` before analysis. `NaN` is not a second missing-value
+code.
+
+`error_rate = 0` means an error-free likelihood model, not a missing value.
+With zero error, an observed genotype that is impossible under every candidate
+can produce a log likelihood or Bayes factor of `-Inf`; a gap can be `Inf`, and
+`-Inf - (-Inf)` is `NA`. These are arithmetic boundary diagnostics, not
+posterior probabilities. Parent-pair discovery warns when a supplied rate is
+zero. Use positive rates or `estimate_marker_error()` estimates when
+finite diagnostics are required.
 
 ## Quick start: registered-family assignment
 
 ```r
 library(sibswift)
 
-sim <- simulate_sibswift_data(
+sim <- simulate_sibship_data(
   n_families = 4,
   n_snps = 300,
   n_offspring_per_family = 5,
@@ -104,7 +129,7 @@ test_ids <- c(
   grep("^UNKNOWN", rownames(sim$genotype), value = TRUE)
 )
 
-fit <- sibswift_assign(
+fit <- assign_families(
   genotype = sim$genotype,
   parents = sim$parents,
   ref_sibs = sim$ref_sibs,
@@ -121,7 +146,7 @@ fit$assignment[, c(
 
 The default strict reference policy checks the registered evidence before
 assignment. For repeated test batches with unchanged reference inputs, run
-`sibswift_check_references()` once and pass its result as `reference_check`.
+`check_reference_records()` once and pass its result as `reference_check`.
 The Getting Started tutorial also demonstrates marker-error estimation, result
 summaries, and CSV export.
 
@@ -136,7 +161,7 @@ and a `role` column containing `SIRE` or `DAM`. This template assumes that
 ```r
 catalog <- read_candidate_parents("candidate_roles.csv", genotype)
 
-pairs <- sibswift_discover_parent_pairs(
+pairs <- discover_parent_pairs(
   genotype = genotype,
   candidate_parents = catalog,
   test_ids = offspring_ids,
@@ -161,7 +186,7 @@ not parent identities or a multi-generation pedigree. It supports diploid,
 biallelic SNP dosages; it does not infer ploidy, clones, or mating design.
 
 ```r
-result <- sibswift_reconstruct_sibs(
+result <- reconstruct_sibships(
   genotype = genotype,
   population_af = population_af,
   pairs = "fs",
@@ -202,7 +227,7 @@ returns no pair table. FS and HS group tables are always returned.
 | One parent, no reference sibling (`1P+0O`) | Can be scored but cannot identify a specific full-sib mating family |
 
 A `2P+0O` record is not automatically assignment-ready under the default strict
-check. Set `allow_unverified_parents = TRUE` in `sibswift_check_references()`
+check. Set `allow_unverified_parents = TRUE` in `check_reference_records()`
 only for externally validated records. A scored `1P+0O` record receives `REJECT` with
 `single_parent_without_offspring_evidence`; a strict run without an eligible
 reference can instead report `no_eligible_reference`. Supply the missing parent
@@ -223,15 +248,40 @@ or at least one reference sibling to make such a family eligible.
 
 Computational candidate labels are not registered family records. Evidence
 scores and margins are not probabilities, confidence intervals, or error rates.
-See `sibswift_output_dictionary()` for field-specific units and missing-value
+See `result_dictionary()` for field-specific units and missing-value
 meanings.
+
+### Result contracts and typed output
+
+`summary()` returns typed S3 summary objects for display and inspection:
+`sibswift_assignment_summary`, `sibswift_reconstruction_summary` and
+`sibswift_discovery_summary`. `validate_result_object()` checks the result
+structure, and `write_result_tables()` exports the public tables, for all
+three result classes. Discovery tables use `CANDIDATE` and `UNCERTAIN`; neither
+is an assignment, pedigree registration or independent confirmation. The
+tables themselves remain data frames with the columns documented in
+`result_dictionary()`; there is no comprehensive typed accessor API
+for every result field in this development candidate. Treat the summary objects
+as a readable layer over the documented tables, not as a replacement contract.
+
+`write_result_tables()` validates the result and every export table before
+writing the first CSV. A table with list columns or a non-data-frame value
+stops the export without leaving an earlier, apparently complete set of files.
+The discovery candidate table's supporting-ID list is flattened to a
+semicolon-separated column in the CSV export.
 
 ## Practical guidance
 
 - Use `backend = "auto"` for ordinary analyses. Assignment and discovery take a
-  top-level `backend`; reconstruction uses `control$backend`. Automatic mode
-  uses an R path when a native path is unavailable; an explicit `"cpp"` request
-  stops instead. See the performance tutorial for backend and storage details.
+  top-level `backend`; reconstruction uses `control$backend`. `"auto"` requires
+  the compiled native backend and stops with toolchain guidance when it is
+  unavailable; `"cpp"` makes the same request explicitly. Use `"R"` for the
+  pure-R numerical reference and for controlled comparisons. Component
+  kernels such as the candidate and H3 options retain their own R settings;
+  for a fully uncompiled comparison, set them together:
+  `options(sibswift.candidate_kernel = "R", sibswift.score_backend = "R",
+  sibswift.h3_family_model = "r")`. See the performance tutorial for backend
+  and storage details.
 - Start with `n_cores = 1L` and increase only after checking memory and nested
   parallelism. Assignment and discovery accept positive worker requests;
   reconstruction accepts `1L`, `2L`, or `4L` and parallelizes closure candidates
@@ -239,6 +289,12 @@ meanings.
 - Default thresholds are not universally calibrated across populations,
   species, marker sets, or mating designs. Evaluate them with independent data
   representative of the intended breeding programme before routine use.
+- `qc_filter()` stops with an explicit error if marker or individual filtering
+  would leave an empty data set; it does not return a zero-row matrix as a
+  successful result.
+- Calibration intervals require `0 <= confidence < 1`. `confidence = 1` is
+  rejected because the Wilson interval is undefined there; `confidence = 0`
+  returns a degenerate point interval.
 - Report known-family coverage, correctness among assigned individuals, and
   unknown-family false-assignment separately.
 
@@ -252,6 +308,38 @@ with independent breeding records where possible.
 Large candidate-parent searches may require substantial time and memory.
 Current validation does not establish universal thresholds, cross-species
 generality, or production-calibrated accuracy.
+
+`tau_unsampled_bf` is a development placeholder in
+`check_reference_records()`. Its default is not a calibrated production
+threshold; report it as an uncalibrated setting and evaluate it with independent
+data before making routine decisions.
+
+Parent and reference-sibling ID columns passed to
+`estimate_marker_error()` must be character, non-missing, and unique.
+Duplicate rows and factor ID columns are rejected so that records are not
+silently counted twice or interpreted through factor integer codes.
+
+Preflight duplicate screening is a candidate search, not an exhaustive
+all-pairs proof. The fingerprint groups records by exact 8-marker missing
+patterns; pairs whose missing patterns differ may not be proposed. When the
+panel has fewer markers than `min_duplicate_markers`, preflight records
+`DUPLICATE_PANEL_TOO_SHORT`; when missing calls affect the fingerprint, it
+records `DUPLICATE_FINGERPRINT_MISSING_PATTERN`. Both are INFO issues: they do
+not change the normal candidate table, but an empty `duplicate_candidates`
+table must not be read as proof that no duplicate exists. The threshold is not
+lowered automatically.
+
+## Verification status
+
+The R7 source package completed the three-platform checks below. The table
+records the checks actually run; subsequent release-candidate changes are
+validated separately before publication.
+
+| Platform | Verified result |
+|---|---|
+| Linux x86_64, GCC 13.3.0 | Full `R CMD check`: **Status: OK**. |
+| macOS arm64, Apple Clang 17 | Official native/parallel acceptance passed; full `R CMD check --no-manual`: **Status: OK**. |
+| Windows x86_64, Rtools GCC 14.3.0 | Win-builder installation, complete tests, examples, vignettes and manuals passed with no errors. Two NOTEs concern incoming metadata and pre-publication URLs. |
 
 ## Documentation
 
@@ -270,10 +358,10 @@ generality, or production-calibrated accuracy.
 - [Function reference](https://luansheng.github.io/sibswift/reference/index.html):
   all public functions and their arguments.
 
-Use `help(package = "sibswift")` and `sibswift_output_dictionary()` for the
+Use `help(package = "sibswift")` and `result_dictionary()` for the
 public API and output definitions. Development changes are recorded in
 [NEWS](https://luansheng.github.io/sibswift/news/index.html).
 
 ## License
 
-[GPL-3](LICENSE.md)
+[GPL-3](https://www.r-project.org/Licenses/GPL-3)

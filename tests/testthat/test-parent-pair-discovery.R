@@ -42,7 +42,7 @@
 }
 
 .parent_pair_call <- function(fixture, test_ids = "O1", ...) {
-  sibswift_discover_parent_pairs( # nolint: object_usage_linter.
+  discover_parent_pairs( # nolint: object_usage_linter.
     genotype = fixture$genotype,
     candidate_parents = fixture$candidates,
     test_ids = test_ids,
@@ -105,6 +105,34 @@ test_that("zero-registration discovery returns a clean singleton candidate witho
   expect_null(result$score_matrix)
   expect_equal(result$params$n_examined, 4L)
   expect_equal(result$params$search_status, "COMPLETE")
+})
+
+test_that("single-marker discovery keeps marker names and returns normally", {
+  fixture <- .parent_pair_fixture(n_markers = 1L)
+
+  crosses <- data.frame(
+    proposed_family_id = "VIRTUAL:S1xD1",
+    sire_id = "S1",
+    dam_id = "D1",
+    stringsAsFactors = FALSE
+  )
+  cross_parents <- .cross_parents(crosses, fixture$genotype)
+  expect_identical(names(cross_parents[[1L]]$sire_geno), "M1")
+  expect_identical(names(cross_parents[[1L]]$dam_geno), "M1")
+
+  result <- discover_parent_pairs(
+    genotype = fixture$genotype,
+    candidate_parents = fixture$candidates,
+    test_ids = "O1",
+    population_af = fixture$population_af,
+    error_rate = 0.01,
+    min_effective_markers = 1L,
+    top_k = 1L,
+    backend = "R"
+  )
+  expect_s3_class(result, "sibswift_parent_pair_discovery")
+  expect_equal(result$discovery$individual_id, "O1")
+  expect_equal(nrow(result$candidates), 4L)
 })
 
 test_that("full and bounded layouts preserve every decision-bearing output", {
@@ -278,7 +306,7 @@ test_that("high conflict remains visible and prevents a clean candidate", {
     ),
     genotype = genotype
   )
-  result <- sibswift_discover_parent_pairs(
+  result <- discover_parent_pairs(
     genotype,
     candidates,
     test_ids = "O1",
@@ -310,10 +338,10 @@ test_that("an all-missing test row returns uncertainty rather than a fabricated 
   expect_equal(result$discovery$search_status, "COMPLETE")
 })
 
-test_that("sibswift_assign keeps its zero-registration error", {
+test_that("assign_families keeps its zero-registration error", {
   fixture <- .parent_pair_fixture(n_markers = 20L)
   expect_error(
-    sibswift_assign(fixture$genotype, parents = NULL, ref_sibs = NULL,
+    assign_families(fixture$genotype, parents = NULL, ref_sibs = NULL,
     candidate_parents = fixture$candidates, test_ids = "O1", population_af = fixture$
       population_af, control = list(min_effective_markers = 2L)),
     "At least one parent family or reference-sibling family is required",
@@ -335,7 +363,7 @@ test_that("mixed observed and all-missing tests agree across layouts", {
   fixture <- .parent_pair_fixture(n_markers = 60L)
   fixture$genotype <- rbind(fixture$genotype, O2 = NA_real_)
   call <- function(store_full_matrices) {
-    sibswift_discover_parent_pairs(
+    discover_parent_pairs(
       fixture$genotype,
       fixture$candidates,
       test_ids = c("O1", "O2"),
@@ -565,7 +593,7 @@ test_that("conflict calibration ignores markers that cannot contribute", {
     fits <- lapply(
       list(error_observed, error_unobserved),
       function(error_rate) {
-        sibswift_discover_parent_pairs(
+        discover_parent_pairs(
           genotype = fixture$genotype,
           candidate_parents = fixture$candidates,
           test_ids = "O1",
@@ -594,4 +622,19 @@ test_that("conflict calibration ignores markers that cannot contribute", {
     genotype["O1", -observed] <- NA_real_
     genotype
   })
+})
+
+test_that("error_rate zero announces boundary diagnostics", {
+  fixture <- .parent_pair_fixture()
+  expect_warning(
+    discover_parent_pairs(
+      genotype = fixture$genotype,
+      candidate_parents = fixture$candidates,
+      test_ids = "O1",
+      population_af = fixture$population_af,
+      error_rate = 0,
+      min_effective_markers = 10L
+    ),
+    "error_rate = 0"
+  )
 })

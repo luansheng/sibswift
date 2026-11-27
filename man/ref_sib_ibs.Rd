@@ -18,7 +18,8 @@ ref_sib_ibs(
 
 \item{ref_sibs}{An \code{sibswift_ref_sibs} object (from \code{read_ref_sibs()}).}
 
-\item{test_ids}{Character vector of test individual IDs.}
+\item{test_ids}{Character vector of test individual IDs. IDs must be
+non-missing and unique.}
 
 \item{method}{Similarity method. Currently only \code{"ibs"} is supported.}
 
@@ -26,12 +27,12 @@ ref_sib_ibs(
 family. Defaults to 3 and is automatically capped at the number of
 available reference siblings.}
 
-\item{backend}{Computation backend. \code{"auto"} uses the compiled kernel when
-available, \code{"R"} uses the pure R reference implementation, and \code{"cpp"}
-requires the compiled kernel. A build compiled with relaxed floating-point
-settings (for example \code{-ffast-math}) is installable, but these numerical
-native kernels are disabled: \code{"auto"} runs the R path and \code{"cpp"} stops
-with an error.}
+\item{backend}{Computation backend. \code{"auto"} (the default) requires the
+compiled kernel; \code{"cpp"} explicitly requests the same kernel; and \code{"R"}
+selects the pure-R numerical reference. If the required symbol is not
+loaded, the package was compiled with relaxed floating-point settings
+(for example \code{-ffast-math}), or the native build is otherwise unavailable,
+both \code{"auto"} and \code{"cpp"} stop with a toolchain-oriented error.}
 }
 \value{
 A numeric matrix (n_test x n_families) of IBS similarities in
@@ -48,7 +49,7 @@ an IBS similarity, not a kinship coefficient and not a probability of
 relationship.
 }
 \examples{
-sim <- simulate_sibswift_data(
+sim <- simulate_sibship_data(
   n_families = 2, n_snps = 40, n_offspring_per_family = 4,
   n_ref_sibs_per_family = 2, seed = 42
 )
@@ -64,6 +65,6 @@ unlink(tmp)
 \seealso{
 Other scoring: 
 \code{\link{mendelian_conflict}()},
-\code{\link{sibswift_parent_likelihood}()}
+\code{\link{parentage_log_likelihood}()}
 }
 \concept{scoring}

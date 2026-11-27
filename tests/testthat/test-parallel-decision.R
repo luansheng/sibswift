@@ -27,7 +27,7 @@
 # Most tests call the stage's two entries directly, with the arguments of one
 # real assignment per arm recorded on the way past (`.decision_capture()`);
 # that keeps a file about one stage from paying for a whole pipeline run per
-# case. The end-to-end tests run `sibswift_assign()` for real, in both arms.
+# case. The end-to-end tests run `assign_families()` for real, in both arms.
 #
 # Comparisons never cross arms: the two arms are the pre-existing R/C++
 # contrast of section 12.1 (compared with a tolerance there), and the
@@ -38,7 +38,7 @@
 .decision_fixture <- function(n_families = 6L, n_snps = 400L,
                               n_offspring_per_family = 4L,
                               n_unknown = 2L, seed = 90210L) {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = n_families,
     n_snps = n_snps,
     n_offspring_per_family = n_offspring_per_family,
@@ -58,7 +58,7 @@
 }
 
 .decision_run <- function(fx, n_cores = 1L, backend = "R") {
-  suppressMessages(sibswift_assign(
+  suppressMessages(assign_families(
     genotype = fx$genotype,
     parents = fx$parents,
     ref_sibs = fx$ref_sibs,
@@ -468,7 +468,7 @@ test_that("a warning inside a block comes back with its content and class", {
 })
 
 test_that("a lane request of one is the serial path, whatever the entry says", {
-  # The stage is reached from `sibswift_assign()` with the resolved lane count; at
+  # The stage is reached from `assign_families()` with the resolved lane count; at
   # one lane nothing below the entry may dispatch.
   dispatched <- 0L
   testthat::local_mocked_bindings(
@@ -524,7 +524,7 @@ test_that("no test individual means no dispatch for this stage, and only it", {
   # The ref_check stage, on the same fixture, does dispatch for the family axis.
   fx <- captured$fx
   check_lanes <- test_lanes(4L)
-  suppressMessages(sibswift_check_references(
+  suppressMessages(check_reference_records(
     fx$genotype, fx$parents, fx$ref_sibs, n_cores = check_lanes
   ))
   expect_gt(forked, 0L)
@@ -550,7 +550,7 @@ test_that("every decision call site forwards its lane count", {
     walk(body(fn))
     found
   }
-  for (site in list(sibswift_assign = sibswift_assign)) {
+  for (site in list(assign_families = assign_families)) {
     calls <- decision_calls(site)
     expect_gt(length(calls), 0L)
     for (call in calls) {

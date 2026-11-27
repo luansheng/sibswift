@@ -35,7 +35,7 @@ test_that("capacity preflight rejects before core allocation", {
     .package = test_pkg_name()
   )
   message <- tryCatch(
-    sibswift_reconstruct_sibs(
+    reconstruct_sibships(
       fixture$g, fixture$p,
       control = list(working_bytes = 1024), verbose = FALSE
     ),
@@ -45,13 +45,15 @@ test_that("capacity preflight rejects before core allocation", {
   expect_match(message, "64 individuals", fixed = TRUE)
   expect_match(message, "8 markers", fixed = TRUE)
   expect_match(message, "pairs = \"fs\"", fixed = TRUE)
-  expect_match(message, "Effective individual bound: 9999", fixed = TRUE)
+  expect_match(
+    message, "Effective individual bound: none", fixed = TRUE
+  )
   expect_match(message, "1.0 KiB", fixed = TRUE)
   expect_match(message, "estimated requirement", fixed = TRUE)
   expect_false(called)
 
   message <- tryCatch(
-    sibswift_reconstruct_sibs(
+    reconstruct_sibships(
       fixture$g, fixture$p,
       control = list(max_individuals = 32L), verbose = FALSE
     ),
@@ -59,17 +61,31 @@ test_that("capacity preflight rejects before core allocation", {
   )
   expect_match(message, "Effective individual bound: 32", fixed = TRUE)
   for (bad in list(
-    list(max_individuals = 0L), list(max_individuals = 10000L),
+    list(max_individuals = 0L),
+    list(max_individuals = .Machine$integer.max + 1),
     list(max_individuals = 2.5), list(working_bytes = 0),
-    list(working_bytes = Inf), list(working_bytes = 1.5)
+    list(working_bytes = -Inf), list(working_bytes = NA_real_),
+    list(working_bytes = 1.5)
   )) {
     expect_error(
-      sibswift_reconstruct_sibs(
+      reconstruct_sibships(
         fixture$g, fixture$p, control = bad, verbose = FALSE
       ),
       "control"
     )
   }
+  expect_identical(
+    .fs_prepare_control_values(list(max_individuals = 10000L))$max_individuals,
+    10000L
+  )
+  expect_identical(
+    .fs_prepare_control_values(list())$working_bytes,
+    Inf
+  )
+  expect_identical(
+    .fs_prepare_control_values(list(working_bytes = Inf))$working_bytes,
+    Inf
+  )
 })
 
 test_that("all pair modes share one capacity estimate", {
@@ -152,20 +168,81 @@ test_that("uncomputed Stirling entries are errors, not zero evidence", {
   expect_identical(.fs_log2_stirling(narrow, 4L, 5L), -Inf)
 })
 
-test_that("9999 remains a capacity ceiling, not an inference run", {
-  n <- 9999L
+test_that("9999 and 10000 are accepted without a fixed development budget", {
   m <- 1000L
-  none <- .fs_capacity(n, m, "none", n_cores = 1L, id_bytes = 8L)
-  fs <- .fs_capacity(n, m, "fs", n_cores = 1L, id_bytes = 8L)
-  fs_hs <- .fs_capacity(n, m, "fs_hs", n_cores = 1L, id_bytes = 8L)
-  all <- .fs_capacity(n, m, "all", n_cores = 1L, id_bytes = 8L)
-  expect_true(none$allowed)
-  expect_true(fs$allowed)
-  expect_true(fs_hs$allowed)
-  expect_false(all$allowed)
-  expect_identical(fs$output_state, "deferred")
-  expect_identical(fs_hs$output_state, "deferred")
-  expect_identical(all$output_state, "upfront")
+  for (n in c(9999L, 10000L)) {
+    for (mode in c("none", "fs", "fs_hs", "all")) {
+      cap <- .fs_capacity(n, m, mode, n_cores = 1L, id_bytes = 8L)
+      expect_true(cap$allowed)
+      expect_identical(cap$working_bytes, Inf)
+      expect_identical(cap$max_individuals, .Machine$integer.max)
+      expect_identical(
+        cap$pair_count, as.double(n) * (n - 1) / 2
+      )
+    }
+    expect_identical(
+      .fs_capacity(n, m, "none", n_cores = 1L, id_bytes = 8L)$output_state,
+      "none"
+    )
+    expect_identical(
+      .fs_capacity(n, m, "fs", n_cores = 1L, id_bytes = 8L)$output_state,
+      "deferred"
+    )
+    expect_identical(
+      .fs_capacity(n, m, "fs_hs", n_cores = 1L, id_bytes = 8L)$output_state,
+      "deferred"
+    )
+    expect_identical(
+      .fs_capacity(n, m, "all", n_cores = 1L, id_bytes = 8L)$output_state,
+      "upfront"
+    )
+  }
+  expect_identical(
+    .fs_capacity(9999L, m, "all", n_cores = 1L, id_bytes = 8L)$output_rows,
+    49985001
+  )
+  expect_identical(
+    .fs_capacity(10000L, m, "all", n_cores = 1L, id_bytes = 8L)$output_rows,
+    49995000
+  )
+  # A finite budget remains an optional early refusal.
+  expect_false(.fs_capacity(
+    9999L, m, "all", working_bytes = 8 * 1024^3,
+    n_cores = 1L, id_bytes = 8L
+  )$allowed)
+  # max_individuals remains an optional user cap.
+  expect_false(.fs_capacity(
+    10000L, m, "none", max_individuals = 9999L,
+    n_cores = 1L, id_bytes = 8L
+  )$allowed)
+  expect_true(.fs_capacity(
+    10000L, m, "none", max_individuals = 10000L,
+    n_cores = 1L, id_bytes = 8L
+  )$allowed)
+})
+
+test_that("capacity rejects vector sizes beyond R's length limit", {
+  expect_error(
+    .fs_capacity(.Machine$integer.max, 1L, "none"),
+    "vector length limit"
+  )
+  expect_error(
+    .fs_capacity(2^26 + 1, 1L, "none"),
+    "vector length limit"
+  )
+})
+
+test_that("the default budget leaves the realized output check in place", {
+  capacity <- .fs_capacity(8L, 40L, "fs", n_cores = 1L, id_bytes = 8L)
+  realized <- .fs_capacity_realized(capacity, 28L)
+  expect_true(realized$allowed)
+  expect_identical(realized$rows, 28)
+  expect_identical(realized$phase, "post_membership")
+  tight <- .fs_capacity(
+    8L, 40L, "fs", working_bytes = capacity$estimated_bytes,
+    n_cores = 1L, id_bytes = 8L
+  )
+  expect_false(.fs_capacity_realized(tight, 28L)$allowed)
 })
 
 test_that("a label-cost shift preserves canonical tie order", {
@@ -230,7 +307,7 @@ test_that("a label-cost shift preserves canonical tie order", {
 test_that("public reconstruction completes at 1025, 1707 and 2048", {
   for (n in c(1025L, 1707L, 2048L)) {
     fixture <- .fs_limit_fixture(n, 8L, 8L, 800L + n)
-    fit <- sibswift_reconstruct_sibs(
+    fit <- reconstruct_sibships(
       fixture$g, fixture$p, pairs = "fs",
       control = list(search = "screened"), n_cores = 1L, verbose = FALSE
     )
@@ -240,6 +317,10 @@ test_that("public reconstruction completes at 1025, 1707 and 2048", {
     expect_true(fit$params$k_max >= n)
     expect_identical(fit$params$capacity$n_individuals, as.integer(n))
     expect_identical(fit$params$capacity$k_max, as.integer(n))
+    expect_identical(fit$params$capacity$working_bytes, Inf)
+    expect_identical(
+      fit$params$capacity$max_individuals, .Machine$integer.max
+    )
     expect_true(fit$params$capacity$allowed)
     expect_true(
       fit$params$capacity$estimated_bytes <=
@@ -259,14 +340,15 @@ test_that("public reconstruction completes at 1025, 1707 and 2048", {
 })
 
 test_that("pair layout and the compiled entry share the capacity bound", {
-  expect_false(is.null(.fs_pair_layout(1025L, 9999L)))
+  expect_false(is.null(.fs_pair_layout(1025L, 10000L)))
   expect_null(.fs_pair_layout(1025L, 1024L))
   expect_null(.fs_pair_layout(10000L, 9999L))
+  expect_false(is.null(.fs_pair_layout(10000L, 10000L)))
+  expect_false(is.null(.fs_pair_layout(10000L, .Machine$integer.max)))
 
+  fs_test_require_reduction()
+  fs_test_require_pair()
   .fs_fused_scope({
-    testthat::skip_if_not(
-      .fs_pair_admitted(), "native pair scorer is not admitted"
-    )
     fixture <- .fs_limit_fixture(1025L, 8L, 8L, 901L)
     prepared <- .fs_prepare(
       fixture$g, fixture$p, list(), pairs = "fs", n_cores = 1L
@@ -274,7 +356,7 @@ test_that("pair layout and the compiled entry share the capacity bound", {
     kern <- .fs_kernels(
       prepared$p, 1025L, 0.001, 0.001, 996, prepared$codes
     )
-    kern$max_individuals <- 9999L
+    kern$max_individuals <- 10000L
     reference <- .fs_pair_matrices(kern)
     native <- .fs_pair_lookup(kern)
     expect_identical(native, reference)
@@ -282,10 +364,9 @@ test_that("pair layout and the compiled entry share the capacity bound", {
 })
 
 test_that("native pair lookup matches R above 1024 with stressed markers", {
+  fs_test_require_reduction()
+  fs_test_require_pair()
   .fs_fused_scope({
-    testthat::skip_if_not(
-      .fs_pair_admitted(), "native pair scorer is not admitted"
-    )
     fixture <- .fs_limit_fixture(1025L, 24L, 8L, 902L)
     g <- fixture$g
     g[seq.int(1L, length(g), by = 97L)] <- NA_integer_
@@ -295,7 +376,7 @@ test_that("native pair lookup matches R above 1024 with stressed markers", {
     kern <- .fs_kernels(
       prepared$p, 1025L, 0.001, 0.001, 996, prepared$codes
     )
-    kern$max_individuals <- 9999L
+    kern$max_individuals <- 10000L
     reference <- .fs_pair_matrices(kern)
     native <- .fs_pair_lookup(kern)
     expect_identical(native, reference)
@@ -323,7 +404,7 @@ test_that("the default unscreened search keeps the 40-SNP counterexample", {
   dimnames(g) <- list(ids, markers)
   p <- stats::setNames(p, markers)
 
-  fit <- sibswift_reconstruct_sibs(
+  fit <- reconstruct_sibships(
     g, population_af = p, pairs = "all", n_cores = 1L, verbose = FALSE
   )
   truth <- ifelse(
@@ -335,7 +416,7 @@ test_that("the default unscreened search keeps the 40-SNP counterexample", {
   expect_identical(unname(observed["FS", "FS"]), 9L)
   expect_identical(unname(observed["HS", "HS"]), 12L)
 
-  fast <- sibswift_reconstruct_sibs(
+  fast <- reconstruct_sibships(
     g, population_af = p, pairs = "all",
     control = list(search = "screened"), n_cores = 1L, verbose = FALSE
   )

@@ -52,6 +52,46 @@ if (nzchar(Sys.getenv("R_COVR"))) {
   )
 }
 
+# The role table every catalog in this file shares: the sire records first,
+# then the dam records. Keeping the construction here means the grid tests
+# cannot drift in column order or role spelling.
+.guard_catalog <- function(sire_ids, dam_ids, genotype) {
+  .build_candidate_parents(
+    role_table = data.frame(
+      parent_id = c(sire_ids, dam_ids),
+      role = c(
+        rep("SIRE", length(sire_ids)),
+        rep("DAM", length(dam_ids))
+      ),
+      stringsAsFactors = FALSE
+    ),
+    genotype = genotype
+  )
+}
+
+# The typed rows the zero-parent grid really builds, used to check the
+# arithmetic demand without writing the same expansion in two tests.
+.guard_typed_rows <- function(entries) {
+  pools <- .parent_search_pools(entries)
+  grid <- .zero_p_candidate_grid(pools$sire, pools$dam, 1e9)
+  sum(!is.na(grid$table$sire_id) & !is.na(grid$table$dam_id))
+}
+
+# The simulated fixtures differ in family count, SNP count, reference-sibling
+# count and seed; every caller uses the same offspring/missingness/error settings.
+.guard_sim <- function(n_families, n_snps, n_ref_sibs_per_family, seed) {
+  suppressMessages(simulate_sibship_data(
+    n_families = n_families,
+    n_snps = n_snps,
+    n_offspring_per_family = 3,
+    n_ref_sibs_per_family = n_ref_sibs_per_family,
+    n_unknown = 0,
+    missing_rate = 0,
+    error_rate = 0,
+    seed = seed
+  ))
+}
+
 # The number of rows `.parent_candidates()` really builds for one family.
 # The completion switch is explicit so the guard's completion-on measurement
 # can be compared with both forms.
@@ -120,10 +160,7 @@ test_that("same-ID sire/dam pairs are not counted", {
   expect_equal(.guard_measured("F3", entries, completion = FALSE), 2L)
 
   # The zero-parent typed grid drops the same pair.
-  pools <- .parent_search_pools(entries)
-  grid <- .zero_p_candidate_grid(pools$sire, pools$dam, 1e9)
-  typed <- sum(!is.na(grid$table$sire_id) & !is.na(grid$table$dam_id))
-  expect_equal(demand$pair_demand, typed)
+  expect_equal(demand$pair_demand, .guard_typed_rows(entries))
 
   condition <- tryCatch(
     .check_parent_pair_grid(entries, NULL, 2L, ref_sibs, genotype),
@@ -328,7 +365,7 @@ test_that("the guard's completion switch matches the reference check's own grid"
   )
   expect_equal(closed$demand, 1)
   expect_false(closed$single_completion)
-  check_closed <- suppressMessages(sibswift_check_references(
+  check_closed <- suppressMessages(check_reference_records(
     genotype, parents, one,
     min_effective_markers = 1L, max_parent_pairs = closed$demand
   ))
@@ -339,14 +376,14 @@ test_that("the guard's completion switch matches the reference check's own grid"
   )
   expect_equal(opened$demand, 2)
   expect_true(opened$single_completion)
-  check_short <- suppressMessages(sibswift_check_references(
+  check_short <- suppressMessages(check_reference_records(
     genotype, parents, two,
     min_effective_markers = 1L, max_parent_pairs = opened$demand - 1
   ))
   expect_true(check_short$parents$candidate_truncated[
     check_short$parents$family_id == "F1"
   ])
-  check_opened <- suppressMessages(sibswift_check_references(
+  check_opened <- suppressMessages(check_reference_records(
     genotype, parents, two,
     min_effective_markers = 1L, max_parent_pairs = opened$demand
   ))
@@ -466,10 +503,7 @@ test_that("a zero-parent family is measured only when the reference check search
   expect_identical(with_ref_sibs$pair_source, "zero")
   expect_equal(with_ref_sibs$demand, 9)
 
-  pools <- .parent_search_pools(entries)
-  grid <- .zero_p_candidate_grid(pools$sire, pools$dam, 1e9)
-  typed <- sum(!is.na(grid$table$sire_id) & !is.na(grid$table$dam_id))
-  expect_equal(with_ref_sibs$pair_demand, typed)
+  expect_equal(with_ref_sibs$pair_demand, .guard_typed_rows(entries))
   expect_silent(
     .check_parent_pair_grid(entries, NULL, 9L, ref_sibs, genotype)
   )
@@ -508,13 +542,8 @@ test_that("a zero-parent family with a catalog is measured without reference sib
     stringsAsFactors = FALSE
   )
   entries <- .normalize_parents(parents, genotype)
-  catalog <- .build_candidate_parents(
-    role_table = data.frame(
-      parent_id = c("S1", "S2", "D1", "D2", "D3"),
-      role = c("SIRE", "SIRE", "DAM", "DAM", "DAM"),
-      stringsAsFactors = FALSE
-    ),
-    genotype = genotype
+  catalog <- .guard_catalog(
+    c("S1", "S2"), c("D1", "D2", "D3"), genotype
   )
   ref_sibs <- .guard_ref_sibs("F0", c("A1", "A2"))
 
@@ -547,13 +576,8 @@ test_that("a one-parent roster also stops at the limit", {
   # families in the roster would only repeat that walk.
   ids <- c("S1", paste0("D", seq_len(9999L)))
   genotype <- .guard_genotype(ids)
-  catalog <- .build_candidate_parents(
-    role_table = data.frame(
-      parent_id = ids,
-      role = c("SIRE", rep("DAM", 9999L)),
-      stringsAsFactors = FALSE
-    ),
-    genotype = genotype
+  catalog <- .guard_catalog(
+    "S1", paste0("D", seq_len(9999L)), genotype
   )
   parents <- data.frame(
     family_id = c("F1", "G1"),
@@ -584,13 +608,8 @@ test_that("the typed product does not cover a one-parent roster", {
   # candidate catalog, so one family of each shape carries the same boundary.
   ids <- c("S1", paste0("D", seq_len(10000L)))
   genotype <- .guard_genotype(ids, n_markers = 2L)
-  catalog <- .build_candidate_parents(
-    role_table = data.frame(
-      parent_id = ids,
-      role = c("SIRE", rep("DAM", 10000L)),
-      stringsAsFactors = FALSE
-    ),
-    genotype = genotype
+  catalog <- .guard_catalog(
+    "S1", paste0("D", seq_len(10000L)), genotype
   )
   parents <- data.frame(
     family_id = c("F1", "G1"),
@@ -695,13 +714,8 @@ test_that("an all-NA catalog row does not enter the search pool", {
   )
   entries <- .normalize_parents(parents, genotype)
   expect_null(entries$F3$sire_geno)
-  catalog <- .build_candidate_parents(
-    role_table = data.frame(
-      parent_id = c("S1", "S2", "U", "D1", "D2"),
-      role = c("SIRE", "SIRE", "SIRE", "DAM", "DAM"),
-      stringsAsFactors = FALSE
-    ),
-    genotype = genotype
+  catalog <- .guard_catalog(
+    c("S1", "S2", "U"), c("D1", "D2"), genotype
   )
 
   demand <- .parent_pair_grid_demand(entries, catalog, NULL, genotype)
@@ -742,7 +756,7 @@ test_that("data-frame and list inputs normalize all-NA parents identically", {
 test_that("an internally built over-limit grid is refused before comparing", {
   registry <- .guard_registry(101L)
   condition <- tryCatch(
-    sibswift_assign(registry$genotype, registry$parents, test_ids = "T1", backend = "R",
+    assign_families(registry$genotype, registry$parents, test_ids = "T1", backend = "R",
     control = list(min_effective_markers = 1L)),
     error = function(e) e
   )
@@ -751,7 +765,7 @@ test_that("an internally built over-limit grid is refused before comparing", {
   message <- conditionMessage(condition)
   expect_match(message, "10201", fixed = TRUE)
   expect_match(message, "10000", fixed = TRUE)
-  expect_match(message, "sibswift_check_references", fixed = TRUE)
+  expect_match(message, "check_reference_records", fixed = TRUE)
   expect_match(message, "reference_check", fixed = TRUE)
   expect_false(grepl("No supported route", message, fixed = TRUE))
 })
@@ -764,18 +778,11 @@ test_that("a short reference-sibling count keeps the reported demand on the reco
   sire <- paste0("S", seq_len(10001L))
   dam <- paste0("D", seq_len(100L))
   genotype <- .guard_genotype(c(sire, dam, "A1", "A2", "T1"), n_markers = 2L)
-  catalog <- .build_candidate_parents(
-    role_table = data.frame(
-      parent_id = c(sire, dam),
-      role = c(rep("SIRE", length(sire)), rep("DAM", length(dam))),
-      stringsAsFactors = FALSE
-    ),
-    genotype = genotype
-  )
+  catalog <- .guard_catalog(sire, dam, genotype)
   parents <- list(F1 = list(family_id = "F1", sire_id = "S1"))
 
   condition <- tryCatch(
-    sibswift_assign(genotype, parents, .guard_ref_sibs("F1", "A1"), test_ids = "T1",
+    assign_families(genotype, parents, .guard_ref_sibs("F1", "A1"), test_ids = "T1",
     candidate_parents = catalog, backend = "R", control = list(
       min_effective_markers = 1L)),
     error = function(e) e
@@ -791,7 +798,7 @@ test_that("a short reference-sibling count keeps the reported demand on the reco
   # A second effective reference sibling opens completion search: the same roster now
   # compares S + D and is refused at 10,101.
   opened <- tryCatch(
-    sibswift_assign(genotype, parents, .guard_ref_sibs("F1", c("A1", "A2")),
+    assign_families(genotype, parents, .guard_ref_sibs("F1", c("A1", "A2")),
     test_ids = "T1", candidate_parents = catalog, backend = "R", control = list(
       min_effective_markers = 1L)),
     error = function(e) e
@@ -820,7 +827,7 @@ test_that("a mixed one-parent and zero-parent roster is refused before comparing
   ref_sibs <- .guard_ref_sibs("F0", c("A1", "A2"))
 
   condition <- tryCatch(
-    sibswift_assign(genotype, parents, ref_sibs, test_ids = "T1", backend = "R",
+    assign_families(genotype, parents, ref_sibs, test_ids = "T1", backend = "R",
       control = list(min_effective_markers = 1L)),
     error = function(e) e
   )
@@ -837,18 +844,13 @@ test_that("a reference-sibling-only family with a catalog is refused before comp
   genotype <- .guard_genotype(
     c(paste0("S", seq_len(n)), paste0("D", seq_len(n)), "A1", "A2", "T1")
   )
-  catalog <- .build_candidate_parents(
-    role_table = data.frame(
-      parent_id = c(paste0("S", seq_len(n)), paste0("D", seq_len(n))),
-      role = c(rep("SIRE", n), rep("DAM", n)),
-      stringsAsFactors = FALSE
-    ),
-    genotype = genotype
+  catalog <- .guard_catalog(
+    paste0("S", seq_len(n)), paste0("D", seq_len(n)), genotype
   )
   ref_sibs <- .guard_ref_sibs("F0", c("A1", "A2"))
 
   condition <- tryCatch(
-    sibswift_assign(genotype, parents = NULL, ref_sibs = ref_sibs, test_ids = "T1",
+    assign_families(genotype, parents = NULL, ref_sibs = ref_sibs, test_ids = "T1",
       candidate_parents = catalog, backend = "R", control = list(
         min_effective_markers = 1L)),
     error = function(e) e
@@ -859,7 +861,7 @@ test_that("a reference-sibling-only family with a catalog is refused before comp
   expect_match(message, "10201", fixed = TRUE)
   expect_match(message, "zero-parent", fixed = TRUE)
   # A catalog call now has a supported larger-grid route: the reference check must be
-  # rebuilt with the same catalog, and both are passed to `sibswift_assign()`.
+  # rebuilt with the same catalog, and both are passed to `assign_families()`.
   expect_match(
     message,
     "candidate_parents = catalog, max_parent_pairs = 10201",
@@ -907,14 +909,7 @@ test_that("an all-NA catalog parent does not inflate the typed grid", {
   dam <- paste0("D", seq_len(n))
   genotype <- .guard_genotype(c(sire, dam, "U", "T1"))
   genotype["U", ] <- NA
-  catalog <- .build_candidate_parents(
-    role_table = data.frame(
-      parent_id = c(sire, dam),
-      role = c(rep("SIRE", n), rep("DAM", n)),
-      stringsAsFactors = FALSE
-    ),
-    genotype = genotype
-  )
+  catalog <- .guard_catalog(sire, dam, genotype)
   parents <- list(
     FOBS = list(family_id = "FOBS", sire_id = "U", dam_id = "D1")
   )
@@ -934,62 +929,35 @@ test_that("an all-NA catalog parent does not inflate the typed grid", {
   )
 })
 
-test_that("a roster with only one recorded parent still runs", {
-  sim <- suppressMessages(simulate_sibswift_data(
-    n_families = 2,
-    n_snps = 100,
-    n_offspring_per_family = 3,
-    n_ref_sibs_per_family = 2,
-    n_unknown = 0,
-    missing_rate = 0,
-    error_rate = 0,
-    seed = 4242
-  ))
+test_that("one- and zero-parent rosters without a catalog do not truncate", {
+  sim <- .guard_sim(2, 100, 2, 4242)
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
+  check <- function(parents, rows = NULL) {
+    captured <- .guard_warnings(suppressMessages(assign_families(
+      sim$genotype, parents, sim$ref_sibs, test_ids = test_ids,
+      backend = "R", control = list(min_effective_markers = 20)
+    )))
+    expect_s3_class(captured$value, "sibswift_result")
+    if (!is.null(rows)) {
+      expect_equal(nrow(captured$value$assignment), rows)
+    }
+    truncation <- Filter(
+      function(w) inherits(w, "sibswift_parent_pairs_truncated"),
+      captured$warnings
+    )
+    expect_length(truncation, 0L)
+  }
+
+  # One recorded parent per family: the one-parent roster still runs.
   parents_1p <- sim$parents
   parents_1p$dam_id <- NA_character_
+  check(parents_1p, length(test_ids))
 
-  captured <- .guard_warnings(suppressMessages(sibswift_assign(
-    sim$genotype, parents_1p, sim$ref_sibs, test_ids = test_ids,
-    backend = "R", control = list(min_effective_markers = 20)
-  )))
-
-  expect_s3_class(captured$value, "sibswift_result")
-  expect_equal(nrow(captured$value$assignment), length(test_ids))
-  truncation <- Filter(
-    function(w) inherits(w, "sibswift_parent_pairs_truncated"),
-    captured$warnings
-  )
-  expect_length(truncation, 0L)
-})
-
-test_that("a batch without recorded parents and without a catalog is not applicable", {
-  sim <- suppressMessages(simulate_sibswift_data(
-    n_families = 2,
-    n_snps = 100,
-    n_offspring_per_family = 3,
-    n_ref_sibs_per_family = 2,
-    n_unknown = 0,
-    missing_rate = 0,
-    error_rate = 0,
-    seed = 4242
-  ))
-  test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
+  # No recorded parent and no catalog: the guard is not applicable.
   parents_0p <- sim$parents
   parents_0p$sire_id <- NA_character_
   parents_0p$dam_id <- NA_character_
-
-  captured <- .guard_warnings(suppressMessages(sibswift_assign(
-    sim$genotype, parents_0p, sim$ref_sibs, test_ids = test_ids,
-    backend = "R", control = list(min_effective_markers = 20)
-  )))
-
-  expect_s3_class(captured$value, "sibswift_result")
-  truncation <- Filter(
-    function(w) inherits(w, "sibswift_parent_pairs_truncated"),
-    captured$warnings
-  )
-  expect_length(truncation, 0L)
+  check(parents_0p)
 })
 
 test_that("the end-of-call warning also covers a truncated zero-parent search", {
@@ -1023,18 +991,9 @@ test_that("the end-of-call warning also covers a truncated zero-parent search", 
   expect_match(message, "provisional", fixed = TRUE)
 })
 
-test_that("a supplied truncated ref_check warns and names the held families", {
-  sim <- suppressMessages(simulate_sibswift_data(
-    n_families = 3,
-    n_snps = 200,
-    n_offspring_per_family = 3,
-    n_ref_sibs_per_family = 1,
-    n_unknown = 0,
-    missing_rate = 0,
-    error_rate = 0,
-    seed = 8107
-  ))
-  ref_check <- suppressMessages(sibswift_check_references(
+test_that("a supplied truncated ref_check names families and keeps brace IDs literal", {
+  sim <- .guard_sim(3, 200, 1, 8107)
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
@@ -1044,7 +1003,7 @@ test_that("a supplied truncated ref_check warns and names the held families", {
   expect_true(all(ref_check$parents$candidate_truncated))
   expect_true(all(ref_check$parents$status == "AMBIGUOUS"))
 
-  captured <- .guard_warnings(suppressMessages(sibswift_assign(
+  captured <- .guard_warnings(suppressMessages(assign_families(
     sim$genotype, sim$parents, sim$ref_sibs, reference_check = ref_check,
     backend = "R", control = list(min_effective_markers = 20)
   )))
@@ -1063,45 +1022,39 @@ test_that("a supplied truncated ref_check warns and names the held families", {
   expect_match(message, "SUPPORTED", fixed = TRUE)
   expect_match(message, "reference_check", fixed = TRUE)
   expect_false(any(captured$value$assignment$status == "ASSIGNED"))
-})
 
-test_that("brace family IDs stay literal in the truncation warning", {
-  sim <- suppressMessages(simulate_sibswift_data(
-    n_families = 3,
-    n_snps = 200,
-    n_offspring_per_family = 3,
-    n_ref_sibs_per_family = 1,
-    n_unknown = 0,
-    missing_rate = 0,
-    error_rate = 0,
-    seed = 8107
-  ))
-  recorded <- sim$parents$family_id
+  # The same truncated fixture with brace IDs: the warning must keep them
+  # literal rather than reading them as cli markup.
+  braced <- sim
+  recorded <- braced$parents$family_id
   renamed <- c("F{valid1}", "F{valid2}", "F{valid3}")
-  sim$ref_sibs$family_id <- renamed[match(sim$ref_sibs$family_id, recorded)]
-  sim$parents$family_id <- renamed
-  ref_check <- suppressMessages(sibswift_check_references(
-    sim$genotype,
-    sim$parents,
-    sim$ref_sibs,
+  braced$ref_sibs$family_id <- renamed[match(
+    braced$ref_sibs$family_id, recorded
+  )]
+  braced$parents$family_id <- renamed
+  braced_check <- suppressMessages(check_reference_records(
+    braced$genotype,
+    braced$parents,
+    braced$ref_sibs,
     min_effective_markers = 20,
     max_parent_pairs = 2L
   ))
 
-  captured <- .guard_warnings(suppressMessages(sibswift_assign(
-    sim$genotype, sim$parents, sim$ref_sibs, reference_check = ref_check,
+  braced_captured <- .guard_warnings(suppressMessages(assign_families(
+    braced$genotype, braced$parents, braced$ref_sibs,
+    reference_check = braced_check,
     backend = "R", control = list(min_effective_markers = 20)
   )))
 
-  expect_s3_class(captured$value, "sibswift_result")
-  truncation <- Filter(
+  expect_s3_class(braced_captured$value, "sibswift_result")
+  braced_truncation <- Filter(
     function(w) inherits(w, "sibswift_parent_pairs_truncated"),
-    captured$warnings
+    braced_captured$warnings
   )
-  expect_length(truncation, 1L)
-  message <- conditionMessage(truncation[[1L]])
+  expect_length(braced_truncation, 1L)
+  braced_message <- conditionMessage(braced_truncation[[1L]])
   for (family_id in renamed) {
-    expect_match(message, family_id, fixed = TRUE)
+    expect_match(braced_message, family_id, fixed = TRUE)
   }
 })
 
@@ -1461,7 +1414,7 @@ test_that("a real table exactly at the default limit is not refused", {
   seen <- new.env(parent = emptyenv())
   seen$entered <- FALSE
   testthat::local_mocked_bindings(
-    sibswift_check_references = function(..., max_parent_pairs = 10000L) {
+    check_reference_records = function(..., max_parent_pairs = 10000L) {
       seen$entered <- TRUE
       seen$max_parent_pairs <- max_parent_pairs
       stop(structure(
@@ -1472,7 +1425,7 @@ test_that("a real table exactly at the default limit is not refused", {
     .package = test_pkg_name()
   )
   condition <- tryCatch(
-    suppressMessages(sibswift_assign(genotype, parents, ref_sibs, test_ids = "T1", backend = "R",
+    suppressMessages(assign_families(genotype, parents, ref_sibs, test_ids = "T1", backend = "R",
                        control = list(min_effective_markers = 1L))),
     error = function(e) e
   )
@@ -1751,13 +1704,7 @@ test_that("a large id rectangle is walked in chunks and never counted short", {
   sire <- paste0("S:", seq_len(n))
   dam <- paste0("D:", seq_len(n))
   genotype <- .guard_genotype(c(sire, dam, "A1", "A2", "T1"))
-  catalog <- .build_candidate_parents(
-    role_table = data.frame(
-      parent_id = c(sire, dam), role = rep(c("SIRE", "DAM"), each = n),
-      stringsAsFactors = FALSE
-    ),
-    genotype = genotype
-  )
+  catalog <- .guard_catalog(sire, dam, genotype)
   entries <- .normalize_parents(
     list(F = list(family_id = "F", sire_id = sire[[1L]], dam_id = dam[[1L]])),
     genotype
@@ -1815,14 +1762,7 @@ test_that("a large id rectangle is walked in chunks and never counted short", {
   }
   admitted <- function(sire, dam) {
     genotype <- .guard_genotype(c(sire, dam, "A1", "A2", "T1"))
-    catalog <- .build_candidate_parents(
-      role_table = data.frame(
-        parent_id = c(sire, dam),
-        role = rep(c("SIRE", "DAM"), c(length(sire), length(dam))),
-        stringsAsFactors = FALSE
-      ),
-      genotype = genotype
-    )
+    catalog <- .guard_catalog(sire, dam, genotype)
     entries <- .normalize_parents(
       list(F = list(
         family_id = "F", sire_id = sire[[1L]], dam_id = dam[[1L]]
@@ -1873,13 +1813,7 @@ test_that("a floor from an early stop is never reported as an exact size", {
     individual_id = ref_sib_ids, family_id = rep(names(parents), each = 2L),
     weight = 1
   )
-  catalog <- .build_candidate_parents(
-    role_table = data.frame(
-      parent_id = c(sire, dam), role = rep(c("SIRE", "DAM"), each = n),
-      stringsAsFactors = FALSE
-    ),
-    genotype = genotype
-  )
+  catalog <- .guard_catalog(sire, dam, genotype)
   entries <- .normalize_parents(parents, genotype)
   ref_sib_table <- .normalize_ref_sibs(ref_sibs, genotype)
   pools <- .parent_search_pools(entries, catalog)
@@ -1894,7 +1828,7 @@ test_that("a floor from an early stop is never reported as an exact size", {
   expect_identical(demand$pair_source, "zero")
 
   condition <- tryCatch(
-    suppressMessages(sibswift_assign(genotype, parents, ref_sibs, test_ids = "T1",
+    suppressMessages(assign_families(genotype, parents, ref_sibs, test_ids = "T1",
                        candidate_parents = catalog, backend = "R", control = list(
                          min_effective_markers = 1L))),
     error = function(e) e

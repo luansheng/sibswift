@@ -1,27 +1,19 @@
-// Admission is based on artifact behaviour alone, in two layers: this one at
-// compile time and a runtime probe battery. The compiler reports switches that
-// relax IEEE floating-point semantics as predefined macros, so no matter how a
-// switch arrives (command line, included makefile, response file, environment
-// variable, compiler spec file), the checks below catch it once it is actually
-// in effect and reported as a macro. A kernel built that way is no longer
-// numerically usable: the build stops here instead of installing an
-// untrustworthy kernel.
+// Numeric dispatch uses the classic R package contract: the native entry is
+// called when its symbol is loaded and this translation unit was compiled with
+// strict floating-point settings. The compiler reports switches that relax
+// IEEE semantics as predefined macros, so no matter how a switch arrives
+// (command line, included makefile, response file, environment variable,
+// compiler spec file), the checks below catch it once it is actually in
+// effect. A build that relaxes arithmetic still installs; native dispatch stops
+// with toolchain guidance, while the explicit R reference remains available.
 //
 // These lines must stay before every `#include`: a forced-include header
 // (`-include`) inserts its content before this file and can define these macros
 // as well.
 //
-// Devices outside macros (for example `#pragma GCC optimize` in a header) are
-// invisible here; that part is covered by the runtime probe battery: if the
-// arithmetic changes because of them, the byte-for-byte comparison with
-// `colSums` will differ and the kernel will not be enabled. A finite probe
-// battery cannot prove equivalence everywhere; `R/candidate_kernel.R` states
-// this in its file header.
-// A build that relaxes IEEE arithmetic must still install: the R
-// implementation is the correctness path.  The flag below turns the native
-// candidate entry points into no-ops, and the R admission layer reports the
-// reason.  Never use this macro to admit a kernel; it only decides whether the
-// already-proven entry points may execute.
+// Numerical agreement with R's `colSums()` is verified in testthat, not by a
+// runtime probe battery. The flag below is a build-safety gate, not an
+// admission proof.
 #if defined(__FAST_MATH__) || \
     (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__) || \
     defined(__UNSAFE_MATH_OPTIMIZATIONS__) || defined(__ASSOCIATIVE_MATH__) || \
@@ -35,7 +27,6 @@
 
 #include <algorithm>
 #include <cfloat>
-#include <cfenv>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -46,10 +37,6 @@
 #include <numeric>
 #include <vector>
 
-#if defined(__x86_64__) || defined(__i386__)
-#include <xmmintrin.h>
-#endif
-
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -58,136 +45,17 @@
 #include <R_ext/Arith.h>
 #include <Rinternals.h>
 
+#include "native_boundary.h"
+#include "native_dosage.h"
+#include "native_matrix.h"
+#include "native_fp_safe.h"
+
+int sibswift_fp_safe_kernels() {
+  return SIB_CANDIDATE_FP_SAFE;
+}
+
 namespace {
 
-inline bool is_missing(double x) {
-  return ISNAN(x);
-}
-
-inline R_xlen_t matrix_offset(int nrow, int row, int col) {
-  return static_cast<R_xlen_t>(row) + static_cast<R_xlen_t>(nrow) * col;
-}
-
-inline double matrix_value(const double *x, int nrow, int row, int col) {
-  return x[matrix_offset(nrow, row, col)];
-}
-
-class internal_error {
- public:
-  explicit internal_error(const char *message, const char *label = NULL) :
-    message(message), label(label) {}
-
-  const char *message;
-  const char *label;
-};
-
-[[noreturn]] inline void raise_internal_error(const char *message) {
-  throw internal_error(message);
-}
-
-[[noreturn]] inline void raise_dosage_error(const char *label) {
-  throw internal_error("%s genotypes must use dosage encoding 0/1/2/NA.", label);
-}
-
-template <typename Function>
-SEXP call_boundary(Function body) {
-  const char *message = NULL;
-  const char *label = NULL;
-  char generic[512] = {0};
-  try {
-    return body();
-  } catch (const internal_error &error) {
-    message = error.message;
-    label = error.label;
-  } catch (const std::bad_alloc &) {
-    std::snprintf(generic, sizeof(generic),
-                  "Native computation could not allocate working memory.");
-  } catch (const std::exception &error) {
-    std::snprintf(generic, sizeof(generic), "%s", error.what());
-  } catch (...) {
-    std::snprintf(generic, sizeof(generic),
-                  "Native computation failed with an unknown C++ exception.");
-  }
-  if (message != NULL) {
-    if (label != NULL) {
-      Rf_error(message, label);
-    }
-    Rf_error("%s", message);
-  }
-  Rf_error("%s", generic[0] != '\0' ? generic : "Native computation failed.");
-  return R_NilValue;
-}
-
-const unsigned char missing_dosage = 3U;
-
-std::vector<unsigned char> encode_dosage_matrix(const double *genotype,
-                                                int n_sample, int n_marker,
-                                                const char *label) {
-  const size_t size = static_cast<size_t>(n_sample) * n_marker;
-  std::vector<unsigned char> encoded(size, missing_dosage);
-  for (int marker = 0; marker < n_marker; ++marker) {
-    for (int sample = 0; sample < n_sample; ++sample) {
-      const double value = matrix_value(genotype, n_sample, sample, marker);
-      if (is_missing(value)) {
-        continue;
-      }
-      const int dosage = static_cast<int>(value);
-      if (dosage < 0 || dosage > 2 || value != dosage) {
-        raise_dosage_error(label);
-      }
-      encoded[sample + static_cast<size_t>(n_sample) * marker] =
-        static_cast<unsigned char>(dosage);
-    }
-  }
-  return encoded;
-}
-
-struct PackedDosage {
-  int n_sample;
-  int n_word;
-  std::vector<std::uint64_t> valid;
-  std::vector<std::uint64_t> ge_one;
-  std::vector<std::uint64_t> eq_two;
-};
-
-PackedDosage pack_dosage_matrix(const double *genotype, int n_sample,
-                                int n_marker, const char *label) {
-  PackedDosage packed;
-  packed.n_sample = n_sample;
-  packed.n_word = (n_marker + 63) / 64;
-  const size_t size = static_cast<size_t>(n_sample) * packed.n_word;
-  packed.valid.assign(size, 0U);
-  packed.ge_one.assign(size, 0U);
-  packed.eq_two.assign(size, 0U);
-
-  for (int marker = 0; marker < n_marker; ++marker) {
-    const int word = marker / 64;
-    const std::uint64_t bit = std::uint64_t(1) << (marker % 64);
-    for (int sample = 0; sample < n_sample; ++sample) {
-      const double value = matrix_value(genotype, n_sample, sample, marker);
-      if (is_missing(value)) {
-        continue;
-      }
-      const int dosage = static_cast<int>(value);
-      if (dosage < 0 || dosage > 2 || value != dosage) {
-        raise_dosage_error(label);
-      }
-      const size_t offset = static_cast<size_t>(sample) * packed.n_word + word;
-      packed.valid[offset] |= bit;
-      if (dosage >= 1) {
-        packed.ge_one[offset] |= bit;
-      }
-      if (dosage == 2) {
-        packed.eq_two[offset] |= bit;
-      }
-    }
-  }
-  return packed;
-}
-
-inline int popcount64(std::uint64_t value) {
-  return __builtin_popcountll(value);
-}
 
 inline size_t joint_state_index(int family, int marker, int sire, int dam,
                                 int n_family, int n_markers) {
@@ -384,501 +252,7 @@ void build_zero_ref_sib_cell(ZeroRefSibCell *cell,
   cell->built = true;
 }
 
-void joint_state_relationship_predictive(
-    const double *log_state,
-    const double *offspring_probability,
-    const double *population_prior,
-    int marker,
-    int n_markers,
-    double *full_sib,
-    double *paternal_half_sib,
-    double *maternal_half_sib) {
-  double maximum = R_NegInf;
-  for (int index = 0; index < 9; ++index) {
-    maximum = std::max(maximum, log_state[index]);
-  }
-
-  double state_probability[9];
-  double state_sum = 0.0;
-  for (int index = 0; index < 9; ++index) {
-    state_probability[index] = std::exp(log_state[index] - maximum);
-    state_sum += state_probability[index];
-  }
-  double sire_margin[3] = {0.0, 0.0, 0.0};
-  double dam_margin[3] = {0.0, 0.0, 0.0};
-  for (int dam = 0; dam < 3; ++dam) {
-    for (int sire = 0; sire < 3; ++sire) {
-      const int index = sire + 3 * dam;
-      state_probability[index] /= state_sum;
-      sire_margin[sire] += state_probability[index];
-      dam_margin[dam] += state_probability[index];
-    }
-  }
-
-  for (int observed = 0; observed < 3; ++observed) {
-    full_sib[observed] = 0.0;
-    paternal_half_sib[observed] = 0.0;
-    maternal_half_sib[observed] = 0.0;
-    for (int dam = 0; dam < 3; ++dam) {
-      for (int sire = 0; sire < 3; ++sire) {
-        const double kernel = offspring_probability[
-          joint_kernel_index(marker, observed, sire, dam, n_markers)
-        ];
-        full_sib[observed] += state_probability[sire + 3 * dam] * kernel;
-        paternal_half_sib[observed] +=
-          sire_margin[sire] * population_prior[dam] * kernel;
-        maternal_half_sib[observed] +=
-          population_prior[sire] * dam_margin[dam] * kernel;
-      }
-    }
-  }
-}
-
-bool joint_marker_informative(const double *predictive,
-                              const double *background_obs,
-                              int marker, int n_markers) {
-  for (int observed = 0; observed < 3; ++observed) {
-    const double background = background_obs[
-      marker + static_cast<size_t>(n_markers) * observed
-    ];
-    if (std::fabs(predictive[observed] - background) > 64.0 * DBL_EPSILON) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool joint_relationship_marker_informative(const double *full_sib,
-                                           const double *paternal_half_sib,
-                                           const double *maternal_half_sib) {
-  for (int observed = 0; observed < 3; ++observed) {
-    if (
-      std::fabs(full_sib[observed] - paternal_half_sib[observed]) >
-        64.0 * DBL_EPSILON ||
-      std::fabs(full_sib[observed] - maternal_half_sib[observed]) >
-        64.0 * DBL_EPSILON
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 } // namespace
-
-extern "C" SEXP mendelian_conflict_cpp(SEXP test_geno_sexp,
-                                              SEXP sire_sexp,
-                                              SEXP dam_sexp) {
-  return call_boundary([&]() -> SEXP {
-  if (!isReal(test_geno_sexp) || !isReal(sire_sexp) || !isReal(dam_sexp)) {
-    raise_internal_error("Mendelian conflict inputs must be numeric matrices.");
-  }
-  SEXP test_dim = getAttrib(test_geno_sexp, R_DimSymbol);
-  SEXP sire_dim = getAttrib(sire_sexp, R_DimSymbol);
-  SEXP dam_dim = getAttrib(dam_sexp, R_DimSymbol);
-  if (TYPEOF(test_dim) != INTSXP || TYPEOF(sire_dim) != INTSXP ||
-      TYPEOF(dam_dim) != INTSXP || LENGTH(test_dim) != 2 ||
-      LENGTH(sire_dim) != 2 || LENGTH(dam_dim) != 2) {
-    raise_internal_error("Mendelian conflict inputs must retain matrix dimensions.");
-  }
-
-  const int n_test = INTEGER(test_dim)[0];
-  const int n_marker = INTEGER(test_dim)[1];
-  const int n_family = INTEGER(sire_dim)[0];
-  if (INTEGER(sire_dim)[1] != n_marker || INTEGER(dam_dim)[0] != n_family ||
-      INTEGER(dam_dim)[1] != n_marker) {
-    raise_internal_error("Mendelian conflict matrices have incompatible dimensions.");
-  }
-
-  SEXP rate = PROTECT(allocMatrix(REALSXP, n_test, n_family));
-  SEXP effective = PROTECT(allocMatrix(INTSXP, n_test, n_family));
-  SEXP out = PROTECT(allocVector(VECSXP, 2));
-  SET_VECTOR_ELT(out, 0, rate);
-  SET_VECTOR_ELT(out, 1, effective);
-  SEXP names = PROTECT(allocVector(STRSXP, 2));
-  SET_STRING_ELT(names, 0, mkChar("rate"));
-  SET_STRING_ELT(names, 1, mkChar("effective"));
-  setAttrib(out, R_NamesSymbol, names);
-
-  const PackedDosage test = pack_dosage_matrix(
-    REAL(test_geno_sexp), n_test, n_marker, "Test"
-  );
-  const PackedDosage sire = pack_dosage_matrix(
-    REAL(sire_sexp), n_family, n_marker, "Sire"
-  );
-  const PackedDosage dam = pack_dosage_matrix(
-    REAL(dam_sexp), n_family, n_marker, "Dam"
-  );
-  const int n_word = test.n_word;
-  const size_t family_word_count = static_cast<size_t>(n_family) * n_word;
-  std::vector<std::uint64_t> parent_valid(family_word_count, 0U);
-  std::vector<std::uint64_t> disallowed_zero(family_word_count, 0U);
-  std::vector<std::uint64_t> disallowed_one(family_word_count, 0U);
-  std::vector<std::uint64_t> disallowed_two(family_word_count, 0U);
-
-  for (int family = 0; family < n_family; ++family) {
-    for (int word = 0; word < n_word; ++word) {
-      const size_t offset = static_cast<size_t>(family) * n_word + word;
-      const std::uint64_t valid = sire.valid[offset] & dam.valid[offset];
-      const std::uint64_t sire_zero = valid & ~sire.ge_one[offset];
-      const std::uint64_t sire_one = valid & sire.ge_one[offset] & ~sire.eq_two[offset];
-      const std::uint64_t sire_two = valid & sire.eq_two[offset];
-      const std::uint64_t dam_zero = valid & ~dam.ge_one[offset];
-      const std::uint64_t dam_one = valid & dam.ge_one[offset] & ~dam.eq_two[offset];
-      const std::uint64_t dam_two = valid & dam.eq_two[offset];
-      parent_valid[offset] = valid;
-      disallowed_zero[offset] = valid & ~(
-        (sire_zero | sire_one) & (dam_zero | dam_one)
-      );
-      disallowed_one[offset] = valid & ~(
-        (sire_zero & dam_one) |
-        (sire_one & (dam_zero | dam_one | dam_two)) |
-        (sire_two & dam_one) |
-        (sire_zero & dam_two) |
-        (sire_two & dam_zero)
-      );
-      disallowed_two[offset] = valid & ~(
-        (sire_one | sire_two) & (dam_one | dam_two)
-      );
-    }
-  }
-
-  double *rate_ptr = REAL(rate);
-  int *effective_ptr = INTEGER(effective);
-  for (int family = 0; family < n_family; ++family) {
-    for (int individual = 0; individual < n_test; ++individual) {
-      int n_effective = 0;
-      int n_conflict = 0;
-      for (int word = 0; word < n_word; ++word) {
-        const size_t family_offset = static_cast<size_t>(family) * n_word + word;
-        const size_t test_offset = static_cast<size_t>(individual) * n_word + word;
-        const std::uint64_t valid = parent_valid[family_offset] &
-          test.valid[test_offset];
-        const std::uint64_t genotype_zero = valid & ~test.ge_one[test_offset];
-        const std::uint64_t genotype_one = valid & test.ge_one[test_offset] &
-          ~test.eq_two[test_offset];
-        const std::uint64_t genotype_two = valid & test.eq_two[test_offset];
-        n_effective += popcount64(valid);
-        n_conflict += popcount64(genotype_zero & disallowed_zero[family_offset]);
-        n_conflict += popcount64(genotype_one & disallowed_one[family_offset]);
-        n_conflict += popcount64(genotype_two & disallowed_two[family_offset]);
-      }
-      const size_t output = individual + static_cast<size_t>(n_test) * family;
-      effective_ptr[output] = n_effective;
-      rate_ptr[output] = n_effective == 0 ? NA_REAL :
-        static_cast<double>(n_conflict) / n_effective;
-    }
-  }
-
-  UNPROTECT(4);
-  return out;
-  });
-}
-
-extern "C" SEXP parent_likelihood_cpp(SEXP genotype_sexp,
-                                           SEXP sire_sexp,
-                                           SEXP dam_sexp,
-                                           SEXP error_rate_sexp,
-                                           SEXP population_af_sexp) {
-  return call_boundary([&]() -> SEXP {
-  if (!isReal(genotype_sexp) || !isReal(sire_sexp) || !isReal(dam_sexp) ||
-      !isReal(error_rate_sexp) || !isReal(population_af_sexp)) {
-    error("All inputs to parent_likelihood_cpp must be numeric.");
-  }
-
-  SEXP geno_dim = getAttrib(genotype_sexp, R_DimSymbol);
-  SEXP parent_dim = getAttrib(sire_sexp, R_DimSymbol);
-  if (TYPEOF(geno_dim) != INTSXP || TYPEOF(parent_dim) != INTSXP ||
-      LENGTH(geno_dim) != 2 || LENGTH(parent_dim) != 2) {
-    error("Genotype and parent inputs must be matrices.");
-  }
-
-  const int n_test = INTEGER(geno_dim)[0];
-  const int n_markers = INTEGER(geno_dim)[1];
-  const int n_family = INTEGER(parent_dim)[0];
-  const int parent_markers = INTEGER(parent_dim)[1];
-
-  SEXP dam_dim = getAttrib(dam_sexp, R_DimSymbol);
-  if (TYPEOF(dam_dim) != INTSXP || LENGTH(dam_dim) != 2 ||
-      INTEGER(dam_dim)[0] != n_family || INTEGER(dam_dim)[1] != n_markers ||
-      parent_markers != n_markers) {
-    error("Parent matrices must have dimensions n_family x n_markers.");
-  }
-
-  if (LENGTH(error_rate_sexp) != n_markers || LENGTH(population_af_sexp) != n_markers) {
-    error("error_rate and population_af must have one value per marker.");
-  }
-
-  const double *geno = REAL(genotype_sexp);
-  const double *sire = REAL(sire_sexp);
-  const double *dam = REAL(dam_sexp);
-  const double *error_rate = REAL(error_rate_sexp);
-  const double *population_af = REAL(population_af_sexp);
-
-  SEXP out = PROTECT(allocMatrix(REALSXP, n_test, n_family));
-  SEXP effective = PROTECT(allocMatrix(INTSXP, n_test, n_family));
-  double *out_ptr = REAL(out);
-  int *eff_ptr = INTEGER(effective);
-
-  for (int fi = 0; fi < n_family; ++fi) {
-    for (int ii = 0; ii < n_test; ++ii) {
-      double loglik = 0.0;
-      int n_effective = 0;
-
-      for (int jj = 0; jj < n_markers; ++jj) {
-        const double obs = matrix_value(geno, n_test, ii, jj);
-        if (is_missing(obs)) {
-          continue;
-        }
-
-        const double sire_g = matrix_value(sire, n_family, fi, jj);
-        const double dam_g = matrix_value(dam, n_family, fi, jj);
-        const bool sire_known = !is_missing(sire_g);
-        const bool dam_known = !is_missing(dam_g);
-
-        if (!sire_known && !dam_known) {
-          continue;
-        }
-
-        const double p_sire = sire_known ? sire_g / 2.0 : population_af[jj];
-        const double p_dam = dam_known ? dam_g / 2.0 : population_af[jj];
-        const double true_prob[3] = {
-            (1.0 - p_sire) * (1.0 - p_dam),
-            p_sire * (1.0 - p_dam) + (1.0 - p_sire) * p_dam,
-            p_sire * p_dam};
-
-        const int obs_idx = static_cast<int>(obs);
-        if (obs_idx < 0 || obs_idx > 2) {
-          continue;
-        }
-
-        double emission[3] = {
-            error_rate[jj] / 2.0,
-            error_rate[jj] / 2.0,
-            error_rate[jj] / 2.0};
-        emission[obs_idx] = 1.0 - error_rate[jj];
-
-        double p_obs = 0.0;
-        for (int gg = 0; gg < 3; ++gg) {
-          p_obs += true_prob[gg] * emission[gg];
-        }
-
-        loglik += p_obs > 0.0 ? std::log(p_obs) : R_NegInf;
-        ++n_effective;
-      }
-
-      out_ptr[matrix_offset(n_test, ii, fi)] = loglik;
-      eff_ptr[matrix_offset(n_test, ii, fi)] = n_effective;
-    }
-  }
-
-  setAttrib(out, install("effective_marker_count"), effective);
-  UNPROTECT(2);
-  return out;
-  });
-}
-
-extern "C" SEXP ref_sib_ibs_cpp(SEXP test_geno_sexp,
-                                        SEXP ref_sib_geno_sexp,
-                                        SEXP ref_sib_family_sexp,
-                                        SEXP ref_sib_weight_sexp,
-                                        SEXP n_family_sexp,
-                                        SEXP top_r_sexp) {
-  return call_boundary([&]() -> SEXP {
-  if (!isReal(test_geno_sexp) || !isReal(ref_sib_geno_sexp) ||
-      !isInteger(ref_sib_family_sexp) || !isReal(ref_sib_weight_sexp)) {
-    raise_internal_error("Invalid input types for ref_sib_ibs_cpp.");
-  }
-
-  SEXP test_dim = getAttrib(test_geno_sexp, R_DimSymbol);
-  SEXP ref_sib_dim = getAttrib(ref_sib_geno_sexp, R_DimSymbol);
-  if (TYPEOF(test_dim) != INTSXP || TYPEOF(ref_sib_dim) != INTSXP ||
-      LENGTH(test_dim) != 2 || LENGTH(ref_sib_dim) != 2) {
-    raise_internal_error("Genotype inputs must be matrices.");
-  }
-
-  const int n_test = INTEGER(test_dim)[0];
-  const int n_markers = INTEGER(test_dim)[1];
-  const int n_ref_sib = INTEGER(ref_sib_dim)[0];
-  const int ref_sib_markers = INTEGER(ref_sib_dim)[1];
-  const int n_family = asInteger(n_family_sexp);
-  const int top_r = asInteger(top_r_sexp);
-
-  if (ref_sib_markers != n_markers || LENGTH(ref_sib_family_sexp) != n_ref_sib ||
-      LENGTH(ref_sib_weight_sexp) != n_ref_sib) {
-    raise_internal_error("Reference-sibling inputs have incompatible dimensions.");
-  }
-
-  const double *test_geno = REAL(test_geno_sexp);
-  const double *ref_sib_geno = REAL(ref_sib_geno_sexp);
-  const int *ref_sib_family = INTEGER(ref_sib_family_sexp);
-  const double *ref_sib_weight = REAL(ref_sib_weight_sexp);
-
-  SEXP out = PROTECT(allocMatrix(REALSXP, n_test, n_family));
-  double *out_ptr = REAL(out);
-  std::fill(out_ptr, out_ptr + static_cast<size_t>(n_test) * n_family, NA_REAL);
-
-  const PackedDosage packed_test = pack_dosage_matrix(
-    test_geno, n_test, n_markers, "Test"
-  );
-  const PackedDosage packed_ref_sib = pack_dosage_matrix(
-    ref_sib_geno, n_ref_sib, n_markers, "Reference-sibling"
-  );
-  std::vector<std::vector<int> > family_ref_sibs(n_family);
-  for (int ref_sib = 0; ref_sib < n_ref_sib; ++ref_sib) {
-    const int family = ref_sib_family[ref_sib] - 1;
-    if (family < 0 || family >= n_family) {
-      raise_internal_error("Reference sibling family indices must refer to candidate families.");
-    }
-    family_ref_sibs[family].push_back(ref_sib);
-  }
-
-  for (int fi = 0; fi < n_family; ++fi) {
-    for (int ii = 0; ii < n_test; ++ii) {
-      std::vector<double> scores;
-      std::vector<double> weights;
-      const std::vector<int> &ref_sibs = family_ref_sibs[fi];
-      scores.reserve(ref_sibs.size());
-      weights.reserve(ref_sibs.size());
-
-      for (size_t index = 0; index < ref_sibs.size(); ++index) {
-        const int ai = ref_sibs[index];
-        if (is_missing(ref_sib_weight[ai])) {
-          continue;
-        }
-        int diff_sum = 0;
-        int n_valid = 0;
-        for (int word = 0; word < packed_test.n_word; ++word) {
-          const size_t test_offset = static_cast<size_t>(ii) *
-            packed_test.n_word + word;
-          const size_t ref_sib_offset = static_cast<size_t>(ai) *
-            packed_ref_sib.n_word + word;
-          const std::uint64_t valid = packed_test.valid[test_offset] &
-            packed_ref_sib.valid[ref_sib_offset];
-          n_valid += popcount64(valid);
-          diff_sum += popcount64(
-            (packed_test.ge_one[test_offset] ^
-              packed_ref_sib.ge_one[ref_sib_offset]) & valid
-          );
-          diff_sum += popcount64(
-            (packed_test.eq_two[test_offset] ^
-              packed_ref_sib.eq_two[ref_sib_offset]) & valid
-          );
-        }
-        if (n_valid == 0) {
-          continue;
-        }
-        const double ibs = 1.0 -
-          (static_cast<double>(diff_sum) / n_valid) / 2.0;
-        scores.push_back(ibs);
-        weights.push_back(ref_sib_weight[ai]);
-      }
-
-      if (!scores.empty()) {
-        std::vector<int> ord(scores.size());
-        std::iota(ord.begin(), ord.end(), 0);
-        std::stable_sort(ord.begin(), ord.end(), [&](int left, int right) {
-          if (scores[left] == scores[right]) {
-            return left < right;
-          }
-          return scores[left] > scores[right];
-        });
-
-        const int keep = std::min(top_r, static_cast<int>(ord.size()));
-        double weighted_sum = 0.0;
-        double weight_sum = 0.0;
-        for (int kk = 0; kk < keep; ++kk) {
-          const int idx = ord[kk];
-          weighted_sum += scores[idx] * weights[idx];
-          weight_sum += weights[idx];
-        }
-        if (weight_sum > 0.0) {
-          out_ptr[matrix_offset(n_test, ii, fi)] = weighted_sum / weight_sum;
-        }
-      }
-    }
-  }
-
-  UNPROTECT(1);
-  return out;
-  });
-}
-
-extern "C" SEXP topk_cpp(SEXP score_sexp, SEXP family_id_sexp, SEXP k_sexp) {
-  return call_boundary([&]() -> SEXP {
-  if (!isReal(score_sexp)) {
-    error("score must be a numeric matrix.");
-  }
-
-  SEXP score_dim = getAttrib(score_sexp, R_DimSymbol);
-  if (TYPEOF(score_dim) != INTSXP || LENGTH(score_dim) != 2) {
-    error("score must be a matrix.");
-  }
-
-  const int n_test = INTEGER(score_dim)[0];
-  const int n_family = INTEGER(score_dim)[1];
-  if (TYPEOF(k_sexp) != INTSXP || LENGTH(k_sexp) != 1 ||
-      INTEGER(k_sexp)[0] == NA_INTEGER) {
-    error("k must be a non-missing integer.");
-  }
-  const int k = std::min(INTEGER(k_sexp)[0], n_family);
-  if (!isString(family_id_sexp) || LENGTH(family_id_sexp) != n_family) {
-    error("family_id must be a character vector of length ncol(score).");
-  }
-  if (k < 1) {
-    error("k must be positive.");
-  }
-
-  const double *score = REAL(score_sexp);
-  SEXP family_index = PROTECT(allocMatrix(INTSXP, n_test, k));
-  SEXP top_score = PROTECT(allocMatrix(REALSXP, n_test, k));
-  int *idx_ptr = INTEGER(family_index);
-  double *score_ptr = REAL(top_score);
-  SEXP out = PROTECT(allocVector(VECSXP, 2));
-  SET_VECTOR_ELT(out, 0, family_index);
-  SET_VECTOR_ELT(out, 1, top_score);
-  SEXP names = PROTECT(allocVector(STRSXP, 2));
-  SET_STRING_ELT(names, 0, mkChar("family_index"));
-  SET_STRING_ELT(names, 1, mkChar("score"));
-  setAttrib(out, R_NamesSymbol, names);
-
-  for (int ii = 0; ii < n_test; ++ii) {
-    std::vector<int> ord(n_family);
-    std::iota(ord.begin(), ord.end(), 0);
-    const auto compare_family = [&](int left, int right) {
-      const double lhs = matrix_value(score, n_test, ii, left);
-      const double rhs = matrix_value(score, n_test, ii, right);
-      const bool lhs_na = ISNAN(lhs);
-      const bool rhs_na = ISNAN(rhs);
-      if (lhs_na && rhs_na) {
-        return left < right;
-      }
-      if (lhs_na) {
-        return false;
-      }
-      if (rhs_na) {
-        return true;
-      }
-      if (lhs == rhs) {
-        return std::strcmp(CHAR(STRING_ELT(family_id_sexp, left)),
-          CHAR(STRING_ELT(family_id_sexp, right))) < 0;
-      }
-      return lhs > rhs;
-    };
-    std::partial_sort(ord.begin(), ord.begin() + k, ord.end(), compare_family);
-
-    for (int kk = 0; kk < k; ++kk) {
-      const int family = ord[kk];
-      idx_ptr[matrix_offset(n_test, ii, kk)] = family + 1;
-      score_ptr[matrix_offset(n_test, ii, kk)] =
-        matrix_value(score, n_test, ii, family);
-    }
-  }
-
-  UNPROTECT(4);
-  return out;
-  });
-}
 
 extern "C" SEXP family_predictive_scores_cpp(SEXP test_geno_sexp,
                                                     SEXP sire_sexp,
@@ -1159,20 +533,23 @@ extern "C" SEXP family_predictive_scores_cpp(SEXP test_geno_sexp,
         const bool sire_is_missing = is_missing(sire_observed);
         int sire_dosage = -1;
         if (!sire_is_missing) {
-          sire_dosage = static_cast<int>(sire_observed);
-          if (sire_dosage < 0 || sire_dosage > 2 ||
-              sire_observed != sire_dosage) {
+          if (!R_FINITE(sire_observed) || sire_observed < 0.0 ||
+              sire_observed > 2.0 ||
+              sire_observed != std::trunc(sire_observed)) {
             raise_internal_error("Parent genotypes must use dosage encoding 0/1/2/NA.");
           }
+          sire_dosage = static_cast<int>(sire_observed);
         }
         const double dam_observed = matrix_value(dam, n_family, ff, mm);
         const bool dam_is_missing = is_missing(dam_observed);
         int dam_dosage = -1;
         if (!dam_is_missing) {
-          dam_dosage = static_cast<int>(dam_observed);
-          if (dam_dosage < 0 || dam_dosage > 2 || dam_observed != dam_dosage) {
+          if (!R_FINITE(dam_observed) || dam_observed < 0.0 ||
+              dam_observed > 2.0 ||
+              dam_observed != std::trunc(dam_observed)) {
             raise_internal_error("Parent genotypes must use dosage encoding 0/1/2/NA.");
           }
+          dam_dosage = static_cast<int>(dam_observed);
         }
         const int cell_index =
           (sire_is_missing ? 3 : sire_dosage) +
@@ -1227,10 +604,12 @@ extern "C" SEXP family_predictive_scores_cpp(SEXP test_geno_sexp,
 
       const double sire_observed = matrix_value(sire, n_family, ff, mm);
       if (!is_missing(sire_observed)) {
-        const int observed = static_cast<int>(sire_observed);
-        if (observed < 0 || observed > 2 || sire_observed != observed) {
+        if (!R_FINITE(sire_observed) || sire_observed < 0.0 ||
+            sire_observed > 2.0 ||
+            sire_observed != std::trunc(sire_observed)) {
           raise_internal_error("Parent genotypes must use dosage encoding 0/1/2/NA.");
         }
+        const int observed = static_cast<int>(sire_observed);
         for (int dd = 0; dd < 3; ++dd) {
           for (int ss = 0; ss < 3; ++ss) {
             log_state[ss][dd] +=
@@ -1245,10 +624,12 @@ extern "C" SEXP family_predictive_scores_cpp(SEXP test_geno_sexp,
 
       const double dam_observed = matrix_value(dam, n_family, ff, mm);
       if (!is_missing(dam_observed)) {
-        const int observed = static_cast<int>(dam_observed);
-        if (observed < 0 || observed > 2 || dam_observed != observed) {
+        if (!R_FINITE(dam_observed) || dam_observed < 0.0 ||
+            dam_observed > 2.0 ||
+            dam_observed != std::trunc(dam_observed)) {
           raise_internal_error("Parent genotypes must use dosage encoding 0/1/2/NA.");
         }
+        const int observed = static_cast<int>(dam_observed);
         for (int dd = 0; dd < 3; ++dd) {
           const double log_emission =
             dd == observed ? log_emission_match : log_emission_mismatch;
@@ -1269,10 +650,12 @@ extern "C" SEXP family_predictive_scores_cpp(SEXP test_geno_sexp,
         if (is_missing(ref_sib_observed) || ref_sib_weight[aa] == 0.0) {
           continue;
         }
-        const int observed = static_cast<int>(ref_sib_observed);
-        if (observed < 0 || observed > 2 || ref_sib_observed != observed) {
+        if (!R_FINITE(ref_sib_observed) || ref_sib_observed < 0.0 ||
+            ref_sib_observed > 2.0 ||
+            ref_sib_observed != std::trunc(ref_sib_observed)) {
           raise_internal_error("Reference-sibling genotypes must use dosage encoding 0/1/2/NA.");
         }
+        const int observed = static_cast<int>(ref_sib_observed);
 
         const double background_probability =
           background_obs[mm + static_cast<size_t>(n_markers) * observed];
@@ -1609,6 +992,29 @@ extern "C" SEXP pair_scores_cpp(SEXP genotype, SEXP pairs, SEXP log_probability,
   double *score_ptr = REAL(scores);
   int *effective_ptr = INTEGER(effective);
   const double missing_value = NA_REAL;
+  // Validate the dosage rows this call can read, once, before scoring. Pair
+  // indices were checked above; marking rows first avoids rescanning a parent
+  // row for every batch that reuses it. NA is the missing dosage; NaN and any
+  // other non-finite, fractional, or out-of-range value are rejected before a
+  // genotype index is formed. Rows absent from every pair are never read and
+  // are therefore not scanned.
+  unsigned char *used_row = reinterpret_cast<unsigned char*>(
+    R_alloc(static_cast<size_t>(n), 1)
+  );
+  std::memset(used_row, 0, static_cast<size_t>(n));
+  for (R_xlen_t i = 0; i < XLENGTH(pairs); ++i) {
+    used_row[indices[i] - 1] = 1;
+  }
+  for (int individual = 0; individual < n; ++individual) {
+    if (!used_row[individual]) continue;
+    if ((individual & 63) == 0) R_CheckUserInterrupt();
+    for (int marker = 0; marker < m; ++marker) {
+      (void) decode_dosage(
+        g[individual + static_cast<R_xlen_t>(n) * marker],
+        "pair_scores_cpp"
+      );
+    }
+  }
   // The relation table's column layout is `observed + 9 * relation` (9 = 3 x 3
   // observed genotype pairs, 5 relations). For a fixed marker the inner loop
   // needs five values by relation, and those five values are strided by 9 over
@@ -1952,6 +1358,7 @@ extern "C" SEXP score_tests_block_cpp(SEXP log_predictive_sexp,
   const int width = INTEGER(dim_pred)[1];
   const int n_marker = INTEGER(n_marker_sexp)[0];
   const int n_test = Rf_length(markers_sexp);
+  const int n_genotype = 3;
   if (size < 1 || n_marker <= 0 || n_test < 0 ||
       static_cast<R_xlen_t>(width) != 3 * static_cast<R_xlen_t>(n_marker) ||
       static_cast<R_xlen_t>(size) * width != XLENGTH(log_predictive_sexp)) {
@@ -2053,10 +1460,23 @@ extern "C" SEXP score_tests_block_cpp(SEXP log_predictive_sexp,
     // accumulation order is still increasing column order (the same as rowSums)
     // while `cp[f]` and `ci[f]` are accessed contiguously along f.
     for (int j = 0; j < k; ++j) {
-      const int marker = markers[j] - 1;
+      const int marker_value = markers[j];
+      const int genotype_value = geno[j];
+      // Reject NA and every out-of-range code before forming a column index.
+      // The R wrapper supplies 1-based markers and genotype codes 1..3, but a
+      // direct `.Call` caller must not be able to make the index overflow or
+      // read another genotype layer.
+      if (marker_value == NA_INTEGER || marker_value < 1 ||
+          marker_value > n_marker || genotype_value == NA_INTEGER ||
+          genotype_value < 1 || genotype_value > n_genotype) {
+        raise_internal_error(
+          "Individual marker/genotype indices fall outside the probability tables."
+        );
+      }
+      const int marker = marker_value - 1;
       const R_xlen_t col = static_cast<R_xlen_t>(marker) +
-        static_cast<R_xlen_t>(n_marker) * (geno[j] - 1);
-      if (marker < 0 || marker >= n_marker || col < 0 || col >= width) {
+        static_cast<R_xlen_t>(n_marker) * (genotype_value - 1);
+      if (col < 0 || col >= width) {
         raise_internal_error("Individual marker/genotype indices fall outside the probability tables.");
       }
       const double *cp = lp + block * static_cast<size_t>(col);
@@ -2143,13 +1563,25 @@ extern "C" SEXP parent_loglik_block_cpp(SEXP log_probability_sexp,
   if (Rf_length(genotype_sexp) != n_test) {
     raise_internal_error("Per-individual inputs must have one entry per scored individual.");
   }
+  const int n_genotype = width / n_marker;
 
   SEXP out = PROTECT(allocMatrix(REALSXP, n_test, size));
   const double *lp = REAL(log_probability_sexp);
   double *o = REAL(out);
   const size_t block = static_cast<size_t>(size);
-  std::vector<long double> acc(block);
-
+  // Extract every per-individual R vector before constructing the C++ buffer.
+  // The scoring loop below then performs no R allocation, materialization or
+  // interrupt check while `acc` is alive, so an R longjmp cannot skip its
+  // destructor.
+  const int **marker_values = reinterpret_cast<const int**>(
+    R_alloc(static_cast<size_t>(n_test > 0 ? n_test : 1), sizeof(const int*))
+  );
+  const int **genotype_values = reinterpret_cast<const int**>(
+    R_alloc(static_cast<size_t>(n_test > 0 ? n_test : 1), sizeof(const int*))
+  );
+  int *marker_lengths = reinterpret_cast<int*>(
+    R_alloc(static_cast<size_t>(n_test > 0 ? n_test : 1), sizeof(int))
+  );
   for (int i = 0; i < n_test; ++i) {
     SEXP markers_i = VECTOR_ELT(markers_sexp, i);
     SEXP geno_i = VECTOR_ELT(genotype_sexp, i);
@@ -2159,15 +1591,31 @@ extern "C" SEXP parent_loglik_block_cpp(SEXP log_probability_sexp,
     if (Rf_length(geno_i) != Rf_length(markers_i)) {
       raise_internal_error("Per-individual marker and genotype vectors must be equally long.");
     }
-    const int *markers = INTEGER(markers_i);
-    const int *geno = INTEGER(geno_i);
-    const int k = Rf_length(markers_i);
+    marker_values[i] = INTEGER(markers_i);
+    genotype_values[i] = INTEGER(geno_i);
+    marker_lengths[i] = Rf_length(markers_i);
+  }
+  std::vector<long double> acc(block);
+
+  for (int i = 0; i < n_test; ++i) {
+    const int *markers = marker_values[i];
+    const int *geno = genotype_values[i];
+    const int k = marker_lengths[i];
     std::fill(acc.begin(), acc.end(), 0.0L);
     for (int j = 0; j < k; ++j) {
-      const int marker = markers[j] - 1;
+      const int marker_value = markers[j];
+      const int genotype_value = geno[j];
+      if (marker_value == NA_INTEGER || marker_value < 1 ||
+          marker_value > n_marker || genotype_value == NA_INTEGER ||
+          genotype_value < 1 || genotype_value > n_genotype) {
+        raise_internal_error(
+          "Individual marker/genotype indices fall outside the probability table."
+        );
+      }
+      const int marker = marker_value - 1;
       const R_xlen_t col = static_cast<R_xlen_t>(marker) +
-        static_cast<R_xlen_t>(n_marker) * (geno[j] - 1);
-      if (marker < 0 || marker >= n_marker || col < 0 || col >= width) {
+        static_cast<R_xlen_t>(n_marker) * (genotype_value - 1);
+      if (col < 0 || col >= width) {
         raise_internal_error("Individual marker/genotype indices fall outside the probability table.");
       }
       const double *cp = lp + block * static_cast<size_t>(col);
@@ -2192,10 +1640,8 @@ extern "C" SEXP parent_loglik_block_cpp(SEXP log_probability_sexp,
 // column contains both `NA` and `NaN`. So from this section on the optimization
 // level is pinned to -O2, making the arithmetic compile the same way under any
 // build method. The directive applies only to functions defined after it; the
-// kernels above are unaffected. Non-GCC compilers ignore this directive:
-// whether their artifacts may be enabled is decided by the runtime
-// floating-point environment readings and the probe battery, not by which
-// compiler they are.
+// kernels above are unaffected. Non-GCC compilers ignore this directive;
+// numerical agreement is checked by testthat, not by a runtime probe.
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC optimize("O2")
 #endif
@@ -2205,9 +1651,9 @@ extern "C" SEXP parent_loglik_block_cpp(SEXP log_probability_sexp,
 //
 // `.candidate_from_cache()` indexes `cache$contribution` by
 // `m + M * (parent[m] - 1) + M * 16 * s` (m and s zero-based) into an M x S
-// matrix and sums each column. These functions are called only when the R side's
-// qualification check passes; the pure-R version of the same rows is always
-// kept.
+// matrix and sums each column. These functions are called when the R side's
+// symbol and build-safety checks pass; the pure-R version of the same rows is
+// always kept.
 //
 // Numerical convention: each column has its own accumulator starting at +0, adds
 // terms in increasing marker order into a long double, and converts back to
@@ -2230,45 +1676,20 @@ extern "C" SEXP candidate_ld_meta_cpp(void) {
   });
 }
 
-// Six runtime floating-point control readings. The single-candidate entry and
-// the batch entry share this one implementation: the batch entry re-checks with
-// the same readings after allocating output, and writing it twice would drift
-// sooner or later.
-static void candidate_fp_read(double *y) {
-  y[0] = static_cast<double>(FLT_EVAL_METHOD);
-  y[1] = static_cast<double>(fegetround());
-#if defined(__x86_64__) || defined(__i386__)
-  const unsigned int mxcsr = _mm_getcsr();
-  y[2] = static_cast<double>((mxcsr >> 15) & 1u);
-  y[3] = static_cast<double>((mxcsr >> 6) & 1u);
-  unsigned short control = 0;
-  __asm__ __volatile__ ("fnstcw %0" : "=m" (control));
-  y[4] = static_cast<double>((control >> 8) & 3u);
-  y[5] = static_cast<double>((control >> 10) & 3u);
-#else
-  y[2] = NA_REAL;
-  y[3] = NA_REAL;
-  y[4] = NA_REAL;
-  y[5] = NA_REAL;
-#endif
-}
-
-// Runtime state readings: re-read on every entry into the C++ path, never
-// cached.
-extern "C" SEXP candidate_fp_env_cpp(void) {
-  return call_boundary([&]() -> SEXP {
-  SEXP out = PROTECT(Rf_allocVector(REALSXP, 6));
-  candidate_fp_read(REAL(out));
-  UNPROTECT(1);
-  return out;
-  });
-}
-
-// Compile-time admission fact for the R layer.  Installed packages compiled
-// with relaxed arithmetic still work; they simply never enter this kernel.
+// Compile-time build-safety fact for the R layer. Installed packages compiled
+// with relaxed arithmetic still work; they simply never enter the numerical
+// native kernels. The value is the AND of every numerical translation unit.
 extern "C" SEXP sibswift_compile_fp_safe_cpp(void) {
   return call_boundary([&]() -> SEXP {
-  return Rf_ScalarLogical(SIB_CANDIDATE_FP_SAFE);
+  const int all_safe =
+    sibswift_fp_safe_kernels() &&
+    sibswift_fp_safe_native_dosage() &&
+    sibswift_fp_safe_mendelian_conflict() &&
+    sibswift_fp_safe_parent_likelihood() &&
+    sibswift_fp_safe_ref_sib_ibs() &&
+    sibswift_fp_safe_topk() &&
+    sibswift_fp_safe_relative_likelihood();
+  return Rf_ScalarLogical(all_safe);
   });
 }
 
@@ -2399,18 +1820,17 @@ extern "C" SEXP candidate_reduce_cpp(SEXP contribution_sexp,
 // Batch entry: reduce several candidates of the same family at once, calling the
 // shared function candidate by candidate and state by state in the given order.
 // `parents_sexp` is a list of length B, each element an integer index vector of
-// length M. `fp_expected_sexp` holds the six floating-point control readings R
-// just read before the call: this entry reads them again after allocating output
-// and before the first accumulation, compares each item, and returns NULL if any
-// differs (this batch is not admitted), leaving the caller on the retained
-// per-candidate path. Returning NULL is not an error: only invalid arguments
-// call error(), and when an error occurs no result has been written to the
-// output yet.
+// length M. The fifth argument is unused; it remains in the registered `.Call`
+// arity because native registration is shared with the organisers' build
+// changes. Dispatch no longer passes or compares floating-point readings.
+// Returning NULL is not an error: only invalid arguments call error(), and when
+// an error occurs no result has been written to the output yet.
 extern "C" SEXP candidate_reduce_batch_cpp(SEXP contribution_sexp,
                                                 SEXP effective_sexp,
                                                 SEXP parents_sexp,
                                                 SEXP n_state_sexp,
                                                 SEXP fp_expected_sexp) {
+  (void)fp_expected_sexp;
   return call_boundary([&]() -> SEXP {
   if (!SIB_CANDIDATE_FP_SAFE) return R_NilValue;
   // 1. Shape and type: the same checks as the per-candidate entry.
@@ -2418,9 +1838,7 @@ extern "C" SEXP candidate_reduce_batch_cpp(SEXP contribution_sexp,
       TYPEOF(effective_sexp) != LGLSXP ||
       TYPEOF(parents_sexp) != VECSXP ||
       TYPEOF(n_state_sexp) != INTSXP ||
-      XLENGTH(n_state_sexp) != 1 ||
-      TYPEOF(fp_expected_sexp) != REALSXP ||
-      XLENGTH(fp_expected_sexp) != 6) {
+      XLENGTH(n_state_sexp) != 1) {
     error("Invalid input types for candidate_reduce_batch_cpp.");
   }
   SEXP dim = Rf_getAttrib(contribution_sexp, R_DimSymbol);
@@ -2511,22 +1929,8 @@ extern "C" SEXP candidate_reduce_batch_cpp(SEXP contribution_sexp,
     parent_ptr[static_cast<size_t>(c)] =
       INTEGER(VECTOR_ELT(parents_sexp, c));
   }
-  const double *fp_expected = REAL(fp_expected_sexp);
 
-  // 5. After allocation and before the first accumulation, read the
-  //    floating-point control state again. An expected reading that contains
-  //    missing values is treated the same as a measured reading that differs:
-  //    this batch is not admitted.
-  double fp_now[6];
-  candidate_fp_read(fp_now);
-  for (int i = 0; i < 6; ++i) {
-    if (ISNAN(fp_expected[i]) || fp_now[i] != fp_expected[i]) {
-      UNPROTECT(4);
-      return R_NilValue;
-    }
-  }
-
-  // 6. Reduce candidate by candidate and state by state. After this line there
+  // 5. Reduce candidate by candidate and state by state. After this line there
   //    are no more allocations and no more R callbacks.
   double *out_loglik = REAL(loglik);
   double *out_effective = REAL(effective_out);

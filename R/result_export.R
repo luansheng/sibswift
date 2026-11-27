@@ -1,10 +1,11 @@
 #' Write sibswift results to CSV
 #'
-#' Write the public tables of an assignment result or an offspring-only
-#' reconstruction result to a directory of CSV files. The result is validated
-#' before any file is written.
+#' Write the public tables of an assignment result, an offspring-only
+#' reconstruction result or a candidate parent-pair discovery result to a
+#' directory of CSV files. The result is validated before any file is written.
 #'
-#' @param x A `sibswift_result` or `sibswift_fs_reconstruction` object.
+#' @param x A `sibswift_result`, `sibswift_fs_reconstruction` or
+#'   `sibswift_parent_pair_discovery` object.
 #' @param directory A new or existing directory. The directory is created when
 #'   it does not exist; its parent must exist.
 #' @param overwrite Logical. If `FALSE` (default), any existing target file
@@ -17,45 +18,49 @@
 #'   `shared_parent_groups.csv`, `pairs.csv` (when pairs are present) and
 #'   `run_summary.csv`. A no-pairs reconstruction never writes `pairs.csv`; a
 #'   stale `pairs.csv` in the target directory is treated as an existing target
-#'   when `overwrite = FALSE` and removed when `overwrite = TRUE`. Empty tables
-#'   are written with their header so a script can read every expected file.
-#'   Matrices and nested diagnostics stay in the R object; they are not expanded
-#'   into wide CSV tables.
+#'   when `overwrite = FALSE` and removed when `overwrite = TRUE`. Discovery
+#'   results write `discovery.csv`, `top_candidates.csv`, `candidate_pairs.csv`,
+#'   `rejection_reasons.csv` and `run_summary.csv`; the candidate-pair export
+#'   flattens `supporting_individual_ids` from the result object's list column
+#'   to a semicolon-separated character column. All export tables are checked
+#'   for a common flat-table contract before any file is written; a table-level
+#'   failure therefore leaves no earlier CSV behind. Empty tables are written
+#'   with their header so a script can read every expected file. Matrices and
+#'   nested diagnostics stay in the R object; they are not expanded into wide
+#'   CSV tables.
 #' @family result-contract
 #' @examples
-#' sim <- simulate_sibswift_data(
+#' sim <- simulate_sibship_data(
 #'   n_families = 2, n_snps = 60, n_offspring_per_family = 3,
 #'   n_ref_sibs_per_family = 2, n_unknown = 1, seed = 7
 #' )
-#' fit <- sibswift_assign(
+#' fit <- assign_families(
 #'   sim$genotype, sim$parents, sim$ref_sibs,
 #'   backend = "R", n_cores = 1L
 #' )
 #' out <- tempfile("sibswift-")
-#' files <- write_sibswift_results(fit, out)
+#' files <- write_result_tables(fit, out)
 #' names(files)
 #' unlink(out, recursive = TRUE)
 #' @export
-write_sibswift_results <- function(x, directory, overwrite = FALSE) {
-  validate_sibswift_result(x)
+write_result_tables <- function(x, directory, overwrite = FALSE) {
+  validate_result_object(x)
   checkmate::assert_string(directory)
   checkmate::assert_flag(overwrite)
   if (file.exists(directory) && !dir.exists(directory)) {
     cli::cli_abort("`directory` exists and is not a directory.")
   }
-  if (!dir.exists(directory)) {
-    created <- dir.create(directory, recursive = FALSE, showWarnings = FALSE)
-    if (!created) {
-      cli::cli_abort("Could not create `directory`; its parent must exist.")
-    }
-  }
   is_reconstruction <- inherits(x, "sibswift_fs_reconstruction")
+  is_discovery <- inherits(x, "sibswift_parent_pair_discovery")
   pair_path <- if (is_reconstruction) file.path(directory, "pairs.csv") else NULL
   tables <- if (inherits(x, "sibswift_result")) {
     .assignment_export_tables(x)
+  } else if (is_discovery) {
+    .discovery_export_tables(x)
   } else {
     .reconstruction_export_tables(x)
   }
+  .validate_export_tables(tables)
   paths <- file.path(directory, paste0(names(tables), ".csv"))
   targets <- paths
   if (is_reconstruction && is.null(x$pairs)) {
@@ -68,8 +73,13 @@ write_sibswift_results <- function(x, directory, overwrite = FALSE) {
       "x" = "Existing: {.file {existing}}."
     ))
   }
+  if (!dir.exists(directory)) {
+    created <- dir.create(directory, recursive = FALSE, showWarnings = FALSE)
+    if (!created) {
+      cli::cli_abort("Could not create `directory`; its parent must exist.")
+    }
+  }
   for (i in seq_along(tables)) {
-    .assert_flat_table(tables[[i]], names(tables)[[i]])
     data.table::fwrite(
       tables[[i]], paths[[i]], sep = ",", quote = TRUE, na = "",
       col.names = TRUE, encoding = "UTF-8"
@@ -100,17 +110,18 @@ write_sibswift_results <- function(x, directory, overwrite = FALSE) {
   invisible(table)
 }
 
+.validate_export_tables <- function(tables) {
+  for (i in seq_along(tables)) {
+    .assert_flat_table(tables[[i]], names(tables)[[i]])
+  }
+  invisible(tables)
+}
+
 .assignment_export_tables <- function(x) {
   asgn <- x$assignment
   reject <- .rejection_reason_long(asgn)
   top <- .top_candidates_long(x)
   ref <- x$reference_family_table
-  if (!is.data.frame(ref)) {
-    ref <- data.frame(
-      family_id = character(), status = character(),
-      assignment_ready = logical(), stringsAsFactors = FALSE
-    )
-  }
   list(
     assignments = asgn,
     top_candidates = top,
@@ -133,28 +144,102 @@ write_sibswift_results <- function(x, directory, overwrite = FALSE) {
   tables
 }
 
-.rejection_reason_long <- function(asgn) {
-  rejected <- asgn[asgn$status == "REJECT", c("individual_id", "reject_reason"), drop = FALSE]
-  if (!nrow(rejected)) {
-    return(data.frame(individual_id = character(), reason = character(), stringsAsFactors = FALSE))
+.discovery_export_tables <- function(x) {
+  list(
+    discovery = x$discovery,
+    top_candidates = .discovery_top_candidates_long(x),
+    candidate_pairs = .discovery_candidate_export(x),
+    rejection_reasons = .discovery_reason_long(x),
+    run_summary = .discovery_run_summary(x)
+  )
+}
+
+.discovery_top_candidates_long <- function(x) {
+  ids <- names(x$topk)
+  rows <- lapply(ids, function(id) {
+    tab <- x$topk[[id]]
+    if (is.null(tab) || !nrow(tab)) {
+      return(NULL)
+    }
+    cbind(individual_id = rep(id, nrow(tab)), tab, stringsAsFactors = FALSE)
+  })
+  rows <- Filter(Negate(is.null), rows)
+  if (!length(rows)) {
+    return(data.frame(
+      individual_id = character(), rank = integer(),
+      candidate_id = character(), sire_id = character(), dam_id = character(),
+      log_bf = numeric(), conflict_rate = numeric(),
+      effective_marker_count = integer(), relation_gap_log_bf = numeric(),
+      relationship_effective_marker_count = integer(),
+      top_alternative_relationship = character(), stringsAsFactors = FALSE
+    ))
   }
-  rows <- lapply(seq_len(nrow(rejected)), function(i) {
-    reasons <- trimws(strsplit(as.character(rejected$reject_reason[[i]]), ";", fixed = TRUE)[[1L]])
-    reasons <- reasons[nzchar(reasons)]
+  as.data.frame(data.table::rbindlist(rows, fill = TRUE))
+}
+
+.discovery_candidate_export <- function(x) {
+  candidates <- x$candidates
+  supporting <- vapply(
+    candidates$supporting_individual_ids,
+    .collapse_support_ids,
+    character(1)
+  )
+  data.frame(
+    candidate_id = as.character(candidates$candidate_id),
+    sire_id = as.character(candidates$sire_id),
+    dam_id = as.character(candidates$dam_id),
+    candidate_reference_class = as.character(candidates$candidate_reference_class),
+    n_candidate_support = as.integer(candidates$n_candidate_support),
+    cohort_supported = as.logical(candidates$cohort_supported),
+    supporting_individual_ids = supporting,
+    stringsAsFactors = FALSE
+  )
+}
+
+.collapse_support_ids <- function(ids) {
+  ids <- as.character(ids)
+  ids <- ids[!is.na(ids) & nzchar(ids)]
+  paste(ids, collapse = ";")
+}
+
+.discovery_reason_long <- function(x) {
+  uncertain <- x$discovery$discovery_status == "UNCERTAIN"
+  .reason_long(
+    x$discovery$individual_id[uncertain],
+    x$discovery$reject_reason[uncertain]
+  )
+}
+
+.reason_long <- function(individual_id, reject_reason) {
+  individual_id <- as.character(individual_id)
+  reject_reason <- as.character(reject_reason)
+  rows <- lapply(seq_along(individual_id), function(i) {
+    reasons <- trimws(strsplit(reject_reason[[i]], ";", fixed = TRUE)[[1L]])
+    reasons <- reasons[!is.na(reasons) & nzchar(reasons)]
     if (!length(reasons)) {
       return(NULL)
     }
     data.frame(
-      individual_id = rep(rejected$individual_id[[i]], length(reasons)),
+      individual_id = rep(individual_id[[i]], length(reasons)),
       reason = reasons, stringsAsFactors = FALSE
     )
   })
   out <- do.call(rbind, rows)
   if (is.null(out)) {
-    return(data.frame(individual_id = character(), reason = character(), stringsAsFactors = FALSE))
+    return(data.frame(
+      individual_id = character(), reason = character(),
+      stringsAsFactors = FALSE
+    ))
   }
   rownames(out) <- NULL
   out
+}
+
+.rejection_reason_long <- function(asgn) {
+  rejected <- asgn[
+    asgn$status == "REJECT", c("individual_id", "reject_reason"), drop = FALSE
+  ]
+  .reason_long(rejected$individual_id, rejected$reject_reason)
 }
 
 .top_candidates_long <- function(x) {
@@ -206,6 +291,27 @@ write_sibswift_results <- function(x, directory, overwrite = FALSE) {
     reduction_backend = x$params$reduction_backend,
     n_cores_requested = x$params$n_cores_requested,
     n_cores = x$params$n_cores,
+    stringsAsFactors = FALSE
+  )
+}
+
+.discovery_run_summary <- function(x) {
+  status <- as.character(x$discovery$discovery_status)
+  data.frame(
+    schema_version = x$schema_version,
+    package_version = x$package_version,
+    model = x$params$model,
+    n_individuals = nrow(x$discovery),
+    n_candidate = sum(status == "CANDIDATE"),
+    n_uncertain = sum(status == "UNCERTAIN"),
+    n_examined = as.integer(x$params$n_examined),
+    n_pool_sire = as.integer(x$params$n_pool_sire),
+    n_pool_dam = as.integer(x$params$n_pool_dam),
+    n_markers = as.integer(x$params$n_markers),
+    frequency_source = x$params$background_metadata$frequency_source,
+    backend = x$params$backend_used,
+    n_cores_requested = as.integer(x$params$n_cores_requested),
+    n_cores = as.integer(x$params$n_cores),
     stringsAsFactors = FALSE
   )
 }

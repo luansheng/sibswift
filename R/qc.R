@@ -5,7 +5,10 @@
 #' Quality control filter for genotype data
 #'
 #' Filter SNP markers and individuals based on missing data rates,
-#' minor allele frequency, and other quality metrics.
+#' minor allele frequency, and other quality metrics. The function stops with
+#' an explicit error when no markers remain or when filtering would remove every
+#' individual; it never returns a zero-row genotype matrix as a successful QC
+#' result.
 #'
 #' @param genotype Numeric matrix (individuals x SNPs), dosage 0/1/2/NA.
 #' @param max_snp_missing Maximum allowable missing rate per SNP
@@ -31,7 +34,7 @@
 #'   }
 #' @family quality-control
 #' @examples
-#' sim <- simulate_sibswift_data(n_families = 3, n_snps = 100)
+#' sim <- simulate_sibship_data(n_families = 3, n_snps = 100)
 #' qc_result <- qc_filter(sim$genotype, verbose = FALSE)
 #' dim(qc_result$genotype)
 #' @export
@@ -89,6 +92,15 @@ qc_filter <- function(genotype,
   ind_missing_rate <- rowMeans(is.na(genotype))
   keep_ind <- ind_missing_rate <= max_ind_missing
   removed_inds <- rownames(genotype)[!keep_ind]
+  if (!any(keep_ind)) {
+    cli::cli_abort(c(
+      "No individuals remain after QC filtering.",
+      "x" = paste0(
+        "All ", n_ind_orig,
+        " individuals exceeded `max_ind_missing` (", max_ind_missing, ")."
+      )
+    ))
+  }
   genotype <- genotype[keep_ind, , drop = FALSE]
 
   removed_snps <- c(removed_snp_miss, removed_snp_maf, removed_snp_block)

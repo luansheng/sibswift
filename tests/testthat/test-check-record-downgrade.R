@@ -24,7 +24,7 @@
 }
 
 .downgrade_check <- function(genotype, parents, ref_sibs, ...) {
-  suppressMessages(sibswift_check_references(
+  suppressMessages(check_reference_records(
     genotype,
     parents,
     ref_sibs,
@@ -174,7 +174,7 @@ test_that("a downgraded 1P+kO family assigns true offspring of the retained pare
   parents <- data.frame(
     family_id = "F1", sire_id = "WS", dam_id = "D", stringsAsFactors = FALSE
   )
-  result <- suppressMessages(sibswift_assign(genotype, parents, .downgrade_ref_sibs(c("A1", "A2")),
+  result <- suppressMessages(assign_families(genotype, parents, .downgrade_ref_sibs(c("A1", "A2")),
                              test_ids = c("T1", "T2", "U1"), population_af = rep(0.5, ncol(genotype)),
                              error_rate = 0.05, control = list(ref_sib_contamination = 0.05,
                                min_effective_markers = 20)))
@@ -275,7 +275,7 @@ test_that("provisional parent records reach scoring through the static provision
   parents <- data.frame(
     family_id = "F1", sire_id = NA_character_, dam_id = "D", stringsAsFactors = FALSE
   )
-  result <- suppressMessages(sibswift_assign(genotype, parents, .downgrade_ref_sibs("A1"), test_ids = c("T1",
+  result <- suppressMessages(assign_families(genotype, parents, .downgrade_ref_sibs("A1"), test_ids = c("T1",
                                "T2", "T3", "U1"), population_af = rep(0.5, n_marker), error_rate = 0.05,
                              control = list(ref_sib_contamination = 0.05, min_effective_markers = 20)))
 
@@ -349,7 +349,7 @@ test_that("candidate_parents = NULL leaves the reference check identical and gua
     genotype = case$genotype
   )
   expect_error(
-    suppressMessages(sibswift_assign(case$genotype, parents, ref_sibs, test_ids = "A1",
+    suppressMessages(assign_families(case$genotype, parents, ref_sibs, test_ids = "A1",
                      reference_policy = "none", candidate_parents = candidates, control = list(
                        min_effective_markers = 20))),
     "candidate_parents"
@@ -358,7 +358,7 @@ test_that("candidate_parents = NULL leaves the reference check identical and gua
   # ref_check recorded that catalog as its source. This ref_check was built without
   # one, so the reuse check refuses it (design section 6.3.2).
   expect_error(
-    suppressMessages(sibswift_assign(case$genotype, parents, ref_sibs, test_ids = "S",
+    suppressMessages(assign_families(case$genotype, parents, ref_sibs, test_ids = "S",
                      reference_check = default_check, candidate_parents = candidates, control = list(
                        min_effective_markers = 20))),
     "does not record the source of a full candidate catalog"
@@ -421,7 +421,7 @@ test_that("a strong 0P+3O full-sib cluster is ready and assigns true siblings", 
   expect_equal(family$genetic_status, "SUPPORTED")
   expect_equal(family$label_status, "REGISTERED_ONLY")
 
-  result <- suppressMessages(sibswift_assign(genotype, parents = NULL, ref_sibs, test_ids = c("T1", "U1"),
+  result <- suppressMessages(assign_families(genotype, parents = NULL, ref_sibs, test_ids = c("T1", "U1"),
                              population_af = rep(0.5, n_marker), error_rate = 0.05, control = list(
                                ref_sib_contamination = 0.05, min_effective_markers = 20)))
   assignment <- result$assignment[
@@ -445,7 +445,7 @@ test_that("a medium-evidence 0P+3O cluster scores through the static provisional
     T1 = .downgrade_child(sire, dam)
   ))
   ref_sibs <- .downgrade_ref_sibs(c("A1", "A2", "A3"))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype,
     parents = NULL,
     ref_sibs,
@@ -465,10 +465,10 @@ test_that("a medium-evidence 0P+3O cluster scores through the static provisional
   expect_equal(family$label_evidence_scope, "REGISTERED_RECORD_ONLY")
   expect_equal(ref_check$bundles$sibling_status, "AMBIGUOUS")
 
-  mode <- sibswift_detect_mode(genotype, parents = NULL, ref_sibs = ref_sibs)
+  mode <- classify_assignment_mode(genotype, parents = NULL, ref_sibs = ref_sibs)
   expect_equal(mode$mode, "ref_sib_only")
 
-  result <- suppressMessages(sibswift_assign(genotype, parents = NULL, ref_sibs, test_ids = "T1",
+  result <- suppressMessages(assign_families(genotype, parents = NULL, ref_sibs, test_ids = "T1",
                                population_af = rep(0.5, n_marker), control = list(ref_sib_contamination = 0,
                                  min_effective_markers = 20)))
   expect_equal(result$reference_family_table$joint_status, "STATIC_PROVISIONAL")
@@ -561,7 +561,7 @@ test_that("a recorded parent contradicted and stripped by the reference check do
 
   # The stripped dam leaves zero trusted parents, so the family is 0P+2O for
   # scoring eligibility and stays out of the provisional channel (g05 1025).
-  result <- suppressMessages(sibswift_assign(genotype, parents, ref_sibs, test_ids = c("T1", "T2"),
+  result <- suppressMessages(assign_families(genotype, parents, ref_sibs, test_ids = c("T1", "T2"),
                              population_af = rep(0.5, n_marker), error_rate = 0.05, control = list(
                                ref_sib_contamination = 0.05, min_effective_markers = 20)))
   expect_false("F1" %in% result$reference_family_table$family_id)
@@ -600,7 +600,7 @@ test_that("a 0P+2O insufficient-information family is excluded from provisional 
   expect_equal(family$reference_composition, "0P+2O")
   expect_equal(family$status, "INSUFFICIENT_INFORMATION")
 
-  result <- suppressMessages(sibswift_assign(genotype, parents = NULL, ref_sibs, test_ids = c("T1", "T2"),
+  result <- suppressMessages(assign_families(genotype, parents = NULL, ref_sibs, test_ids = c("T1", "T2"),
                              population_af = rep(0.5, n_marker), error_rate = 0.05, control = list(
                                ref_sib_contamination = 0.05, min_effective_markers = 20)))
   expect_false("F1" %in% result$reference_family_table$family_id)
@@ -627,7 +627,7 @@ test_that("a 0P+3O insufficient-information family still scores through the stat
     T1 = .downgrade_child(sire, dam)
   ))
   ref_sibs <- .downgrade_ref_sibs(c("A1", "A2", "A3"))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype,
     parents = NULL,
     ref_sibs,
@@ -639,7 +639,7 @@ test_that("a 0P+3O insufficient-information family still scores through the stat
   expect_equal(family$reference_composition, "0P+3O")
   expect_equal(family$status, "INSUFFICIENT_INFORMATION")
 
-  result <- suppressMessages(sibswift_assign(genotype, parents = NULL, ref_sibs, test_ids = "T1",
+  result <- suppressMessages(assign_families(genotype, parents = NULL, ref_sibs, test_ids = "T1",
                                population_af = rep(0.5, n_marker), control = list(ref_sib_contamination = 0,
                                  min_effective_markers = 20)))
   expect_equal(result$reference_family_table$joint_status, "STATIC_PROVISIONAL")
@@ -667,7 +667,7 @@ test_that("a 1P+1O insufficient-information family still scores through the stat
   expect_equal(family$reference_composition, "1P+1O")
   expect_equal(family$status, "INSUFFICIENT_INFORMATION")
 
-  result <- suppressMessages(sibswift_assign(genotype, parents, .downgrade_ref_sibs("A1"), test_ids = c("T1",
+  result <- suppressMessages(assign_families(genotype, parents, .downgrade_ref_sibs("A1"), test_ids = c("T1",
                                "T2", "T3"), population_af = rep(0.5, n_marker), error_rate = 0.05, control = list(
                                ref_sib_contamination = 0.05, min_effective_markers = 20)))
   expect_equal(result$reference_family_table$joint_status, "STATIC_PROVISIONAL")
@@ -718,7 +718,7 @@ test_that("a 1P+1O insufficient-information family still scores through the stat
 }
 
 .rescue_assign <- function(case, test_ids = c("T1", "T2", "T3", "U1")) {
-  suppressMessages(sibswift_assign(case$genotype, case$parents, case$ref_sibs, test_ids = test_ids,
+  suppressMessages(assign_families(case$genotype, case$parents, case$ref_sibs, test_ids = test_ids,
                    population_af = rep(0.5, ncol(case$genotype)), error_rate = 0.05, control = list(
                      ref_sib_contamination = 0.05, min_effective_markers = 20)))
 }
@@ -822,7 +822,7 @@ test_that("a downgraded 1P+2O family with two confirmed reference siblings stays
       rownames(case$genotype)
     )
   ))
-  result <- suppressMessages(sibswift_assign(genotype, parents, .downgrade_ref_sibs(case$ref_sib_ids),
+  result <- suppressMessages(assign_families(genotype, parents, .downgrade_ref_sibs(case$ref_sib_ids),
                              test_ids = "U1", population_af = rep(0.5, ncol(genotype)), error_rate = 0.05,
                              control = list(ref_sib_contamination = 0.05, min_effective_markers = 20)))
   expect_equal(result$reference_family_table$joint_status, "NOT_RUN")

@@ -3,7 +3,7 @@
 # ============================================================================
 
 .calibration_metadata_fixture <- function(with_manifest = FALSE) {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 60,
     n_offspring_per_family = 3,
@@ -250,4 +250,27 @@ test_that("calibration metadata rejects malformed samples and tampering", {
     ),
     "must exist"
   )
+})
+
+test_that("Wilson interval rejects confidence one and covers boundaries", {
+  expect_error(
+    .wilson_interval(1L, 100L, confidence = 1),
+    "less than 1"
+  )
+  expect_error(
+    .wilson_interval(1L, 100L, confidence = 1.1),
+    "confidence"
+  )
+
+  empty <- .wilson_interval(0L, 0L, confidence = 0.95)
+  expect_true(all(is.na(empty)))
+
+  all_fail <- .wilson_interval(0L, 5L, confidence = 0)
+  expect_identical(unname(all_fail), c(0, 0))
+  expect_true(all(is.finite(all_fail)))
+
+  all_pass <- .wilson_interval(5L, 5L, confidence = 0.95)
+  expect_identical(unname(all_pass[["upper"]]), 1)
+  expect_lt(all_pass[["lower"]], 1)
+  expect_true(all(is.finite(all_pass)))
 })

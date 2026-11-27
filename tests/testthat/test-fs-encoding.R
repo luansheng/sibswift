@@ -10,8 +10,8 @@ test_that("non-ASCII identifiers survive the reader-to-reconstruction path", {
   strict <- read_genotype(tf, strict = TRUE)
   expect_identical(Encoding(rownames(legacy))[1L], "UTF-8")
   expect_identical(Encoding(rownames(strict))[1L], "UTF-8")
-  expect_no_error(suppressWarnings(sibswift_reconstruct_sibs(legacy, verbose = FALSE)))
-  expect_no_error(suppressWarnings(sibswift_reconstruct_sibs(strict, verbose = FALSE)))
+  expect_no_error(suppressWarnings(reconstruct_sibships(legacy, verbose = FALSE)))
+  expect_no_error(suppressWarnings(reconstruct_sibships(strict, verbose = FALSE)))
 
   # Latin-1 bytes: the legacy file format must be converted, not rejected.
   latin <- tempfile(fileext = ".csv")

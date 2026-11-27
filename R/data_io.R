@@ -12,6 +12,7 @@ NULL
 #'
 #' Check that a genotype matrix satisfies the sibswift object contract:
 #' unique sample IDs, unique marker IDs, and dosage encoding 0/1/2/NA.
+#' `NA` is the missing call; `NaN` is rejected.
 #'
 #' @param genotype A genotype matrix.
 #' @param arg Argument name used in error messages.
@@ -22,6 +23,13 @@ NULL
     mode = "numeric", min.rows = 1,
     min.cols = 1
   )
+
+  if (any(is.nan(genotype))) {
+    cli::cli_abort(c(
+      "{.arg {arg}} must not contain NaN.",
+      "i" = "Use NA for a missing genotype call."
+    ))
+  }
 
   sample_ids <- rownames(genotype)
   marker_ids <- colnames(genotype)
@@ -49,6 +57,15 @@ NULL
   }
 
   invisible(genotype)
+}
+
+# One individual's genotype vector with marker names retained. A base matrix
+# row extraction drops names when the matrix has exactly one marker; parent
+# genotype vectors must keep the marker axis even for a valid single-marker
+# input.
+.genotype_row <- function(genotype, individual_id) {
+  value <- genotype[individual_id, , drop = TRUE]
+  stats::setNames(unname(value), colnames(genotype))
 }
 
 #' Validate parent identifiers and family naming
@@ -666,94 +683,131 @@ NULL
   x
 }
 
+.read_genotype_header <- function(file, sep) {
+  header <- tryCatch(
+    data.table::fread(
+      file, sep = sep, header = FALSE, nrows = 1L,
+      colClasses = "character", stringsAsFactors = FALSE, na.strings = NULL,
+      strip.white = FALSE, check.names = FALSE, data.table = FALSE,
+      showProgress = FALSE
+    ),
+    error = function(e) {
+      cli::cli_abort("Cannot parse genotype header: {substr(conditionMessage(e), 1L, 240L)}")
+    }
+  )
+  if (nrow(header) != 1L || ncol(header) < 1L) {
+    cli::cli_abort("Genotype file does not contain a readable header row.")
+  }
+  unname(.strict_unquote(as.character(header[1L, ])))
+}
+
 .read_genotype_fields <- function(file, sep, header, strict) {
   if (strict) {
-    shape <- .validate_genotype_delimited_file(file, sep)
-    parser_warnings <- character()
-    parsed <- withCallingHandlers(
-      tryCatch(
-        data.table::fread(file, sep = sep, header = FALSE, skip = 0L, data.table = FALSE,
-                          colClasses = "character", na.strings = NULL, strip.white = FALSE,
-                          fill = FALSE, blank.lines.skip = FALSE, check.names = FALSE, showProgress = FALSE),
-        error = function(e) e
-      ),
-      warning = function(w) {
-        parser_warnings <<- c(parser_warnings, substr(conditionMessage(w), 1L, 240L))
-        invokeRestart("muffleWarning")
-      }
-    )
-    if (inherits(parsed, "error") || length(parser_warnings)) {
-      # fread cannot parse some valid RFC-4180 quoted fields (for example a
-      # field containing both a separator and an embedded newline). Fall back to
-      # base R only for those inputs; the byte validator still fixes the record
-      # shape. Aborting inside the warning handler would leave data.table's
-      # global fread session dirty for the next file.
-      fallback <- .strict_genotype_fallback(file, sep, shape)
-      if (is.null(fallback)) {
-        if (inherits(parsed, "error")) {
-          cli::cli_abort("Cannot parse strict genotype input: {substr(conditionMessage(parsed), 1L, 240L)}")
-        }
-        cli::cli_abort("Strict genotype parser warning: {parser_warnings[[1L]]}")
-      }
-      dat <- fallback
-    } else {
-      dat <- parsed
-    }
-    if (nrow(dat) != shape$records || ncol(dat) != shape$fields) {
-      cli::cli_abort("Strict genotype parser dimensions disagree with validated records.")
-    }
-    if (ncol(dat) < 2L || nrow(dat) <= as.integer(header)) {
-      cli::cli_abort("Genotype input requires at least one sample and one marker.")
-    }
-    dat[] <- lapply(dat, .sibswift_utf8)
-    # fread only recognizes an opening quote at the field start. The validator
-    # also treats whitespace followed by a quote as an opening quote, so strip
-    # that whitespace and the outer quotes here; inner whitespace in unquoted
-    # fields is preserved. Doubled escapes are decoded once below.
-    dat[] <- lapply(dat, .strict_unquote)
-    dat[] <- lapply(dat, function(x) gsub('""', '"', x, fixed = TRUE))
-    markers <- if (header) unname(as.character(dat[1L, -1L, drop = FALSE])) else names(dat)[-1L]
-    if (header) dat <- dat[-1L, , drop = FALSE]
-    return(list(ids = dat[[1L]], markers = markers, tokens = as.matrix(dat[, -1L, drop = FALSE]), values = NULL))
+    return(.read_genotype_strict_fields(file, sep, header))
   }
+  .read_genotype_default_fields(file, sep, header)
+}
 
-  # Default reader: let fread type the genotype columns and force only the ID
-  # column to character. This preserves the pre-0.4.0 performance profile.
-  first_name <- names(data.table::fread(
-    file,
-    sep = sep, header = header, nrows = 0L,
-    stringsAsFactors = FALSE, check.names = FALSE, data.table = FALSE
-  ))[[1L]]
+.read_genotype_strict_fields <- function(file, sep, header) {
+  shape <- .validate_genotype_delimited_file(file, sep)
+  parser_warnings <- character()
+  parsed <- withCallingHandlers(
+    tryCatch(
+      data.table::fread(file, sep = sep, header = FALSE, skip = 0L, data.table = FALSE,
+                        colClasses = "character", na.strings = NULL, strip.white = FALSE,
+                        fill = FALSE, blank.lines.skip = FALSE, check.names = FALSE, showProgress = FALSE),
+      error = function(e) e
+    ),
+    warning = function(w) {
+      parser_warnings <<- c(parser_warnings, substr(conditionMessage(w), 1L, 240L))
+      invokeRestart("muffleWarning")
+    }
+  )
+  if (inherits(parsed, "error") || length(parser_warnings)) {
+    # fread cannot parse some valid RFC-4180 quoted fields (for example a
+    # field containing both a separator and an embedded newline). Fall back to
+    # base R only for those inputs; the byte validator still fixes the record
+    # shape. Aborting inside the warning handler would leave data.table's
+    # global fread session dirty for the next file.
+    fallback <- .strict_genotype_fallback(file, sep, shape)
+    if (is.null(fallback)) {
+      if (inherits(parsed, "error")) {
+        cli::cli_abort("Cannot parse strict genotype input: {substr(conditionMessage(parsed), 1L, 240L)}")
+      }
+      cli::cli_abort("Strict genotype parser warning: {parser_warnings[[1L]]}")
+    }
+    dat <- fallback
+  } else {
+    dat <- parsed
+  }
+  if (nrow(dat) != shape$records || ncol(dat) != shape$fields) {
+    cli::cli_abort("Strict genotype parser dimensions disagree with validated records.")
+  }
+  if (ncol(dat) < 2L) {
+    cli::cli_abort("Genotype input requires at least one sample and one marker.")
+  }
+  if (nrow(dat) <= as.integer(header)) {
+    cli::cli_abort("Genotype file contains no sample rows.")
+  }
+  dat[] <- lapply(dat, .sibswift_utf8)
+  # fread only recognizes an opening quote at the field start. The validator
+  # also treats whitespace followed by a quote as an opening quote, so strip
+  # that whitespace and the outer quotes here; inner whitespace in unquoted
+  # fields is preserved. Doubled escapes are decoded once below.
+  dat[] <- lapply(dat, .strict_unquote)
+  dat[] <- lapply(dat, function(x) gsub('""', '"', x, fixed = TRUE))
+  markers <- if (header) unname(as.character(dat[1L, -1L, drop = FALSE])) else names(dat)[-1L]
+  if (header) dat <- dat[-1L, , drop = FALSE]
+  list(ids = dat[[1L]], markers = markers, tokens = as.matrix(dat[, -1L, drop = FALSE]), values = NULL)
+}
+
+.read_genotype_default_fields <- function(file, sep, header) {
+  # Let fread type the genotype columns and force only the ID column to
+  # character. A separate one-row read retains the header text even when a
+  # field is blank or literally "NA"; fread's typed read would otherwise
+  # repair the name to V2 or turn it into a missing value.
+  header_fields <- if (header) .read_genotype_header(file, sep) else NULL
   dat <- data.table::fread(file, sep = sep, header = header,
                           stringsAsFactors = FALSE, check.names = FALSE,
-                          colClasses = stats::setNames("character", first_name),
-                          na.strings = c("", "NA"), strip.white = TRUE,
+                          colClasses = list(character = 1L),
+                          na.strings = c("", "NA"), strip.white = FALSE,
                           data.table = FALSE)
   chr <- vapply(dat[, -1L, drop = FALSE], is.character, logical(1))
+  logical_cols <- vapply(dat[, -1L, drop = FALSE], is.logical, logical(1))
   ids <- .sibswift_utf8(dat[[1L]])
-  markers <- .sibswift_utf8(names(dat)[-1L])
-  if (any(chr)) {
+  markers <- if (header) {
+    .sibswift_utf8(header_fields[-1L])
+  } else {
+    .sibswift_utf8(names(dat)[-1L])
+  }
+  if (header && length(markers) != ncol(dat) - 1L) {
+    cli::cli_abort("Genotype header and data rows do not have the same number of fields.")
+  }
+  if (any(chr) || any(logical_cols)) {
     # A typed read cannot recover the original token text (and invalid bytes
     # can abort numeric coercion). Re-read as character for the diagnostic
     # warning; valid files stay on the fast typed path.
-    return(.read_genotype_chars(file, sep, header))
+    return(.read_genotype_chars(file, sep, header, markers = markers))
   }
   geno <- as.matrix(dat[, -1L, drop = FALSE])
   suppressWarnings(storage.mode(geno) <- "double")
   invalid <- !is.na(geno) & !geno %in% c(0, 1, 2)
   if (any(invalid) || any(is.nan(geno), na.rm = TRUE)) {
-    return(.read_genotype_chars(file, sep, header))
+    return(.read_genotype_chars(file, sep, header, markers = markers))
   }
   list(ids = ids, markers = markers, tokens = NULL, values = geno)
 }
 
-.read_genotype_chars <- function(file, sep, header) {
+.read_genotype_chars <- function(file, sep, header, markers = NULL) {
   char_dat <- data.table::fread(file, sep = sep, header = header,
                                stringsAsFactors = FALSE, check.names = FALSE,
-                               colClasses = "character", data.table = FALSE, strip.white = TRUE)
+                               colClasses = "character", data.table = FALSE, strip.white = FALSE)
   char_dat[] <- lapply(char_dat, .sibswift_utf8)
+  if (is.null(markers)) {
+    markers <- .sibswift_utf8(names(char_dat)[-1L])
+  }
   list(
-    ids = char_dat[[1L]], markers = names(char_dat)[-1L],
+    ids = char_dat[[1L]], markers = markers,
     tokens = as.matrix(char_dat[, -1L, drop = FALSE]), values = NULL
   )
 }
@@ -790,6 +844,82 @@ NULL
   alt
 }
 
+.validate_genotype_identifiers <- function(ids, markers) {
+  if (length(ids) == 0L) {
+    cli::cli_abort("Genotype file contains no sample rows.")
+  }
+  if (length(markers) == 0L) {
+    cli::cli_abort("Genotype file contains no marker columns.")
+  }
+  blank_ids <- is.na(ids) |
+    !nzchar(trimws(ids, whitespace = "[\\h\\v]"))
+  blank_markers <- is.na(markers) |
+    !nzchar(trimws(markers, whitespace = "[\\h\\v]"))
+  reserved_ids <- !is.na(ids) &
+    trimws(ids, whitespace = "[\\h\\v]") == "NA"
+  reserved_markers <- !is.na(markers) &
+    trimws(markers, whitespace = "[\\h\\v]") == "NA"
+  if (any(blank_ids) || any(reserved_ids) || anyDuplicated(ids)) {
+    cli::cli_abort(paste0(
+      "Genotype file must contain unique, non-missing individual IDs in the ",
+      "first column; blank or literal NA IDs are not allowed."
+    ))
+  }
+  if (is.null(markers) || any(blank_markers) || any(reserved_markers) ||
+      anyDuplicated(markers)) {
+    cli::cli_abort(
+      "Genotype file must contain unique, non-missing marker names; blank or literal NA header fields are not allowed."
+    )
+  }
+  invisible(NULL)
+}
+
+.genotype_values <- function(tokens, values, ids, markers, strict) {
+  if (is.null(tokens)) {
+    invalid <- !is.na(values) & !values %in% c(0, 1, 2)
+    if (any(invalid)) {
+      raw <- matrix(as.character(values), nrow(values), ncol(values))
+      details <- .genotype_token_details(raw, invalid, ids, markers)
+      cli::cli_warn(c(
+        "Genotype matrix contains values other than 0, 1, 2, or NA.",
+        "i" = "Non-standard values will be treated as missing.",
+        "x" = details
+      ))
+      values[invalid] <- NA_real_
+    }
+    return(as.integer(values))
+  }
+
+  normalized <- matrix(trimws(tokens, whitespace = "[\\h\\v]"), nrow(tokens), ncol(tokens))
+  missing <- is.na(normalized) | normalized %in% c("", "NA")
+  if (strict) {
+    invalid <- !missing & !normalized %in% c("0", "1", "2")
+    if (any(invalid)) {
+      # The details string is interpolated by cli glue on the next line.
+      details <- .genotype_token_details(tokens, invalid, ids, markers) # nolint: object_usage_linter.
+      cli::cli_abort(c("Genotype input contains invalid original tokens in strict mode.", "x" = "{details}"))
+    }
+    return(match(normalized, c("0", "1", "2")) - 1L)
+  }
+
+  values <- rep(NA_real_, length(normalized))
+  # Report failed parses and invalid dosages once, with their original fields.
+  values[!missing] <- withCallingHandlers(as.numeric(normalized[!missing]), warning = function(w) {
+    invokeRestart("muffleWarning")
+  })
+  invalid <- !missing & (is.na(values) | !values %in% c(0L, 1L, 2L))
+  if (any(invalid)) {
+    details <- .genotype_token_details(tokens, invalid, ids, markers)
+    cli::cli_warn(c(
+      "Genotype matrix contains values other than 0, 1, 2, or NA.",
+      "i" = "Non-standard values will be treated as missing.",
+      "x" = "{details}"
+    ))
+    values[invalid] <- NA_real_
+  }
+  as.integer(values)
+}
+
 #' Read genotype dosage matrix
 #'
 #' Read a genotype matrix in dosage format (0/1/2, NA for missing).
@@ -808,22 +938,30 @@ NULL
 #' Both modes accept uppercase `NA` and empty or whitespace-only genotype fields
 #' as missing. Surrounding genotype whitespace is allowed. The default mode also
 #' accepts numeric text such as `1.0` or `1e0`; nonmissing text such as `AA`,
-#' fractional dosages, and out-of-range values produce a bounded warning that
-#' identifies original values and their individual/marker positions.
+#' logical `TRUE`/`FALSE`, fractional dosages, and out-of-range values produce a
+#' bounded warning that identifies original values and their individual/marker
+#' positions. Logical values are never recoded as 1/0 dosage; the default mode
+#' stores them as missing after the warning, and strict mode rejects them.
 #'
 #' Strict mode accepts only the literal dosage strings `0`, `1`, and `2`, plus
 #' the missing forms above. It supports ordinary uncompressed CSV/TSV files with
 #' `sep = ","` or `sep = "\t"`, quoted fields, CRLF, and no final newline.
 #' An initial UTF-8 byte-order mark is recognized as encoding metadata.
-#' The first column's header can have any label. With `header = FALSE`, marker
-#' names retain the generated `V2`, `V3`, ... convention. Sample and marker IDs
-#' must be unique and nonblank; their original field values and order are
-#' preserved, including leading zeros and quoted delimiters. Doubled quote
-#' escapes in strict fields are decoded; the default reader retains its historical
-#' doubled-quote representation. Reconstruction preserves matrix IDs as supplied
-#' without decoding them again. This does not harmonize other table readers.
+#' The first column's header can have any label.
+#'
+#' Sample and marker identifiers are preserved as text in both modes. The
+#' default reader does not trim surrounding whitespace from identifiers and does
+#' not generate `V2`, `V3`, ... names for blank header fields. Blank identifiers,
+#' a literal header/ID `NA`, and duplicate identifiers are errors in both modes.
+#' With `header = FALSE`, marker names retain the generated `V2`, `V3`, ...
+#' convention. Both modes remove outer quote pairs from header fields. The
+#' default reader preserves doubled quote escapes, while strict mode decodes them.
+#' Reconstruction preserves matrix IDs as supplied without decoding them again.
+#' This does not harmonize other table readers.
+#' An empty file and a header without any sample row are errors in both modes.
 #' Malformed quoting, ragged records,
-#' embedded NUL bytes and parser repair/truncation warnings are errors.
+#' embedded NUL bytes and parser repair/truncation warnings are strict-mode
+#' errors.
 #'
 #' Strict record checking uses the compiled byte validator when the build
 #' provides it and an equivalent pure R validator otherwise. Set
@@ -857,68 +995,23 @@ read_genotype <- function(file, sep = ",", header = TRUE, strict = FALSE) {
   checkmate::assert_flag(header)
   checkmate::assert_flag(strict)
 
+  size <- file.info(file)$size
+  if (is.null(size) || is.na(size) || size == 0) {
+    cli::cli_abort("Genotype file is empty; expected a header and at least one sample row.")
+  }
+
   cli::cli_alert_info("Reading genotype file: {.file {file}}")
   fields <- .read_genotype_fields(file, sep, header, strict)
   ids <- fields$ids
   markers <- fields$markers
-  tokens <- fields$tokens
-  blank_ids <- is.na(ids) | ids == ""
-  blank_markers <- is.na(markers) | markers == ""
-  if (strict) {
-    blank_ids <- blank_ids | !nzchar(trimws(ids, whitespace = "[\\h\\v]"))
-    blank_markers <- blank_markers | !nzchar(trimws(markers, whitespace = "[\\h\\v]"))
-  }
-  if (any(blank_ids) || anyDuplicated(ids)) {
-    cli::cli_abort("Genotype file must contain unique, non-missing individual IDs in the first column.")
-  }
-  if (is.null(markers) || any(blank_markers) || anyDuplicated(markers)) {
-    cli::cli_abort("Genotype file must contain unique, non-missing marker names.")
-  }
-
-  if (!is.null(tokens)) {
-    normalized <- matrix(trimws(tokens, whitespace = "[\\h\\v]"), nrow(tokens), ncol(tokens))
-    missing <- is.na(normalized) | normalized %in% c("", "NA")
-    if (strict) {
-      invalid <- !missing & !normalized %in% c("0", "1", "2")
-      if (any(invalid)) {
-        # The details string is interpolated by cli glue on the next line.
-        details <- .genotype_token_details(tokens, invalid, ids, markers) # nolint: object_usage_linter.
-        cli::cli_abort(c("Genotype input contains invalid original tokens in strict mode.", "x" = "{details}"))
-      }
-      values <- match(normalized, c("0", "1", "2")) - 1L
-    } else {
-      values <- rep(NA_real_, length(normalized))
-      # Report failed parses and invalid dosages once, with their original fields.
-      values[!missing] <- withCallingHandlers(as.numeric(normalized[!missing]), warning = function(w) {
-        invokeRestart("muffleWarning")
-      })
-      invalid <- !missing & (is.na(values) | !values %in% c(0L, 1L, 2L))
-      if (any(invalid)) {
-        details <- .genotype_token_details(tokens, invalid, ids, markers)
-        cli::cli_warn(c(
-          "Genotype matrix contains values other than 0, 1, 2, or NA.",
-          "i" = "Non-standard values will be treated as missing.",
-          "x" = "{details}"
-        ))
-        values[invalid] <- NA_real_
-      }
-      values <- as.integer(values)
-    }
-  } else {
-    values <- fields$values
-    invalid <- !is.na(values) & !values %in% c(0, 1, 2)
-    if (any(invalid)) {
-      raw <- matrix(as.character(values), nrow(values), ncol(values))
-      details <- .genotype_token_details(raw, invalid, ids, markers)
-      cli::cli_warn(c(
-        "Genotype matrix contains values other than 0, 1, 2, or NA.",
-        "i" = "Non-standard values will be treated as missing.",
-        "x" = "{details}"
-      ))
-      values[invalid] <- NA_real_
-    }
-    values <- as.integer(values)
-  }
+  .validate_genotype_identifiers(ids, markers)
+  values <- .genotype_values(
+    tokens = fields$tokens,
+    values = fields$values,
+    ids = ids,
+    markers = markers,
+    strict = strict
+  )
   geno <- matrix(values, nrow = length(ids), ncol = length(markers), dimnames = list(ids, markers))
   storage.mode(geno) <- "integer"
   .validate_genotype_matrix(geno)
@@ -1470,10 +1563,10 @@ read_ref_sibs <- function(file, genotype_matrix, sep = ",") {
 #'   `true_ref_sib_labels`, and named `marker_blocks`.
 #' @family data-io
 #' @examples
-#' sim <- simulate_sibswift_data(n_families = 3, n_snps = 100)
+#' sim <- simulate_sibship_data(n_families = 3, n_snps = 100)
 #' str(sim, max.level = 1)
 #' @export
-simulate_sibswift_data <- function(n_families = 10, n_snps = 500,
+simulate_sibship_data <- function(n_families = 10, n_snps = 500,
                                n_offspring_per_family = 10,
                                n_ref_sibs_per_family = 2,
                                n_unknown = 5,

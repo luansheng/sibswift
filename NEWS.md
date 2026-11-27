@@ -1,35 +1,77 @@
-# Changes in version 0.4.0.9000 (development version)
+# Changes in version 0.5.0
 
 ## Breaking changes
 
 1. **Assignment controls**: Decision thresholds, special-evidence switches,
    sparse-family checks, and matrix storage are now supplied through the
-   validated `control` list in `sibswift_assign()`. The experimental
+   validated `control` list in `assign_families()`. The experimental
    `refinement`, `composite_score()`, and `sibswift_prototype_score()`
    interfaces were removed without compatibility aliases.
 
-2. **Reconstruction interface**: `sibswift_reconstruct_sibs()` replaces the
+2. **Reconstruction interface**: `reconstruct_sibships()` replaces the
    earlier experimental reconstruction interface. The old mating-system
    declaration, `"confirmed"` pair mode, and closure-policy controls were
    removed before release.
 
+3. **Public function names**: Fifteen exported functions were renamed so that
+   the public API describes the breeding and pedigree task rather than
+   repeating the package name. The old names are no longer exported and no
+   compatibility aliases are provided. S3 class names and result structures
+   are unchanged.
+
+   | Old name | New name |
+   |---|---|
+   | `sibswift_assign()` | `assign_families()` |
+   | `sibswift_check_references()` | `check_reference_records()` |
+   | `sibswift_detect_mode()` | `classify_assignment_mode()` |
+   | `sibswift_discover_parent_pairs()` | `discover_parent_pairs()` |
+   | `sibswift_estimate_marker_error()` | `estimate_marker_error()` |
+   | `sibswift_output_dictionary()` | `result_dictionary()` |
+   | `sibswift_parent_likelihood()` | `parentage_log_likelihood()` |
+   | `sibswift_parent_repair()` | `parent_repair_candidates()` |
+   | `sibswift_preflight()` | `assignment_preflight()` |
+   | `sibswift_reconstruct_sibs()` | `reconstruct_sibships()` |
+   | `sibswift_ref_sib_trust()` | `ref_sib_evidence()` |
+   | `sibswift_unknown_likelihood_ratio()` | `assignment_diagnostics()` |
+   | `simulate_sibswift_data()` | `simulate_sibship_data()` |
+   | `validate_sibswift_result()` | `validate_result_object()` |
+   | `write_sibswift_results()` | `write_result_tables()` |
+
+4. **Native C++ backends are required by default**: `"auto"` now means
+   "require the compiled implementation", not "use R when native is
+   unavailable". Candidate scoring, ordinary score kernels, FS
+   reduction/pair/split, and H3 `"auto"` stop with a toolchain-oriented error
+   when the required symbol or safe build is missing. Explicit `"R"` settings
+   and component options remain the pure-R numerical reference. After the
+   three-platform numerical matrix passed, H3 now defaults to `"auto"`; its
+   native request never falls back to R. The package still loads without the
+   native kernels; only the affected core analysis stops.
+
 ## New features
 
 1. **Offspring-only reconstruction**: Added
-   `sibswift_reconstruct_sibs()` for anonymous full-sib and direction-independent,
+   `reconstruct_sibships()` for anonymous full-sib and direction-independent,
    block-inferred shared-parent groups. Results include individual membership,
    FS and HS group tables, diagnostics, and optional FS, FS/HS, all-pair, or no
    pair tables.
 
 2. **Result access and export**: Assignment and reconstruction results have a
    versioned structure and package-version record. Typed `summary()` methods,
-   `validate_sibswift_result()`, UTF-8 CSV export, and
-   `sibswift_output_dictionary()` support inspection and reporting.
+   `validate_result_object()`, UTF-8 CSV export, and
+   `result_dictionary()` support inspection and reporting.
 
 3. **Strict genotype reading**: `read_genotype(strict = TRUE)` preserves
    identifiers and rejects malformed records instead of converting invalid
    values to missing genotypes. The legacy mode now warns before masking
    invalid dosages; both modes handle UTF-8 and legacy Latin-1 identifiers.
+
+4. **Discovery result contract**: `sibswift_parent_pair_discovery` results now
+   have a versioned structure, a typed `summary()`/`print()` layer,
+   `validate_result_object()` coverage, CSV export through
+   `write_result_tables()`, and `result_dictionary()` entries.
+   `CANDIDATE` and `UNCERTAIN` remain discovery statuses, not assignments or
+   pedigree confirmation; the discovery calculation and candidate ranking are
+   unchanged.
 
 ## Improvements
 
@@ -37,14 +79,101 @@
    `ref_sib_ibs()` and stored in `ibs_matrix`. The values are IBS similarity,
    not kinship coefficients; their numerical meaning is unchanged.
 
-2. **Native backend selection**: Automatic mode uses native acceleration only
-   when platform and numerical checks pass and otherwise uses an R reference
-   path. An explicit `"cpp"` request stops when the required native path is
-   unavailable rather than silently changing the requested computation.
+2. **Native backend selection**: Automatic mode requires the compiled native
+   implementation and stops with toolchain guidance when the symbol or safe
+   build is unavailable. Explicit `"R"` remains the pure-R reference.
+   R/C++ numerical parity is exercised in the test suite rather than by
+   runtime admission probes. FS reduction, split and pair admission no longer
+   requires an x86_64 Linux/glibc platform, a Clang rejection, a fixed
+   long-double width, `dlsym()`/`dladdr()`, a BLAS provider identity, a runtime
+   `dgemm` comparison, or a runtime floating-point state check.
 
 3. **Reconstruction controls**: `control$split_exact_max` separately bounds
    exhaustive binary splitting during family refinement, while
    `control$exact_max` retains its distinct family-partition limit.
+
+4. **Candidate kernel dispatch**: The candidate-scoring C++ kernel now follows
+   the classic R package pattern. It is called when its native symbol is
+   loaded and the package was compiled without relaxed floating-point
+   settings; ordinary scoring no longer runs numerical probes, reads the
+   shared-library path or metadata, or reads floating-point control state.
+   The package no longer writes or reads candidate/H3 install records, and
+   installation uses R's default shared-library handling. The single-candidate
+   and batch entries are still
+   compared with R's own `colSums()` byte for byte in the test suite. Both
+   `"auto"` and `"cpp"` stop when the symbol or safe build is unavailable;
+   `"R"` remains the silent pure-R reference.
+   `native_status$candidate` reports `requested`, `dispatch`, `eligible`,
+   `batch_eligible`, symbol and build-safety flags, reason, and run-scoped
+   call counts; querying it neither prompts nor changes counts.
+
+5. **H3 family-model dispatch**: H3 now calls its native entry when the symbol
+   is loaded, the build is floating-point safe, and the input dimensions are
+   legal. It no longer runs numerical probes, reads `matprod` or BLAS state,
+   re-checks floating-point controls during construction, or reads an install
+   record. The first stage, reused base blocks, the second stage and P13 are
+   compared with the pure R reference in the test suite, including different
+   `matprod` values. `"auto"`, `"assembly"` and `"full"` all stop with an
+   error when the native path is unavailable; `"auto"` no longer falls back to
+   R. `native_status$h3` reports `requested`, `dispatch`, `eligible`, symbol
+   and build-safety flags, reason, and run-scoped build counters. The default
+   is `"auto"` after the three-platform numerical matrix passed.
+
+6. **FS component admission and status**: Reconstruction requires the native
+   reduction, pair and split kernels under `"auto"`. All three checks are
+   evaluated and a missing or unsafe component stops the call with every
+   unavailable component named. Explicit `"R"` selects the pure-R reference.
+   `native_status` reports each component's eligibility, reason, dispatch and
+   actual call count without exposing runtime numerical-probe verdicts.
+
+7. **FS parallel workers**: `n_cores` accepts any positive whole number; the
+   actual worker count is bounded by closure tasks and the selected backend,
+   and remains 1 when there is no closure work. PSOCK workers resolve the same
+   native component selection as the calling process instead of depending on a
+   forked native pointer. Coordinate prefetch remains on the calling process
+   because its refinement payload is larger than the transfer it would save
+   over PSOCK.
+
+8. **Readable summaries and export preflight**: printing an assignment summary
+   now shows compact numeric lines instead of raw list structures.
+   `write_result_tables()` checks every export table before writing the first
+   CSV, so a later invalid table cannot leave an earlier partial export.
+
+9. **Zero-error diagnostics**: parent-pair discovery warns when
+   `error_rate = 0`. Zero-probability observations can produce `-Inf`, `Inf` or
+   `NA` gap diagnostics; these are arithmetic boundary values, not posterior
+   probabilities. Documentation explains the distinction.
+
+10. **Duplicate-screening limits**: preflight duplicate screening now records
+    `DUPLICATE_PANEL_TOO_SHORT` when the panel is smaller than
+    `min_duplicate_markers`, and `DUPLICATE_FINGERPRINT_MISSING_PATTERN` when
+    missing calls affect the fingerprint. Both are INFO issues; the normal
+    candidate table and status are unchanged, but an empty
+    `duplicate_candidates` table is not presented as proof of no duplicates.
+    The algorithm and threshold are unchanged.
+
+11. **Native error guidance**: assignment and discovery errors now print the
+    complete pure-R recipe: `backend = "R"` together with
+    `options(sibswift.candidate_kernel = "R", sibswift.score_backend = "R",
+    sibswift.h3_family_model = "r")`, so an unavailable native build does not
+    require three separate option discoveries. H3 input-contract failures with
+    empty axes or unaddressable dimensions now name the supported input and the
+    explicit `"r"` option instead of suggesting a toolchain reinstall. The
+    three-component FS admission is unchanged, including for `pairs = "none"`,
+    and is now stated in the documentation.
+
+12. **H3 ordinary build dispatch**: the H3 native family-model entry now also
+    runs for builds that do not carry the reference-check cache. The cached and
+    ordinary builds share the same input assembly and numerical kernel; the
+    ordinary public predictive path and registered-cross scoring path are
+    compared with the pure-R reference in the test suite, including optional
+    model fields and both `matprod` settings. The H3 default is `"auto"` after
+    completion of the three-platform numerical matrix.
+
+13. **Internal organization**: Reference-check, cross-block and predictive code
+    were split into focused modules without changing the public API or
+    numerical paths. Three obsolete internal `joint_*` helpers were removed
+    from the native translation unit.
 
 ## Bug fixes
 
@@ -53,7 +182,7 @@
    rejection reason. A strict run without eligible references can instead
    report `no_eligible_reference`; neither case identifies a full-sib family.
 
-2. **Frequency backgrounds**: `sibswift_parent_likelihood()` no longer uses
+2. **Frequency backgrounds**: `parentage_log_likelihood()` no longer uses
    test individuals to estimate a missing population-frequency background.
    It now requires external frequencies when no non-test records are available.
 
@@ -62,12 +191,55 @@
    inputs, and handle interrupts without attempting a late duplicate R
    computation. Public results and model formulas are unchanged.
 
+4. **QC empty results**: `qc_filter()` now stops when every individual would be
+   removed, instead of returning a zero-row genotype matrix as a successful
+   result.
+
+5. **Marker-error inputs**: `estimate_marker_error()` rejects duplicate
+   parent-family rows, duplicate reference-sibling IDs, factor ID columns and a
+   supplied `population_af` that contradicts observed reference dosages at
+   `0/1` boundaries. These records are no longer counted twice or interpreted
+   through factor integer codes.
+
+6. **Scoring and interval boundaries**: `mendelian_conflict()` and
+   `ref_sib_ibs()` reject missing or duplicate `test_ids`; the Wilson
+   calibration interval rejects `confidence >= 1`.
+
+7. **Windows check compatibility**: FS stage-1 fixture comparisons keep every
+   structural, group, evaluation and round field exact, with a documented
+   64-ULP contract for `DL` and `curve_DL` values that can differ through
+   platform libm/summation. Native FS reduction and split calls use registered
+   string entries rather than raw pointers. The README license link now
+   targets the official GPL-3 text.
+
+8. **macOS check compatibility**: The FS strict-floating-point probe is a
+   recursive Make variable, so it expands after R supplies `CXX`; the probe
+   result and `FS_FUSED_STRICT_BUILD=1` are applied to all three FS objects.
+   Coordinate fixture comparisons keep blocks, moves, decisions, stop reason
+   and final `DL` exact, with a documented 128-ULP contract only for each
+   move's intermediate `delta`. The platform acceptance runner sets
+   `NOT_CRAN=true` and allows only documented platform-inapplicable skips.
+
+9. **macOS parallel workers**: The fork backend is unavailable on macOS because
+   a forked R child can crash when Accelerate starts BLAS worker threads.
+   `"auto"` now uses PSOCK there, while an explicit `"fork"` request stops
+   before starting workers. Serial results, PSOCK results and all family
+   decisions are unchanged.
+
 ## Performance
 
-1. **Larger offspring-only analyses**: Reconstruction accepts up to 9,999
-   individuals when individual, working-memory, and requested-output checks
-   pass. Output-size checks occur before large public pair tables are
-   allocated, and large temporary matrices are released earlier.
+1. **Larger offspring-only analyses**: Reconstruction no longer applies a
+   fixed 9,999-individual ceiling or a default 8 GiB working-memory budget.
+   `control$max_individuals` is an optional user cap, and
+   `control$working_bytes` is an optional byte budget. When both are omitted,
+   the capacity estimate still checks R vector lengths and arithmetic
+   overflow, but no fixed development-machine budget is applied. A finite
+   budget still stops a request before the estimated working set exceeds it.
+   Removing the default budget does not reduce the estimated memory
+   requirement: internal pair matrices and the pair index remain quadratic
+   in the number of individuals. Output-size checks occur before large public
+   pair tables are allocated, and large temporary matrices are released
+   earlier.
 
 2. **Screened search**: `control$search = "screened"` provides a reduced
    candidate search using the same scores and confirmation rules. The default
@@ -92,10 +264,21 @@
    pair-level half-sib tests. Input assumptions and unresolved states are also
    explained.
 
+3. **Boundary and API status**: README, Roxygen and tutorials now describe
+   `NA` versus `NaN`, scalar `population_af` behaviour, zero-error `-Inf`/`Inf`/
+   `NA` diagnostics, the QC empty-result error, duplicate-ID rejection, the
+   `confidence < 1` interval rule, and the current typed-summary API boundary.
+   `tau_unsampled_bf` is explicitly marked as an uncalibrated development
+   placeholder.
+
+4. **Platform matrix**: README and the performance tutorial list only actually
+   exercised platforms. Linux x86_64 has focused development tests; macOS
+   arm64 and Windows are not marked as passed for this candidate.
+
 ## License
 
 1. **GPL-3**: Changed the package license from MIT to GPL-3, matching
-   `visPedigree`. The full license text is in `LICENSE.md`.
+   `visPedigree`. The package is licensed under GPL-3.
 
 # Changes in version 0.4.0
 

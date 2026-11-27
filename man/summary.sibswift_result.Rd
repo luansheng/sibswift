@@ -30,19 +30,23 @@ includes UNKNOWN controls and individuals whose evidence did not meet the
 assignment criteria; it is not an error rate, an exclusion count or proof
 of unrelatedness. \code{n_scored_families} counts candidate family columns in
 \code{score_matrix}, including registered families, \verb{VIRTUAL:} candidate crosses
-and \verb{LATENT:} nodes; it is not a registered-family count.
+and \verb{LATENT:} nodes; it is not a registered-family count. The print method
+shows compact \code{n}, missing/non-finite, quantile and range lines for the
+numeric evidence fields instead of printing raw summary lists.
 }
 \seealso{
 Other assignment: 
 \code{\link{.error_consistency}()},
+\code{\link{assign_families}()},
+\code{\link{assignment_diagnostics}()},
+\code{\link{check_reference_records}()},
+\code{\link{classify_assignment_mode}()},
+\code{\link{discover_parent_pairs}()},
+\code{\link{parent_repair_candidates}()},
+\code{\link{print.sibswift_parent_pair_discovery}()},
 \code{\link{print.sibswift_reference_check}()},
 \code{\link{print.sibswift_result}()},
-\code{\link{sibswift_assign}()},
-\code{\link{sibswift_check_references}()},
-\code{\link{sibswift_detect_mode}()},
-\code{\link{sibswift_discover_parent_pairs}()},
-\code{\link{sibswift_parent_repair}()},
-\code{\link{sibswift_ref_sib_trust}()},
-\code{\link{sibswift_unknown_likelihood_ratio}()}
+\code{\link{ref_sib_evidence}()},
+\code{\link{summary.sibswift_parent_pair_discovery}()}
 }
 \concept{assignment}

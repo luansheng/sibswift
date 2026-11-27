@@ -1,5 +1,13 @@
-.fs_capacity_max_individuals <- 9999L
-.fs_capacity_working_bytes <- 8 * 1024^3
+# R matrix dimensions and the native pair entry use signed 32-bit integers.
+# The pair matrices are n x n R vectors, so their cell count must also fit
+# R's long-vector limit (2^52 with long vectors; 2^31 - 1 without them).
+# These are layout limits, not an algorithm or cohort-policy ceiling.
+.fs_capacity_max_individuals <- .Machine$integer.max
+.fs_capacity_xlen_max <- if (.Machine$sizeof.pointer >= 8) 2^52 else .Machine$integer.max
+
+# No fixed development-machine byte budget. A finite `working_bytes` remains
+# an optional early refusal; `Inf` only removes that optional check.
+.fs_capacity_working_bytes <- Inf
 
 # Every component is checked before it contributes to the total: a finite
 # double that is not an exact integer is already beyond the range in which R
@@ -11,12 +19,28 @@
   value
 }
 
+# Vector and matrix lengths have a tighter representation limit than byte
+# estimates, which can exceed R_XLEN_T_MAX while still being exact doubles.
+.fs_capacity_length <- function(value, what) {
+  if (!is.finite(value) || value < 0 || value > .fs_capacity_xlen_max) {
+    cli::cli_abort(
+      "Capacity estimation exceeds R's vector length limit while computing {what}."
+    )
+  }
+  value
+}
+
 .fs_pair_count <- function(n) {
   n <- as.double(n)
-  .fs_capacity_value(n * (n - 1) / 2, "the number of unordered pairs")
+  value <- n * (n - 1) / 2
+  .fs_capacity_length(value, "the number of unordered pairs")
+  .fs_capacity_value(value, "the number of unordered pairs")
 }
 
 .fs_format_bytes <- function(bytes) {
+  if (is.infinite(bytes)) {
+    return("no fixed byte budget")
+  }
   units <- c("B", "KiB", "MiB", "GiB", "TiB")
   value <- as.double(bytes)
   unit <- 1L
@@ -47,6 +71,15 @@
   invisible(value)
 }
 
+.fs_capacity_assert_bytes <- function(value, message) {
+  if (!is.numeric(value) || length(value) != 1L || is.na(value) ||
+      value <= 0 ||
+      (!is.infinite(value) && (value != floor(value) || value > 2^53))) {
+    cli::cli_abort(message)
+  }
+  invisible(value)
+}
+
 .fs_capacity <- function(n, m, pairs = "fs",
                          max_individuals = .fs_capacity_max_individuals,
                          working_bytes = .fs_capacity_working_bytes,
@@ -63,15 +96,17 @@
   .fs_capacity_assert_count(
     max_individuals,
     paste0(
-      "`max_individuals` must be an integer in 1..",
-      .fs_capacity_max_individuals, "."
+      "`max_individuals` must be a positive whole number not exceeding ",
+      .Machine$integer.max, "."
     ),
-    upper = .fs_capacity_max_individuals
+    upper = .Machine$integer.max
   )
-  .fs_capacity_assert_count(
+  .fs_capacity_assert_bytes(
     working_bytes,
-    "`working_bytes` must be a positive whole number of bytes.",
-    upper = 2^53
+    paste0(
+      "`working_bytes` must be `Inf` or a positive whole number of bytes ",
+      "not exceeding 2^53."
+    )
   )
   .fs_capacity_assert_count(
     n_cores, "`n_cores` must be a positive whole number."
@@ -90,6 +125,14 @@
   n_d <- as.double(n)
   m_d <- as.double(m)
   pair_count <- .fs_pair_count(n_d)
+  pair_cells <- .fs_capacity_length(
+    n_d * n_d,
+    "internal pair-matrix cells"
+  )
+  stirling_cells <- .fs_capacity_length(
+    (n_d + 1) * (as.double(k_max) + 1),
+    "Stirling table cells"
+  )
   output_state <- switch(pairs,
     all = "upfront",
     none = "none",
@@ -97,6 +140,7 @@
     fs_hs = "deferred"
   )
   output_rows <- if (identical(pairs, "all")) pair_count else 0
+  .fs_capacity_length(output_rows, "emitted pair rows")
   per_row_bytes <- 2 * (as.double(id_bytes) + 8) + 56
   components <- c(
     genotype = .fs_capacity_value(
@@ -104,7 +148,7 @@
       "genotype working copies"
     ),
     pair_matrices = .fs_capacity_value(
-      4 * n_d * n_d * 8 + n_d * 8 + 256 * n_d * 8 + n_d * m_d,
+      4 * pair_cells * 8 + n_d * 8 + 256 * n_d * 8 + n_d * m_d,
       "internal pair matrices"
     ),
     pair_index = .fs_capacity_value(
@@ -116,8 +160,7 @@
       "emitted pair rows"
     ),
     stirling = .fs_capacity_value(
-      (n_d + 1) * (as.double(k_max) + 1) * 8 +
-        4 * (as.double(k_max) + 1) * 8,
+      stirling_cells * 8 + 4 * (as.double(k_max) + 1) * 8,
       "Stirling storage"
     ),
     diagnostics = .fs_capacity_value(
@@ -178,6 +221,7 @@
       rows < 0 || rows != floor(rows) || rows > 2^53) {
     cli::cli_abort("The realized pair-row count must be a non-negative whole number.")
   }
+  .fs_capacity_length(rows, "the realized pair-row count")
   output_bytes <- .fs_capacity_value(
     as.double(rows) * capacity$per_row_bytes,
     "realized pair output"
@@ -203,13 +247,20 @@
   if (!capacity$allowed) {
     budget_text <- .fs_format_bytes(capacity$working_bytes)
     estimate_text <- .fs_format_bytes(capacity$estimated_bytes)
+    bound_text <- if (identical(
+      capacity$max_individuals, .Machine$integer.max
+    )) {
+      "none (R layout limits apply)"
+    } else {
+      format(capacity$max_individuals, scientific = FALSE)
+    }
     cli::cli_abort(c(
       "The reconstruction request exceeds its capacity preflight.",
       "i" = paste0(
         "Requested: {capacity$n_individuals} individuals, ",
         "{capacity$n_markers} markers, pairs = \"{capacity$pairs}\"."
       ),
-      "i" = "Effective individual bound: {capacity$max_individuals}.",
+      "i" = paste0("Effective individual bound: ", bound_text, "."),
       "i" = paste0(
         "Working budget: ", budget_text, "; ",
         "estimated requirement: ", estimate_text, "."
@@ -217,8 +268,7 @@
       "i" = "Reason: {paste(capacity$reason, collapse = '; ')}.",
       "i" = paste0(
         "Reduce the cohort, marker count or pair output, or raise ",
-        "`control$working_bytes` or `control$max_individuals` within the ",
-        "documented ceiling."
+        "`control$working_bytes` or `control$max_individuals`."
       )
     ))
   }
@@ -236,7 +286,8 @@
   budget <- if (!is.null(block_eval_budget)) {
     as.integer(block_eval_budget)
   } else {
-    max(15000L, if (is.null(n)) 15000L else as.integer(20L * as.integer(n)))
+    target <- if (is.null(n)) 15000 else max(15000, 20 * as.double(n))
+    as.integer(min(target, .Machine$integer.max))
   }
   list(
     k_max = max(1024L, if (is.null(n)) 1024L else as.integer(n)),
@@ -261,9 +312,6 @@
 .fs_prepare_genotype <- function(genotype) {
   if (!is.matrix(genotype) || !typeof(genotype) %in% c("integer", "double")) {
     cli::cli_abort("`genotype` must be a numeric base matrix of dosages.")
-  }
-  if (any(is.nan(genotype))) {
-    cli::cli_abort("`genotype` must not contain NaN.")
   }
   rownames(genotype) <- .sibswift_utf8(rownames(genotype))
   colnames(genotype) <- .sibswift_utf8(colnames(genotype))
@@ -345,20 +393,22 @@
   .fs_capacity_assert_count(
     max_individuals,
     paste0(
-      "`control$max_individuals` must be an integer in 1..",
-      .fs_capacity_max_individuals, "."
+      "`control$max_individuals` must be a positive whole number not ",
+      "exceeding ", .Machine$integer.max, "."
     ),
-    upper = .fs_capacity_max_individuals
+    upper = .Machine$integer.max
   )
   working_bytes <- if ("working_bytes" %in% names(control)) {
     control$working_bytes
   } else {
     .fs_capacity_working_bytes
   }
-  .fs_capacity_assert_count(
+  .fs_capacity_assert_bytes(
     working_bytes,
-    "`control$working_bytes` must be a positive whole number of bytes.",
-    upper = 2^53
+    paste0(
+      "`control$working_bytes` must be `Inf` or a positive whole number ",
+      "of bytes not exceeding 2^53."
+    )
   )
   list(
     backend = backend,
@@ -830,24 +880,85 @@
   ), class = "sibswift_fs_reconstruction")
 }
 
+.fs_validate_n_cores <- function(n_cores) {
+  if (!is.numeric(n_cores) || length(n_cores) != 1L || !is.finite(n_cores) ||
+      n_cores < 1 || n_cores != floor(n_cores) ||
+      n_cores > .Machine$integer.max) {
+    cli::cli_abort("`n_cores` must be a positive whole number.")
+  }
+  invisible(n_cores)
+}
+
+.fs_reconstruct_core <- function(prepared, genotype) {
+  if (nrow(genotype) == 1L) {
+    return(list(
+      membership = data.frame(
+        individual_id = prepared$ids, fs_group_id = "",
+        hs_group_id = "", fs_status = "U", hs_status = "U"
+      ),
+      relations = character(), pair_index = .fs_pair_index(1L), reasons = "SINGLE_INDIVIDUAL",
+      blocks = list(), diagnostics = list(reason = "SINGLE_INDIVIDUAL", block_certificates = list())
+    ))
+  }
+  .fs_core(prepared$codes, prepared$p, prepared$ids, prepared$cfg)
+}
+
+.fs_finalize_reconstruction <- function(result, genotype, population_af, n_cores, verbose) {
+  if (nrow(genotype) >= 2L && nrow(result$fs_groups) == 0L && is.null(population_af)) {
+    cli::cli_warn(c(
+      "No full-sib group met the model acceptance criterion.",
+      "i" = paste0(
+        "This is not evidence that every individual is unrelated. ",
+        "Allele frequencies were estimated from the same offspring; ",
+        "for a single family or a small cohort, supply `population_af`."
+      )
+    ))
+  }
+  result$params$n_cores_requested <- as.integer(n_cores)
+  result$params$n_cores <- .parallel_workers_used()
+  validate_result_object(result)
+  if (verbose) {
+    cli::cli_inform(paste0(
+      "Model-accepted ", nrow(result$fs_groups),
+      " full-sib groups and ", nrow(result$hs_groups),
+      " block-inferred shared-parent groups."
+    ))
+  }
+  result
+}
+
+.fs_reconstruct_scope <- function(genotype, population_af, pairs, control, verbose, n_cores) {
+  prepared <- .fs_prepare(
+    genotype, population_af, control, pairs = pairs, n_cores = n_cores
+  )
+  prepared$cfg$closure_workers <- as.integer(n_cores)
+  if (verbose) {
+    cli::cli_inform("Reconstructing sibship groups for {nrow(genotype)} individuals.")
+  }
+  core <- .fs_reconstruct_core(prepared, genotype)
+  result <- .fs_public_result(prepared, core, pairs)
+  .fs_finalize_reconstruction(result, genotype, population_af, n_cores, verbose)
+}
+
 #' Reconstruct full-sib families and shared-parent groups
 #'
 #' Infer anonymous full-sib families and block-inferred, direction-independent
 #' shared-parent groups from same-generation offspring genotypes without
 #' registered parents or reference families. The R reference likelihood and
 #' minimum description length
-#' search are unchanged. Native reductions, whole-cohort pair lookup and exact
-#' splits are used only after capability checks and per-process C++-versus-R
-#' numerical probes pass; otherwise the documented backend policy chooses the
-#' pure-R reference path.
+#' search are unchanged. The default `"auto"` backend requires the native
+#' reduction, whole-cohort pair lookup and exact split kernels; a missing
+#' symbol or unsafe build stops the call with toolchain guidance. The explicit
+#' `"R"` backend selects the pure-R reference path.
 #'
 #' @param genotype Named numeric base matrix of dosages `0`, `1`, `2`, or `NA`,
 #'   with individuals in rows and markers in columns. Names must be unique and
-#'   nonblank. All-missing rows/columns, NaN and cohorts above
-#'   `control$max_individuals` (default 9999) error. Cohorts above 1024 are
-#'   accepted only when the capacity preflight fits the requested output and
-#'   working budget. The method supports diploid biallelic markers; validation
-#'   does not infer ploidy, clones or mating design.
+#'   nonblank. All-missing rows/columns, NaN and cohorts above a user-supplied
+#'   `control$max_individuals` error; without that optional cap, only the R
+#'   matrix and native integer layout limits apply. Cohorts above 1024 are
+#'   accepted when the capacity preflight fits the requested output and any
+#'   explicit byte budget. The method supports diploid biallelic markers;
+#'   validation does not infer ploidy, clones or mating design.
 #' @param population_af NULL, or a finite named numeric vector of
 #'   dosage-allele frequencies (the allele counted by dosage `2`) in `[0,1]`,
 #'   with exactly one value per marker and the marker names. Values are aligned
@@ -867,29 +978,40 @@
 #'   membership, family tables, diagnostics or internal pair scoring.
 #' @param control Named list accepting `exact_max` (integer in 0..9, default 7),
 #'   `split_exact_max` (0 to disable, or an integer in 4..16, default 16),
-#'   `block_eval_budget` (positive integer), `max_individuals` (integer in
-#'   1..9999, default 9999), `working_bytes` (positive whole number of bytes,
-#'   default `8 * 1024^3`), `search` (`"unscreened"` or `"screened"`), and
+#'   `block_eval_budget` (positive integer), `max_individuals` (optional
+#'   positive whole-number user cap; default none), `working_bytes` (optional
+#'   `Inf` or positive whole number of bytes; default `Inf`, no fixed budget),
+#'   `search` (`"unscreened"` or `"screened"`), and
 #'   `backend` (`"auto"`, `"cpp"` or `"R"`, default `"auto"`).
-#'   `backend = "auto"` admits the native reduction, pair and split kernels only
-#'   when their capability checks and C++-versus-R numerical probes pass, and
-#'   otherwise uses pure R with a warning that names the failed check and the
-#'   performance cost. `backend = "cpp"` makes all three native admissions
-#'   mandatory and stops with environment guidance if any check fails; it never
-#'   falls back to R. `backend = "R"` selects the pure-R reference for small
-#'   inputs, portability and numerical comparison. After a native computation
-#'   error no late duplicate R computation is attempted, including for a
-#'   working-memory refusal, hit-count overflow or failed probe.
-#'   `max_individuals` is a resource ceiling, not evidence that the ceiling
-#'   has been validated. `working_bytes` bounds the estimated new working set:
-#'   genotype copies, internal pair matrices, pair indices and relations,
-#'   Stirling storage, diagnostics and worker slices. `"all"` includes its
-#'   known full pair output in the pre-core check; `"none"` has no public pair
-#'   output; `"fs"` and `"fs_hs"` defer the unknown emitted rows and check
-#'   the exact output bytes after membership is known but before the public
-#'   table is allocated. A pre-core request that exceeds either bound stops
-#'   before those allocations; a deferred `"fs"`/`"fs_hs"` request can therefore
-#'   reject after inference, with the realized row count and estimate reported.
+#'   `backend = "auto"` requires the native reduction, pair and split kernels.
+#'   When any symbol is unavailable or the compile-time floating-point safety
+#'   check fails, the call stops and names every unavailable component; it does
+#'   not substitute the pure-R reference. `backend = "cpp"` has the same
+#'   required-native contract and gives the same toolchain-oriented error.
+#'   `backend = "R"` selects the pure-R reference for small inputs, portability
+#'   and numerical comparison. After a native computation error no late
+#'   duplicate R computation is attempted, including for a working-memory
+#'   refusal or hit-count overflow. The component admission is the same for
+#'   every `pairs` mode; even `pairs = "none"` requires the reduction, pair and
+#'   split kernels under `"auto"` and `"cpp"`, because the internal
+#'   pair-scoring contract is unchanged. A documented input-contract fallback
+#'   may still use R for that component after native admission; this is not a
+#'   missing-symbol or unsafe-build fallback.
+#'   `max_individuals` is an optional user ceiling, not evidence that the
+#'   ceiling has been validated; when omitted, only the R matrix and native
+#'   integer layout limits apply. `working_bytes` optionally bounds the
+#'   estimated new working set: genotype copies, internal pair matrices, pair
+#'   indices and relations, Stirling storage, diagnostics and worker slices.
+#'   Its default `Inf` removes the fixed development-machine budget but does
+#'   not reduce the estimate or the quadratic memory requirement; supply a
+#'   finite value for an early refusal. `"all"` includes its known full pair
+#'   output in the pre-core check; `"none"` has no public pair output; `"fs"`
+#'   and `"fs_hs"` defer the unknown emitted rows and check the exact output
+#'   bytes after membership is known but before the public table is allocated.
+#'   A pre-core request that exceeds a supplied bound or an R layout limit
+#'   stops before those allocations; a deferred `"fs"`/`"fs_hs"` request can
+#'   therefore reject after inference, with the realized row count and
+#'   estimate reported.
 #'   `exact_max` bounds full family-partition enumeration; it is
 #'   not a unified bound on every exponential search. `split_exact_max` bounds
 #'   the separate exhaustive binary split of a 4- to 16-member family during
@@ -912,11 +1034,14 @@
 #'   counts and individuals without a retained edge are reported in
 #'   `diagnostics$closure$pool_state`.
 #' @param verbose Scalar logical controlling workflow messages.
-#' @param n_cores Worker request for closure candidates only: 1, 2 or 4,
-#'   with default 2. It does not parallelize the whole function. The
-#'   actual count is capped by available candidates and never exceeds the request.
-#'   Fork is used where available; otherwise execution is serial. Nested worker
-#'   requests error before core work. Each call records its own actual maximum.
+#' @param n_cores Worker request for closure candidates only: any positive
+#'   whole number, with default 2. It does not parallelize the whole function.
+#'   The actual worker count is bounded by available candidates and the selected
+#'   parallel backend; with no closure tasks the recorded actual count is 1.
+#'   The `"auto"` backend uses fork on Unix except macOS and PSOCK on macOS and
+#'   Windows. Fork is unavailable on macOS because Accelerate can crash in a
+#'   forked child; explicitly requesting it there errors before core work.
+#'   Nested worker requests also error. Each call records its own actual maximum.
 #' @return A `sibswift_fs_reconstruction` object containing:
 #'   \item{schema_version}{Integer output-structure version (`1L`).}
 #'   \item{package_version}{Package version that produced the result.}
@@ -959,14 +1084,17 @@
 #'     serial fallback or when no closure work is needed. `reduction_backend`
 #'     reports the kernel that actually ran (`"cpp_fs_reduction"` or `"R"`);
 #'     `backend_requested` is the resolved control value. `native_status` records
-#'     the requested and dispatch backends, the admission reason, the certified
-#'     reproduction-profile result, any `auto` warning, the explicit OpenBLAS
-#'     `CORETYPE` environment value, the compile-time floating-point safety flag,
-#'     availability of optional inspection tools, the profile itself, and the
-#'     capability and numerical-probe results for reduction, pair and split. `capacity` records the
-#'     requested individuals/markers/output mode, effective individual bound,
-#'     byte budget, initial estimate and components, and whether output is
-#'     known up front, absent or deferred. Its `realized` entry records the
+#'     the requested and dispatch backends, the status reason, the certified
+#'     reproduction-profile result (diagnostic only), the legacy `warning`
+#'     field (NULL under the required-native contract), the compile-time
+#'     floating-point safety flag, each component's eligibility,
+#'     reason and dispatch, and the actual call counts. It does not expose
+#'     runtime numerical-probe verdicts. `capacity` records the
+#'     requested individuals/markers/output mode, effective individual bound
+#'     (the R integer maximum when no user cap is supplied), optional byte
+#'     budget (`Inf` when absent), initial estimate and components, and
+#'     whether output is known up front, absent or deferred. Its `realized`
+#'     entry records the
 #'     exact emitted rows, output bytes, estimate and phase for the public
 #'     pair table; for `"fs"` and `"fs_hs"` that check occurs after inference
 #'     and before table allocation. `k_max` and
@@ -977,8 +1105,8 @@
 #'   a `sibswift_reconstruction_summary` object with top-level schema/package
 #'   versions, individual and group counts, status counts, group sizes, stage
 #'   description lengths, the frequency source and requested/actual worker
-#'   counts. `validate_sibswift_result()` checks the structure, and
-#'   `write_sibswift_results()` exports its public tables.
+#'   counts. `validate_result_object()` checks the structure, and
+#'   `write_result_tables()` exports its public tables.
 #' @details
 #' Assumes HWE founders, Mendelian transmission, independent markers conditional
 #' on parents, genotype error/dropout 0.001 and a Stirling/label description
@@ -990,16 +1118,13 @@
 #' models. All-impossible models are uninformative. Margins are in log2 bits
 #' and are not posterior probabilities, confidence levels or error rates.
 #'
-#' Native admission is capability based. The reduction, pair and split kernels
-#' must pass strict build and floating-point checks and per-process C++-versus-R
-#' probes covering missing and fixed markers, threshold ties, signed zero,
-#' `NA`/`NaN`, partial blocks and boundary cohort sizes. Pair admission also
-#' requires one OpenBLAS provider for `dgemm_`, `dgemm_nt` and the OpenBLAS
-#' config/core/thread symbols, or a verified forwarding `libblas.so.3` wrapper
-#' whose dependency scope resolves to that same backend, and a single-threaded
-#' BLAS. The exact R 4.5.3/svn 89597 + GCC 13.3 + glibc 2.39 + verified
-#' OpenBLAS 0.3.26 profile is the certified reproduction profile for formal
-#' benchmarks, not the only capability gate. An explicit
+#' Native use is selected by symbol availability, a compile-time safe
+#' floating-point build, and the documented input contract. Runtime numerical
+#' probes, `dgemm` comparisons, dynamic-library digests, BLAS provider names and
+#' runtime floating-point state are not admission gates; their R/C++ numerical
+#' comparisons belong to the package tests. The exact R 4.5.3/svn 89597 +
+#' GCC 13.3 + glibc 2.39 profile is the certified reproduction profile for
+#' formal benchmarks and is diagnostic only. An explicit
 #' `OPENBLAS_CORETYPE=Cooperlake` record means the kernel was selected by the
 #' runtime environment; it is not evidence of natural CPU detection.
 #'
@@ -1040,14 +1165,17 @@
 #' with `pairs = "none"`; the requested `pairs` mode changes only the emitted
 #' pair table. `"all"` checks its known full output before core inference;
 #' `"none"` emits no public rows; `"fs"` and `"fs_hs"` check the exact emitted
-#' rows after inference and before allocating the public table. Either check
-#' stops when `control$max_individuals` or `control$working_bytes` is exceeded,
-#' so a deferred output request can reject after inference.
+#' rows after inference and before allocating the public table. A check stops
+#' when a user-supplied `control$max_individuals` or finite
+#' `control$working_bytes` is exceeded, so a deferred output request can reject
+#' after inference. When both are omitted, the estimate still enforces R vector
+#' length and arithmetic overflow limits, but no fixed development-machine
+#' budget is applied; the quadratic memory requirement is unchanged.
 #' Bounded search does not guarantee a global minimum. Current evidence is limited
 #' to small fixed-seed pedigrees, clean and stressed settings, and singleton
 #' broods. Other allele-frequency regimes and larger cohorts are not validated.
 #'
-#' Obsolete calls fail explicitly: use `sibswift_reconstruct_sibs()` instead of
+#' Obsolete calls fail explicitly: use `reconstruct_sibships()` instead of
 #' `sibswift_reconstruct_fs()`, `pairs = "fs_hs"` instead of `"confirmed"`,
 #' `control$search` instead of `control$closure_policy`, and `n_cores` instead of
 #' `control$closure_workers`. No mating-system declaration is accepted.
@@ -1057,67 +1185,29 @@
 #'   dimnames = list(c("offspring1", "offspring2"), c("SNP1", "SNP2"))
 #' )
 #' af <- c(SNP1 = 0.5, SNP2 = 0.5)
-#' fs <- sibswift_reconstruct_sibs(geno, af, pairs = "fs", verbose = FALSE)
-#' fs_hs <- sibswift_reconstruct_sibs(geno, af, pairs = "fs_hs", verbose = FALSE)
-#' membership_only <- sibswift_reconstruct_sibs(geno, af, pairs = "none", verbose = FALSE)
+#' fs <- reconstruct_sibships(geno, af, pairs = "fs", verbose = FALSE)
+#' fs_hs <- reconstruct_sibships(geno, af, pairs = "fs_hs", verbose = FALSE)
+#' membership_only <- reconstruct_sibships(geno, af, pairs = "none", verbose = FALSE)
 #' fs$membership
 #' fs_hs$pairs
 #' @export
-sibswift_reconstruct_sibs <- function(
+reconstruct_sibships <- function(
   genotype, population_af = NULL, pairs = "fs", control = list(), verbose = TRUE,
   n_cores = 2L
 ) {
-  if (!is.numeric(n_cores) || length(n_cores) != 1L || !is.finite(n_cores) ||
-      n_cores != floor(n_cores) || !n_cores %in% c(1L, 2L, 4L)) {
-    cli::cli_abort("`n_cores` must be 1, 2 or 4.")
-  }
+  .fs_validate_n_cores(n_cores)
   checkmate::assert_choice(pairs, c("fs", "fs_hs", "all", "none"))
   checkmate::assert_flag(verbose)
-  .parallel_guard(n_cores, "sibswift_reconstruct_sibs()")
+  .parallel_guard(n_cores, "reconstruct_sibships()")
   saved_workers <- .parallel_scope_begin(n_cores)
   on.exit(.parallel_scope_end(saved_workers), add = TRUE)
   backend <- .fs_backend_request(control)
-  .fs_fused_scope({
-    prepared <- .fs_prepare(
-      genotype, population_af, control, pairs = pairs, n_cores = n_cores
-    )
-    prepared$cfg$closure_workers <- as.integer(n_cores)
-    if (verbose) cli::cli_inform("Reconstructing sibship groups for {nrow(genotype)} individuals.")
-    if (nrow(genotype) == 1L) {
-      core <- list(
-        membership = data.frame(
-          individual_id = prepared$ids, fs_group_id = "",
-          hs_group_id = "", fs_status = "U", hs_status = "U"
-        ),
-        relations = character(), pair_index = .fs_pair_index(1L), reasons = "SINGLE_INDIVIDUAL",
-        blocks = list(), diagnostics = list(reason = "SINGLE_INDIVIDUAL", block_certificates = list())
-      )
-    } else {
-      core <- .fs_core(prepared$codes, prepared$p, prepared$ids, prepared$cfg)
-    }
-    result <- .fs_public_result(prepared, core, pairs)
-    if (nrow(genotype) >= 2L && nrow(result$fs_groups) == 0L && is.null(population_af)) {
-      cli::cli_warn(c(
-        "No full-sib group met the model acceptance criterion.",
-        "i" = paste0(
-          "This is not evidence that every individual is unrelated. ",
-          "Allele frequencies were estimated from the same offspring; ",
-          "for a single family or a small cohort, supply `population_af`."
-        )
-      ))
-    }
-    result$params$n_cores_requested <- as.integer(n_cores)
-    result$params$n_cores <- .parallel_workers_used()
-    validate_sibswift_result(result)
-    if (verbose) {
-      cli::cli_inform(paste0(
-        "Model-accepted ", nrow(result$fs_groups),
-        " full-sib groups and ", nrow(result$hs_groups),
-        " block-inferred shared-parent groups."
-      ))
-    }
-    result
-  }, backend = backend)
+  .fs_fused_scope(
+    .fs_reconstruct_scope(
+      genotype, population_af, pairs, control, verbose, n_cores
+    ),
+    backend = backend
+  )
 }
 
 .fs_schema2_result <- function(x) {
@@ -1126,7 +1216,7 @@ sibswift_reconstruct_sibs <- function(
     !is.null(x$hs_groups)
 }
 
-#' @rdname sibswift_reconstruct_sibs
+#' @rdname reconstruct_sibships
 #' @param x,object A `sibswift_fs_reconstruction` object.
 #' @param ... Additional arguments, currently unused.
 #' @export
@@ -1165,7 +1255,7 @@ print.sibswift_fs_reconstruction <- function(x, ...) {
   invisible(x)
 }
 
-#' @rdname sibswift_reconstruct_sibs
+#' @rdname reconstruct_sibships
 #' @export
 summary.sibswift_fs_reconstruction <- function(object, ...) {
   if (!is.null(object$schema_version) || .fs_schema2_result(object)) {
@@ -1208,7 +1298,7 @@ summary.sibswift_fs_reconstruction <- function(object, ...) {
   structure(result, class = "sibswift_reconstruction_summary")
 }
 
-#' @rdname sibswift_reconstruct_sibs
+#' @rdname reconstruct_sibships
 #' @export
 print.sibswift_reconstruction_summary <- function(x, ...) { # nolint: object_length_linter.
   # Genuine legacy summaries carry `n_groups`; schema-2 and current summaries

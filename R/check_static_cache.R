@@ -1,6 +1,6 @@
 # Static-block cache for the reference-sibling ref_check (design 10.5.8.2).
 #
-# One environment is created per `sibswift_check_references()` call and spans both
+# One environment is created per `check_reference_records()` call and spans both
 # passes of the reference-sibling ref_check. It holds the two blocks that do not
 # depend on a round's responsibility vector: the per-family base block and the
 # global reference-sibling table.

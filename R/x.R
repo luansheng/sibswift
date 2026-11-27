@@ -2,7 +2,7 @@
 # x.R — Mode-aware likelihood and robustness helpers for sibswift-X
 # ============================================================================
 
-#' Detect available sibswift-X assignment evidence per family
+#' Classify assignment evidence mode for candidate families
 #'
 #' Classify each candidate family into the strongest assignment mode supported
 #' by the available parents and reference siblings.
@@ -18,11 +18,11 @@
 #'   parent availability, reference-sibling count, and selected `mode`.
 #' @family assignment
 #' @examples
-#' sim <- simulate_sibswift_data(n_families = 2, n_snps = 50)
-#' mode <- sibswift_detect_mode(sim$genotype, sim$parents, sim$ref_sibs)
+#' sim <- simulate_sibship_data(n_families = 2, n_snps = 50)
+#' mode <- classify_assignment_mode(sim$genotype, sim$parents, sim$ref_sibs)
 #' mode$mode
 #' @export
-sibswift_detect_mode <- function(genotype = NULL, parents = NULL, ref_sibs = NULL) {
+classify_assignment_mode <- function(genotype = NULL, parents = NULL, ref_sibs = NULL) {
   if (!is.null(genotype)) {
     .validate_genotype_matrix(genotype)
   }
@@ -91,27 +91,29 @@ sibswift_detect_mode <- function(genotype = NULL, parents = NULL, ref_sibs = NUL
 #'   frequencies (the allele counted by dosage `2`), one value per marker in
 #'   `[0, 1]`. Named values are aligned by marker ID; unnamed values follow
 #'   marker column order. This is not the `reference_allele` or folded
-#'   minor-allele frequency. If `NULL`, frequencies are estimated from genotype
+#'   minor-allele frequency. An unnamed scalar is broadcast to every marker;
+#'   a named scalar is not broadcast and must name every marker or the call
+#'   errors. If `NULL`, frequencies are estimated from genotype
 #'   records **not** listed in `test_ids`; if no such reference record exists,
 #'   the call stops and requires `population_af`. Supplying `population_af` is
 #'   preferred when the reference sample is small or related. After QC, subset
 #'   by retained marker names.
-#' @param backend Computation backend. `"auto"` uses the compiled kernel when
-#'   available, `"R"` uses the reference implementation, and `"cpp"` requires
-#'   the compiled kernel. A build compiled with relaxed floating-point settings
-#'   (for example `-ffast-math`) is installable, but these numerical native
-#'   kernels are disabled: `"auto"` runs the R path and `"cpp"` stops with an
-#'   error.
+#' @param backend Computation backend. `"auto"` (the default) requires the
+#'   compiled kernel; `"cpp"` explicitly requests the same kernel; and `"R"`
+#'   selects the pure-R numerical reference. If the required symbol is not
+#'   loaded, the package was compiled with relaxed floating-point settings
+#'   (for example `-ffast-math`), or the native build is otherwise unavailable,
+#'   both `"auto"` and `"cpp"` stop with a toolchain-oriented error.
 #' @return A numeric matrix of log-likelihoods. Attributes
 #'   `effective_marker_count` and `parent_mode` store the number of markers used
 #'   and the family-level mode.
 #' @family scoring
 #' @examples
-#' sim <- simulate_sibswift_data(n_families = 2, n_snps = 50, error_rate = 0)
-#' ll <- sibswift_parent_likelihood(sim$genotype, sim$parents, error_rate = 0.001)
+#' sim <- simulate_sibship_data(n_families = 2, n_snps = 50, error_rate = 0)
+#' ll <- parentage_log_likelihood(sim$genotype, sim$parents, error_rate = 0.001)
 #' dim(ll)
 #' @export
-sibswift_parent_likelihood <- function(genotype, parents, test_ids = NULL,
+parentage_log_likelihood <- function(genotype, parents, test_ids = NULL,
                                    error_rate = 0.001,
                                    population_af = NULL,
                                    backend = c("auto", "R", "cpp")) {
@@ -223,6 +225,10 @@ sibswift_parent_likelihood <- function(genotype, parents, test_ids = NULL,
 #'   unknown model, use the default value zero.
 #' @return Data frame with top-1/top-2 families, score gap, background score,
 #'   and known-vs-unknown log-likelihood ratio.
+#' @details Top-k ranking follows `options(sibswift.score_backend = )`.
+#'   `"auto"` and `"cpp"` require the compiled top-k kernel; `"R"` selects the
+#'   pure-R ranking. A missing symbol or unsafe build stops under the required
+#'   settings instead of falling back to R.
 #' @family assignment
 #' @examples
 #' scores <- matrix(
@@ -231,9 +237,9 @@ sibswift_parent_likelihood <- function(genotype, parents, test_ids = NULL,
 #'   byrow = TRUE,
 #'   dimnames = list(c("T1", "T2"), c("FAM1", "FAM2"))
 #' )
-#' sibswift_unknown_likelihood_ratio(scores, background = 0)
+#' assignment_diagnostics(scores, background = 0)
 #' @export
-sibswift_unknown_likelihood_ratio <- function(score_mat, background = 0) { # nolint: object_length_linter.
+assignment_diagnostics <- function(score_mat, background = 0) { # nolint: object_length_linter.
   # The public API name is frozen; renaming it belongs to an interface change.
   checkmate::assert_matrix(score_mat, mode = "numeric", min.rows = 1, min.cols = 1)
   checkmate::assert_numeric(background, any.missing = FALSE, min.len = 1)
@@ -266,7 +272,8 @@ sibswift_unknown_likelihood_ratio <- function(score_mat, background = 0) { # nol
     stringsAsFactors = FALSE
   )
 
-  if (.native_kernel_available("topk_cpp", "auto", "top-k ranking")) {
+  rank_backend <- .score_backend("topk_cpp")
+  if (identical(rank_backend, "cpp")) {
     ranked <- .topk_indices_cpp(
       score_mat,
       colnames(score_mat),
@@ -331,7 +338,7 @@ sibswift_unknown_likelihood_ratio <- function(score_mat, background = 0) { # nol
 
 #' Check reference-sibling family-label trust with leave-one-out evidence
 #'
-#' Return the reference-sibling-level view of [sibswift_check_references()]. Each reference sibling is
+#' Return the reference-sibling-level view of [check_reference_records()]. Each reference sibling is
 #' excluded from the family model used to score it, and its recorded family,
 #' competing families, and the unknown background are normalized jointly.
 #'
@@ -342,39 +349,40 @@ sibswift_unknown_likelihood_ratio <- function(score_mat, background = 0) { # nol
 #' @param error_rate Scalar or marker-length vector of genotyping error rates.
 #' @param population_af Optional named numeric vector of dosage-allele
 #'   frequencies (the allele counted by dosage `2`), one value per marker,
-#'   in `[0, 1]`. This is not the `reference_allele` and not the folded
-#'   minor-allele frequency. When `NULL`, frequencies come from the supplied
-#'   parent and reference-sibling records. After QC, subset by retained marker
-#'   names.
+#'   in `[0, 1]`. An unnamed scalar is broadcast to every marker; a named
+#'   scalar is not broadcast and must name every marker or the call errors.
+#'   This is not the `reference_allele` and not the folded minor-allele
+#'   frequency. When `NULL`, frequencies come from the supplied parent and
+#'   reference-sibling records. After QC, subset by retained marker names.
 #' @param ref_sib_mislabel_prior Prior probability that a reference sibling's whole family
 #'   label is wrong or unknown.
 #' @param min_effective_markers Minimum effective markers for a decisive ref_check.
 #' @param n_cores Number of lanes to compute in, passed through to
-#'   [sibswift_check_references()]. `1L` (the default) runs the serial path; the
+#'   [check_reference_records()]. `1L` (the default) runs the serial path; the
 #'   reference check's own `params$n_cores` and `params$n_cores_requested` record the run.
-#'   As in [sibswift_assign()], a platform that can fork carries the work in forked
-#'   workers and one that cannot carries it in a socket cluster, and the backend
-#'   can be named with `options(sibswift.parallel_backend = )`. The ref_check refuses
+#'   As in [assign_families()], `"auto"` uses forked workers on Unix except
+#'   macOS and uses a socket cluster on macOS and Windows. The backend can be
+#'   named with `options(sibswift.parallel_backend = )`. The ref_check refuses
 #'   nested parallelism and does not detect outer parallelism; see
-#'   [sibswift_assign()] for the full note.
+#'   [assign_families()] for the full note.
 #' @return Data frame with leave-one-out family Bayes factors, posterior
 #'   probabilities, suggested labels, responsibilities, and ref_check statuses.
 #' @family assignment
 #' @examples
-#' sim <- simulate_sibswift_data(
+#' sim <- simulate_sibship_data(
 #'   n_families = 2, n_snps = 80, n_offspring_per_family = 4,
 #'   n_ref_sibs_per_family = 2, seed = 23
 #' )
-#' trust <- sibswift_ref_sib_trust(sim$genotype, sim$ref_sibs, sim$parents)
+#' trust <- ref_sib_evidence(sim$genotype, sim$ref_sibs, sim$parents)
 #' head(trust)
 #' @export
-sibswift_ref_sib_trust <- function(genotype, ref_sibs, parents = NULL,
+ref_sib_evidence <- function(genotype, ref_sibs, parents = NULL,
                               error_rate = 0.001, population_af = NULL,
                               ref_sib_mislabel_prior = 0.05,
                               min_effective_markers = 20L, n_cores = 1L) {
   checkmate::assert_count(n_cores, positive = TRUE)
-  .parallel_guard(n_cores, "sibswift_ref_sib_trust()")
-  ref_check <- sibswift_check_references(
+  .parallel_guard(n_cores, "ref_sib_evidence()")
+  ref_check <- check_reference_records(
     genotype = genotype,
     parents = parents,
     ref_sibs = ref_sibs,
@@ -404,10 +412,11 @@ sibswift_ref_sib_trust <- function(genotype, ref_sibs, parents = NULL,
 #'   truncated comparison cannot confirm the recorded pair.
 #' @param population_af Optional named numeric vector of dosage-allele
 #'   frequencies (the allele counted by dosage `2`), one value per marker,
-#'   in `[0, 1]`. This is not the `reference_allele` and not the folded
-#'   minor-allele frequency. When `NULL`, frequencies come from the supplied
-#'   parent and reference-sibling records. After QC, subset by retained marker
-#'   names.
+#'   in `[0, 1]`. An unnamed scalar is broadcast to every marker; a named
+#'   scalar is not broadcast and must name every marker or the call errors.
+#'   This is not the `reference_allele` and not the folded minor-allele
+#'   frequency. When `NULL`, frequencies come from the supplied parent and
+#'   reference-sibling records. After QC, subset by retained marker names.
 #' @param min_parent_support Minimum number of usable family members required
 #'   for a decisive parent ref_check.
 #' @param min_effective_markers Minimum effective markers required for each
@@ -417,16 +426,16 @@ sibswift_ref_sib_trust <- function(genotype, ref_sibs, parents = NULL,
 #' @return Data frame with recorded and alternative parent-pair evidence.
 #' @family assignment
 #' @examples
-#' sim <- simulate_sibswift_data(
+#' sim <- simulate_sibship_data(
 #'   n_families = 2, n_snps = 80, n_offspring_per_family = 4,
 #'   n_ref_sibs_per_family = 2, seed = 29
 #' )
 #' offspring <- grep("_OFF", rownames(sim$genotype), value = TRUE)
 #' members <- split(offspring, sim$true_labels[offspring])
-#' repair <- sibswift_parent_repair(sim$genotype, sim$parents, members)
+#' repair <- parent_repair_candidates(sim$genotype, sim$parents, members)
 #' head(repair)
 #' @export
-sibswift_parent_repair <- function(genotype, parents, family_members,
+parent_repair_candidates <- function(genotype, parents, family_members,
                                error_rate = 0.001,
                                max_parent_pairs = 10000,
                                population_af = NULL,
@@ -671,7 +680,7 @@ sibswift_parent_repair <- function(genotype, parents, family_members,
   if (!parent_id %in% rownames(genotype)) {
     cli::cli_abort("Parent {.val {parent_id}} not found in genotype matrix.")
   }
-  genotype[parent_id, ]
+  .genotype_row(genotype, parent_id)
 }
 
 .align_optional_genotype <- function(parent_geno, genotype, arg) {
@@ -799,12 +808,18 @@ sibswift_parent_repair <- function(genotype, parents, family_members,
 }
 
 .normalize_marker_vector <- function(x, n_markers, arg, lower, upper,
-                                          marker_ids = NULL) {
+                                          marker_ids = NULL,
+                                          allow_named_scalar = TRUE) {
   checkmate::assert_numeric(x, any.missing = FALSE, min.len = 1)
-  if (length(x) == 1) {
+  if (length(x) == 1L && (is.null(names(x)) || allow_named_scalar)) {
     x <- rep(unname(x), n_markers)
-  }
-  if (length(x) != n_markers) {
+  } else if (length(x) != n_markers) {
+    if (length(x) == 1L) {
+      cli::cli_abort(c(
+        "A named {.arg {arg}} scalar cannot be broadcast across markers.",
+        "i" = "Supply one value per marker, or use an unnamed scalar for a common value."
+      ))
+    }
     cli::cli_abort("{.arg {arg}} must be a scalar or have one value per marker.")
   }
   if (!is.null(names(x)) && !is.null(marker_ids)) {
@@ -835,7 +850,8 @@ sibswift_parent_repair <- function(genotype, parents, family_members,
     "population_af",
     lower = 0,
     upper = 1 + .Machine$double.eps,
-    marker_ids = colnames(genotype)
+    marker_ids = colnames(genotype),
+    allow_named_scalar = FALSE
   )
   pmin(pmax(af, 0), 1)
 }
@@ -899,6 +915,9 @@ sibswift_parent_repair <- function(genotype, parents, family_members,
   weights <- weights[valid]
   ord <- order(scores, decreasing = TRUE)
   keep <- ord[seq_len(min(top_r, length(ord)))]
+  if (sum(weights[keep]) <= 0) {
+    return(NA_real_)
+  }
   stats::weighted.mean(scores[keep], weights[keep])
 }
 

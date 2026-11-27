@@ -28,7 +28,7 @@ could have produced the test offspring. A **candidate-parent catalog** lists
 all typed, role-compatible parents, including parents that are not registered
 in a current family.
 
-`sibswift_assign(candidate_parents = ...)` uses that catalog in two ways:
+`assign_families(candidate_parents = ...)` uses that catalog in two ways:
 
 - an unregistered sire-by-dam combination is a **new-cross candidate** (X);
 - a zero-parent family with exactly one typed candidate parent can produce a
@@ -50,7 +50,7 @@ remove `FAM004` from the registered tables, making its true parents available
 only through the candidate catalog.
 
 ```{r simulate}
-sim <- simulate_sibswift_data(
+sim <- simulate_sibship_data(
   n_families = 4,
   n_snps = 300,
   n_offspring_per_family = 4,
@@ -101,13 +101,13 @@ unregistered cross.
 parents_reg <- sim$parents[sim$parents$family_id != "FAM004", ]
 ref_sibs_reg <- sim$ref_sibs[sim$ref_sibs$family_id != "FAM004", ]
 
-error_fit_x <- sibswift_estimate_marker_error(
+error_fit_x <- estimate_marker_error(
   genotype = sim$genotype,
   parents = parents_reg,
   ref_sibs = ref_sibs_reg
 )
 
-check_x <- sibswift_check_references(
+check_x <- check_reference_records(
   genotype = sim$genotype,
   parents = parents_reg,
   ref_sibs = ref_sibs_reg,
@@ -128,7 +128,7 @@ The check sees three registered families. The fourth family is absent from the
 registered table, but its true parents remain in the candidate catalog.
 
 ```{r x-assign}
-fit_x <- sibswift_assign(genotype = sim$genotype, parents = parents_reg, ref_sibs = ref_sibs_reg,
+fit_x <- assign_families(genotype = sim$genotype, parents = parents_reg, ref_sibs = ref_sibs_reg,
          test_ids = test_ids, candidate_parents = catalog, reference_check = check_x,
          error_rate = error_fit_x$marker_error, backend = "auto", control = list(
            min_effective_markers = 20L, cluster_self_only = FALSE,
@@ -217,13 +217,13 @@ catalog_file_l <- tempfile(fileext = ".csv")
 write.csv(roles_l, catalog_file_l, row.names = FALSE)
 catalog_l <- read_candidate_parents(catalog_file_l, sim$genotype)
 
-error_fit_l <- sibswift_estimate_marker_error(
+error_fit_l <- estimate_marker_error(
   genotype = sim$genotype,
   parents = parents_l,
   ref_sibs = sim$ref_sibs
 )
 
-check_l <- sibswift_check_references(
+check_l <- check_reference_records(
   genotype = sim$genotype,
   parents = parents_l,
   ref_sibs = sim$ref_sibs,
@@ -244,7 +244,7 @@ check_l$families[, c(
 parent slot; `DAM004` is deliberately absent from this roster.
 
 ```{r l-assign}
-fit_l <- sibswift_assign(genotype = sim$genotype, parents = parents_l, ref_sibs = sim$
+fit_l <- assign_families(genotype = sim$genotype, parents = parents_l, ref_sibs = sim$
            ref_sibs, test_ids = test_ids, candidate_parents = catalog_l,
          reference_check = check_l, error_rate = error_fit_l$marker_error, backend = "auto",
          control = list(min_effective_markers = 20L, cluster_self_only = FALSE,
@@ -286,7 +286,7 @@ the assigned tests must co-cluster with the single reference sibling, and the re
 explicitly labelled as cluster-self-only evidence.
 
 ```{r cso-reference}
-sim_cso <- simulate_sibswift_data(
+sim_cso <- simulate_sibship_data(
   n_families = 4,
   n_snps = 300,
   n_offspring_per_family = 5,
@@ -313,13 +313,13 @@ test_ids_cso <- c(
   grep("^UNKNOWN", rownames(sim_cso$genotype), value = TRUE)
 )
 
-error_fit_cso <- sibswift_estimate_marker_error(
+error_fit_cso <- estimate_marker_error(
   genotype = sim_cso$genotype,
   parents = parents_cso,
   ref_sibs = ref_sibs_cso
 )
 
-check_cso <- sibswift_check_references(
+check_cso <- check_reference_records(
   genotype = sim_cso$genotype,
   parents = parents_cso,
   ref_sibs = ref_sibs_cso,
@@ -339,7 +339,7 @@ check_cso$families[, c(
 cluster-self-only route is requested explicitly:
 
 ```{r cso-assign}
-fit_cso <- sibswift_assign(genotype = sim_cso$genotype, parents = parents_cso, ref_sibs = ref_sibs_cso,
+fit_cso <- assign_families(genotype = sim_cso$genotype, parents = parents_cso, ref_sibs = ref_sibs_cso,
            test_ids = test_ids_cso, reference_check = check_cso, error_rate = error_fit_cso$
              marker_error, backend = "auto", control = list(min_effective_markers = 20L,
              cluster_self_only = TRUE, single_parent_cluster_check = FALSE))
@@ -381,13 +381,13 @@ parents_1p1o[parents_1p1o$family_id == "FAM001", "dam_id"] <- NA
 
 ref_sibs_1p1o <- ref_sibs_cso
 
-error_fit_1p1o <- sibswift_estimate_marker_error(
+error_fit_1p1o <- estimate_marker_error(
   genotype = sim_cso$genotype,
   parents = parents_1p1o,
   ref_sibs = ref_sibs_1p1o
 )
 
-check_1p1o <- sibswift_check_references(
+check_1p1o <- check_reference_records(
   genotype = sim_cso$genotype,
   parents = parents_1p1o,
   ref_sibs = ref_sibs_1p1o,
@@ -404,7 +404,7 @@ check_1p1o$families[, c(
 ```
 
 ```{r 1p1o-assign}
-fit_1p1o <- sibswift_assign(genotype = sim_cso$genotype, parents = parents_1p1o, ref_sibs = ref_sibs_1p1o,
+fit_1p1o <- assign_families(genotype = sim_cso$genotype, parents = parents_1p1o, ref_sibs = ref_sibs_1p1o,
             test_ids = test_ids_cso, reference_check = check_1p1o, error_rate = error_fit_1p1o$
               marker_error, backend = "auto", control = list(min_effective_markers = 20L,
               cluster_self_only = FALSE, single_parent_cluster_check = TRUE,

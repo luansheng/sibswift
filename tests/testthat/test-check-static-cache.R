@@ -1,7 +1,7 @@
 # ============================================================================
 # test-ref_check-static-cache.R -- section B of the reference check rebuild governance
 # (design sibswift-X section 10.5.8.2): the two static blocks of the reference-sibling ref_check
-# are built once per `sibswift_check_references()` call and read back while their
+# are built once per `check_reference_records()` call and read back while their
 # keys hold. The matrix is rows 6-12 of section 10.5.8.7; row 19 (the PSOCK
 # dispatch closure) is here too because the closure is built on this path.
 #
@@ -20,7 +20,7 @@
                             n_offspring_per_family = 3L,
                             n_ref_sibs_per_family = 2L,
                             parent_error_rate = 0, seed = 90909L) {
-  simulate_sibswift_data(
+  simulate_sibship_data(
     n_families = n_families,
     n_snps = n_snps,
     n_offspring_per_family = n_offspring_per_family,
@@ -58,17 +58,21 @@
                           ref_sib_contamination = comp$ref_sib_contamination,
                           family_ids = comp$family_ids,
                           ref_sibs = comp$ref_sibs) {
-  .build_family_models(
-    genotype = comp$genotype,
-    parent_entries = parent_entries,
-    ref_sib_table = ref_sibs,
-    family_ids = family_ids,
-    population_af = population_af,
-    error_rate = error_rate,
-    ref_sib_contamination = ref_sib_contamination,
-    return_log_state = TRUE,
-    static_cache = static_cache
-  )
+  # These tests instrument the pure-R helpers and their cache counters. Native
+  # cached builds are covered separately in the H3 model tests.
+  withr::with_options(list(sibswift.h3_family_model = "r"), {
+    .build_family_models(
+      genotype = comp$genotype,
+      parent_entries = parent_entries,
+      ref_sib_table = ref_sibs,
+      family_ids = family_ids,
+      population_af = population_af,
+      error_rate = error_rate,
+      ref_sib_contamination = ref_sib_contamination,
+      return_log_state = TRUE,
+      static_cache = static_cache
+    )
+  })
 }
 
 .static_change_sire <- function(parent_entries, family_id) {
@@ -590,14 +594,14 @@ test_that("the two ref_check passes share one cache and match the uncached ref_c
     }
   )
 
-  on <- suppressMessages(sibswift_check_references(
+  on <- suppressMessages(check_reference_records(
     sim$genotype, sim$parents, sim$ref_sibs,
     min_effective_markers = 10, max_iter = 5
   ))
   expect_identical(counter$passes, 2L)
 
   off <- testthat::with_mocked_bindings(
-    suppressMessages(sibswift_check_references(
+    suppressMessages(check_reference_records(
       sim$genotype, sim$parents, sim$ref_sibs,
       min_effective_markers = 10, max_iter = 5
     )),
@@ -608,6 +612,7 @@ test_that("the two ref_check passes share one cache and match the uncached ref_c
 })
 
 test_that("the second pass rebuilds exactly the bases whose parent genotypes changed", {
+  withr::local_options(list(sibswift.h3_family_model = "r"))
   sim <- .static_fixture(n_snps = 120L, parent_error_rate = 0.5, seed = 17L)
   comp <- .static_components(sim)
   counts <- .static_counts()
@@ -625,7 +630,7 @@ test_that("the second pass rebuilds exactly the bases whose parent genotypes cha
     .package = test_pkg_name()
   )
 
-  invisible(suppressMessages(sibswift_check_references(
+  invisible(suppressMessages(check_reference_records(
     sim$genotype, sim$parents, sim$ref_sibs,
     min_effective_markers = 10, max_iter = 5
   )))

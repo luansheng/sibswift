@@ -3,7 +3,7 @@
 # ============================================================================
 
 test_that("mendelian_conflict returns correct dimensions", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 3, n_snps = 100,
     n_offspring_per_family = 5,
     n_ref_sibs_per_family = 2,
@@ -30,7 +30,7 @@ test_that("mendelian_conflict returns correct dimensions", {
 })
 
 test_that("true offspring have low conflict with own family", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 3, n_snps = 200,
     n_offspring_per_family = 5,
     n_ref_sibs_per_family = 2,
@@ -52,7 +52,7 @@ test_that("true offspring have low conflict with own family", {
 })
 
 test_that("mendelian_conflict reports unavailable parents as unscorable", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 40,
     n_offspring_per_family = 2,
@@ -66,7 +66,7 @@ test_that("mendelian_conflict reports unavailable parents as unscorable", {
   parents[[1L]]$dam_geno[] <- NA_real_
   normalized <- .normalize_parents(parents, sim$genotype)
   expect_null(normalized[[1L]]$dam_geno)
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     parents,
     sim$ref_sibs,
@@ -85,4 +85,78 @@ test_that("mendelian_conflict reports unavailable parents as unscorable", {
       )
     }
   }
+})
+
+test_that("zero-weight reference families give NA in both IBS backends", {
+  genotype <- matrix(
+    c(
+      0, 0,
+      0, 0,
+      0, 1,
+      2, 2,
+      1, 0
+    ),
+    nrow = 5, byrow = TRUE,
+    dimnames = list(c("T1", "Z1", "Z2", "P1", "T2"), c("M1", "M2"))
+  )
+  ref_sibs_df <- data.frame(
+    individual_id = c("Z1", "Z2", "P1"),
+    family_id = c("ZERO", "ZERO", "POS"),
+    weight = c(0, 0, 1),
+    stringsAsFactors = FALSE
+  )
+  ref_sibs <- make_ref_sibs_object(genotype, ref_sibs_df)
+
+  pure <- ref_sib_ibs(
+    genotype, ref_sibs, c("T1", "T2"), backend = "R"
+  )
+  compiled <- ref_sib_ibs(
+    genotype, ref_sibs, c("T1", "T2"), backend = "cpp"
+  )
+
+  expect_true(all(is.na(pure[, "ZERO"])))
+  expect_true(all(is.na(compiled[, "ZERO"])))
+  expect_false(any(is.nan(pure)))
+  expect_false(any(is.nan(compiled)))
+  expect_identical(is.na(compiled), is.na(pure))
+  expect_equal(compiled, pure, tolerance = 1e-12, ignore_attr = TRUE)
+})
+
+test_that("scoring helpers reject missing and duplicate test IDs", {
+  sim <- simulate_sibship_data(
+    n_families = 2, n_snps = 40,
+    n_offspring_per_family = 2,
+    n_ref_sibs_per_family = 1,
+    n_unknown = 0, seed = 51
+  )
+  parents <- make_parents_object(sim$genotype, sim$parents)
+  ref_sibs <- make_ref_sibs_object(sim$genotype, sim$ref_sibs)
+  test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
+
+  expect_error(
+    mendelian_conflict(
+      sim$genotype, parents, test_ids = NA_character_, backend = "R"
+    ),
+    "missing|Missing"
+  )
+  expect_error(
+    mendelian_conflict(
+      sim$genotype, parents, test_ids = rep(test_ids[[1L]], 2L),
+      backend = "R"
+    ),
+    "unique|Unique|duplicated"
+  )
+  expect_error(
+    ref_sib_ibs(
+      sim$genotype, ref_sibs, test_ids = NA_character_, backend = "R"
+    ),
+    "missing|Missing"
+  )
+  expect_error(
+    ref_sib_ibs(
+      sim$genotype, ref_sibs, test_ids = rep(test_ids[[1L]], 2L),
+      backend = "R"
+    ),
+    "unique|Unique|duplicated"
+  )
 })

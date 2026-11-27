@@ -202,7 +202,7 @@ expect_prepared_candidate_ids <- function(id_type) {
 
 expect_discovery_id_lookup <- function(id_type) {
   fixture <- coerced_parent_pair_fixture(id_type)
-  result <- sibswift_discover_parent_pairs( # nolint: object_usage_linter.
+  result <- discover_parent_pairs( # nolint: object_usage_linter.
     genotype = fixture$genotype,
     candidate_parents = fixture$candidates,
     test_ids = "900",
@@ -531,6 +531,13 @@ test_that("frequency vectors reject misaligned or invalid values", {
       population_af = c(M1 = 0.1, M1 = 0.2, M2 = 0.3, M3 = 0.4, M4 = 0.5)
     ),
     "unique, non-missing marker names"
+  )
+  expect_error(
+    .prepare_parent_pair_input(
+      genotype, candidates,
+      population_af = c(M1 = 0.25)
+    ),
+    "named .*population_af.*scalar"
   )
   expect_error(
     .prepare_parent_pair_input(

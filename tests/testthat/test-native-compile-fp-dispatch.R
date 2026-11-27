@@ -1,7 +1,7 @@
-# Compile-FP false dispatch: auto must reach R, explicit native must stop.
+# Compile-FP false dispatch: auto requires C++; explicit R remains available.
 
 .fp_dispatch_fixture <- function(seed = 20261122L, n_snps = 40L) {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2L,
     n_snps = n_snps,
     n_offspring_per_family = 3L,
@@ -28,17 +28,20 @@
   )
 }
 
-test_that("relaxed-FP builds route public scoring routes to R", {
+test_that("unsafe builds stop public scoring routes while explicit R remains", {
   .fp_dispatch_off()
   fixture <- .fp_dispatch_fixture()
 
   reference <- mendelian_conflict(
     fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "R"
   )
-  automatic <- mendelian_conflict(
-    fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "auto"
+  expect_true(is.matrix(reference))
+  expect_error(
+    mendelian_conflict(
+      fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "auto"
+    ),
+    "relaxed floating-point"
   )
-  expect_identical(automatic, reference)
   expect_error(
     mendelian_conflict(
       fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "cpp"
@@ -49,10 +52,13 @@ test_that("relaxed-FP builds route public scoring routes to R", {
   reference <- ref_sib_ibs(
     fixture$sim$genotype, fixture$ref_sibs, fixture$test_ids, backend = "R"
   )
-  automatic <- ref_sib_ibs(
-    fixture$sim$genotype, fixture$ref_sibs, fixture$test_ids, backend = "auto"
+  expect_true(is.matrix(reference))
+  expect_error(
+    ref_sib_ibs(
+      fixture$sim$genotype, fixture$ref_sibs, fixture$test_ids, backend = "auto"
+    ),
+    "relaxed floating-point"
   )
-  expect_identical(automatic, reference)
   expect_error(
     ref_sib_ibs(
       fixture$sim$genotype, fixture$ref_sibs, fixture$test_ids, backend = "cpp"
@@ -60,24 +66,28 @@ test_that("relaxed-FP builds route public scoring routes to R", {
     "relaxed floating-point"
   )
 
-  reference <- sibswift_parent_likelihood(
+  reference <- parentage_log_likelihood(
     fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "R"
   )
-  automatic <- sibswift_parent_likelihood(
-    fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "auto"
-  )
-  expect_identical(automatic, reference)
+  expect_true(is.matrix(reference))
   expect_error(
-    sibswift_parent_likelihood(
+    parentage_log_likelihood(
+      fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "auto"
+    ),
+    "relaxed floating-point"
+  )
+  expect_error(
+    parentage_log_likelihood(
       fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "cpp"
     ),
     "relaxed floating-point"
   )
 })
 
-test_that("posterior-predictive dispatch follows the same compile-FP gate", {
+test_that("posterior-predictive dispatch follows the required-native contract", {
   .fp_dispatch_off()
   fixture <- .fp_dispatch_fixture()
+  withr::local_options(sibswift.score_backend = "R")
 
   reference <- .family_predictive_scores(
     genotype = fixture$sim$genotype,
@@ -86,15 +96,17 @@ test_that("posterior-predictive dispatch follows the same compile-FP gate", {
     error_rate = 0,
     backend = "R"
   )
-  automatic <- .family_predictive_scores(
-    genotype = fixture$sim$genotype,
-    parents = fixture$parents,
-    test_ids = fixture$test_ids,
-    error_rate = 0,
-    backend = "auto"
+  expect_type(reference, "list")
+  expect_error(
+    .family_predictive_scores(
+      genotype = fixture$sim$genotype,
+      parents = fixture$parents,
+      test_ids = fixture$test_ids,
+      error_rate = 0,
+      backend = "auto"
+    ),
+    "relaxed floating-point"
   )
-  expect_identical(automatic$backend_used, "R")
-  expect_identical(automatic$loglik, reference$loglik)
   expect_error(
     .family_predictive_scores(
       genotype = fixture$sim$genotype,
@@ -107,11 +119,25 @@ test_that("posterior-predictive dispatch follows the same compile-FP gate", {
   )
 })
 
-test_that("score option and top-k dispatch follow the same gate", {
+test_that("score option and top-k dispatch require C++ under auto", {
   .fp_dispatch_off()
   score_backend <- getFromNamespace(".score_backend", test_pkg_name())
 
   withr::local_options(sibswift.score_backend = "auto")
+  expect_error(
+    score_backend("score_tests_block_cpp"),
+    "relaxed floating-point"
+  )
+  expect_error(
+    score_backend("parent_loglik_block_cpp"),
+    "relaxed floating-point"
+  )
+  expect_error(
+    score_backend("relative_pair_loglik_cpp"),
+    "relaxed floating-point"
+  )
+
+  withr::local_options(sibswift.score_backend = "R")
   expect_identical(score_backend("score_tests_block_cpp"), "R")
   expect_identical(score_backend("parent_loglik_block_cpp"), "R")
   expect_identical(score_backend("relative_pair_loglik_cpp"), "R")
@@ -127,10 +153,16 @@ test_that("score option and top-k dispatch follow the same gate", {
     nrow = 2L,
     dimnames = list(c("T1", "T2"), c("F1", "F2"))
   )
-  expect_no_error(sibswift_unknown_likelihood_ratio(scores, background = 0))
+  withr::local_options(sibswift.score_backend = "auto")
+  expect_error(
+    assignment_diagnostics(scores, background = 0),
+    "relaxed floating-point"
+  )
+  withr::local_options(sibswift.score_backend = "R")
+  expect_no_error(assignment_diagnostics(scores, background = 0))
 })
 
-test_that("assignment auto uses R and explicit cpp fails before scoring", {
+test_that("assignment auto stops before scoring; explicit R needs the R component", {
   .fp_dispatch_off()
   testthat::local_mocked_bindings(
     .predictive_scores_cpp = function(...) stop("NATIVE_PREDICTIVE_CALLED"),
@@ -140,25 +172,48 @@ test_that("assignment auto uses R and explicit cpp fails before scoring", {
   )
   fixture <- .fp_dispatch_fixture()
 
-  automatic <- suppressMessages(sibswift_assign(
-    fixture$sim$genotype,
-    fixture$sim$parents,
-    fixture$sim$ref_sibs,
-    backend = "auto",
-    n_cores = 1L
+  auto_error <- tryCatch(
+    assign_families(
+      fixture$sim$genotype,
+      fixture$sim$parents,
+      fixture$sim$ref_sibs,
+      backend = "auto",
+      n_cores = 1L
+    ),
+    error = function(e) conditionMessage(e)
+  )
+  expect_match(auto_error, "relaxed floating-point")
+  expect_match(auto_error, "backend = \"R\"")
+  expect_match(auto_error, "sibswift\\.candidate_kernel")
+  expect_match(auto_error, "sibswift\\.score_backend")
+  expect_match(auto_error, "sibswift\\.h3_family_model")
+  explicit_error <- tryCatch(
+    assign_families(
+      fixture$sim$genotype,
+      fixture$sim$parents,
+      fixture$sim$ref_sibs,
+      backend = "R",
+      n_cores = 1L
+    ),
+    error = function(e) conditionMessage(e)
+  )
+  expect_match(explicit_error, "sibswift\\.candidate_kernel")
+  expect_match(explicit_error, "sibswift\\.score_backend")
+  expect_match(explicit_error, "sibswift\\.h3_family_model")
+  withr::local_options(list(
+    sibswift.candidate_kernel = "R",
+    sibswift.score_backend = "R"
   ))
-  reference <- suppressMessages(sibswift_assign(
+  reference <- suppressMessages(assign_families(
     fixture$sim$genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
     backend = "R",
     n_cores = 1L
   ))
-
-  expect_identical(automatic$params$backend_used, "R")
-  expect_identical(automatic$assignment, reference$assignment)
+  expect_identical(reference$params$backend_used, "R")
   expect_error(
-    sibswift_assign(
+    assign_families(
       fixture$sim$genotype,
       fixture$sim$parents,
       fixture$sim$ref_sibs,
@@ -169,7 +224,7 @@ test_that("assignment auto uses R and explicit cpp fails before scoring", {
   )
 })
 
-test_that("parent-pair discovery auto uses R and explicit cpp stops", {
+test_that("parent-pair discovery auto stops; explicit R uses the R components", {
   .fp_dispatch_off()
   fixture <- .fp_dispatch_fixture()
   parent_ids <- c(fixture$sim$parents$sire_id, fixture$sim$parents$dam_id)
@@ -182,34 +237,47 @@ test_that("parent-pair discovery auto uses R and explicit cpp stops", {
     class = c("sibswift_candidate_parents", "data.frame"),
     geno = fixture$sim$genotype[parent_ids, , drop = FALSE]
   )
-
-  automatic <- suppressMessages(sibswift_discover_parent_pairs(
-    fixture$sim$genotype,
-    candidates,
+  args <- list(
+    genotype = fixture$sim$genotype,
+    candidate_parents = candidates,
     test_ids = fixture$test_ids[[1L]],
     population_af = rep(0.5, ncol(fixture$sim$genotype)),
-    min_effective_markers = 10L,
-    backend = "auto"
+    min_effective_markers = 10L
+  )
+  auto_error <- tryCatch(
+    do.call(discover_parent_pairs, c(args, list(backend = "auto"))),
+    error = function(e) conditionMessage(e)
+  )
+  expect_match(auto_error, "relaxed floating-point")
+  expect_match(auto_error, "backend = \"R\"")
+  expect_match(auto_error, "sibswift\\.candidate_kernel")
+  expect_match(auto_error, "sibswift\\.score_backend")
+  expect_match(auto_error, "sibswift\\.h3_family_model")
+  explicit_error <- tryCatch(
+    do.call(discover_parent_pairs, c(args, list(backend = "R"))),
+    error = function(e) conditionMessage(e)
+  )
+  expect_match(explicit_error, "sibswift\\.candidate_kernel")
+  expect_match(explicit_error, "sibswift\\.score_backend")
+  expect_match(explicit_error, "sibswift\\.h3_family_model")
+  withr::local_options(list(
+    sibswift.candidate_kernel = "R",
+    sibswift.score_backend = "R"
   ))
-  expect_identical(automatic$params$backend_used, "R")
-
+  explicit <- suppressMessages(do.call(
+    discover_parent_pairs, c(args, list(backend = "R"))
+  ))
+  expect_identical(explicit$params$backend_used, "R")
   expect_error(
-    sibswift_discover_parent_pairs(
-      fixture$sim$genotype,
-      candidates,
-      test_ids = fixture$test_ids[[1L]],
-      population_af = rep(0.5, ncol(fixture$sim$genotype)),
-      min_effective_markers = 10L,
-      backend = "cpp"
-    ),
+    do.call(discover_parent_pairs, c(args, list(backend = "cpp"))),
     "relaxed floating-point"
   )
 })
 
-test_that("internal scan dispatch reports R and rejects cpp", {
+test_that("internal scan dispatch requires C++ under auto", {
   .fp_dispatch_off()
   scan_backend <- getFromNamespace(".x_scan_backend", test_pkg_name())
-  expect_identical(scan_backend("auto"), "R")
+  expect_error(scan_backend("auto"), "relaxed floating-point")
   expect_identical(scan_backend("R"), "R")
   expect_error(scan_backend("cpp"), "relaxed floating-point")
 })

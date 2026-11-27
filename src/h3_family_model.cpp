@@ -12,8 +12,8 @@
 //   - Every multiply-add rounds to double before adding: `volatile`
 //     temporaries stop the compiler from merging them into an FMA, because the
 //     same expression in R is two independent roundings;
-//   - Transcendental functions use `std::` directly; runtime probes and proof
-//     comparisons confirm byte-for-byte equivalence;
+//   - Transcendental functions use `std::` directly; testthat comparisons and
+//     the proof script confirm byte-for-byte equivalence;
 //   - Do not substitute `pow(x, 0.5)` for `sqrt`.
 //
 // There are two entry points in this file and one copy of the arithmetic:
@@ -23,14 +23,13 @@
 //   - `h3_family_model_cpp()` is the production component entry (M3): it
 //     processes all families at one marker in one call and returns the base
 //     block, `log_state`, `log_background` and evidence masks. It performs only
-//     internal invariant checks, and any error is an internal error; the
-//     floating-point control state is re-checked after allocating output and
-//     returns `NULL` on a mismatch, leaving the original R path in charge.
+//     internal invariant checks; dispatch does not read floating-point
+//     controls, `matprod` or BLAS state.
 
-// A build that relaxes IEEE arithmetic must still install; the original R
-// family-model construction is the correctness path.  The flag below makes
-// the production entry return NULL, and the R admission layer reports the
-// reason.  It is never used to admit a kernel.
+// A build that relaxes IEEE arithmetic must still install; native dispatch
+// stops with guidance, while the explicit R reference remains available. The
+// flag below makes the production entry return NULL and reports the reason.
+// It is a build-safety gate, not a numerical-admission proof.
 #if defined(__FAST_MATH__) || \
     (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__) || \
     defined(__UNSAFE_MATH_OPTIMIZATIONS__) || defined(__ASSOCIATIVE_MATH__) || \
@@ -47,11 +46,12 @@
 #include <cmath>
 #include <cstring>
 
+#include "native_boundary.h"
+
 #include <R.h>
 #include <R_ext/Arith.h>
 #include <R_ext/BLAS.h>
 #include <Rinternals.h>
-#include "native_boundary.h"
 
 // Same discipline as the candidate kernel: when development loads at -O0 and
 // installation compiles at -O2, the same multiply-add can produce different NaN
@@ -67,24 +67,21 @@ namespace {
 // ---------------------------------------------------------------------------
 // P00: parental observed dosage
 //
-// Rules of `.parent_observation()`: if the element is absent or its value
-// is NA/NaN, return `NA_integer_`; otherwise return `as.integer()`. R's
-// `as.integer()` truncates toward zero first and then checks the range: after
-// truncation, a value greater than `INT_MAX` or less than or equal to `INT_MIN`
-// gives NA. Note that `INT_MIN` itself gives NA (it is R's NA_integer_), so
-// `-2147483648.0` is NA while `-2147483647.9` is `-2147483647`; at the upper
-// end `2147483647.9` truncates to `2147483647` and remains valid. A cold review
-// on 2026-10-24 confirmed this empirically with R 4.5.2.
+// Accepted values are 0, 1, 2 and NA. Missing is `NA` in a real, integer or
+// logical vector. NaN, infinities, fractional values and values outside 0..2
+// are rejected at the native entry with an explicit dosage error, before any
+// integer conversion or array index. This is deliberately stricter than R's
+// `as.integer()` truncation in `.parent_observation()`: a direct `.Call` must
+// not silently turn 2.9 or -0.9 into a genotype.
 //
-// Two differences are **intentional** and are recorded in the preregistration
-// correction section:
+// Two differences from the R reference remain **intentional** and are recorded
+// in the preregistration correction section:
 //   - When `which` is not "sire"/"dam", R cannot find `*_geno` and returns NA;
 //     the caller applies the same rule at the entry point (unknown values are no
 //     longer treated as dam).
 //   - When `marker` is out of bounds, R reports "subscript out of bounds" while
-//     this returns NA: the production kernel does no input validation and emits
-//     no messages; the caller validates the marker position against the marker
-//     count.
+//     this returns NA: the marker position is rejected by the caller against the
+//     marker count, not by the dosage check.
 // ---------------------------------------------------------------------------
 
 SEXP h3_list_element(SEXP list, const char* name) {
@@ -103,33 +100,56 @@ SEXP h3_list_element(SEXP list, const char* name) {
   return R_NilValue;
 }
 
+// Native dosage boundary. NA_real_ is the missing dosage; NaN, infinities,
+// fractional values and values outside 0..2 are rejected before any array
+// index is formed. The R API already validates its inputs, but direct `.Call`
+// callers must receive the same explicit error.
+void h3_require_dose_value(double value, const char* what) {
+  if (ISNAN(value)) {
+    if (R_IsNA(value)) return;
+    Rf_error("%s must be NA or a dosage of 0, 1, or 2; NaN is not valid.",
+             what);
+  }
+  if (!R_FINITE(value) || value < 0.0 || value > 2.0 ||
+      value != std::trunc(value)) {
+    Rf_error("%s must be NA or a dosage of 0, 1, or 2.", what);
+  }
+}
+
+void h3_require_dose_int(int value, const char* what) {
+  if (value == NA_INTEGER) return;
+  if (value < 0 || value > 2) {
+    Rf_error("%s must be NA or a dosage of 0, 1, or 2.", what);
+  }
+}
+
 int h3_parent_observation(SEXP parent, bool sire, R_xlen_t marker) {
   SEXP genotype = h3_list_element(parent, sire ? "sire_geno" : "dam_geno");
   if (genotype == R_NilValue || marker < 0 || marker >= XLENGTH(genotype)) {
     return NA_INTEGER;
   }
-  double value;
   switch (TYPEOF(genotype)) {
-  case REALSXP:
-    value = REAL(genotype)[marker];
-    break;
-  case INTSXP:
-    value = static_cast<double>(INTEGER(genotype)[marker]);
-    break;
-  case LGLSXP:
-    value = static_cast<double>(LOGICAL(genotype)[marker]);
-    break;
+  case REALSXP: {
+    const double value = REAL(genotype)[marker];
+    if (ISNAN(value) && R_IsNA(value)) return NA_INTEGER;
+    h3_require_dose_value(value, "H3 parent observation");
+    return static_cast<int>(value);
+  }
+  case INTSXP: {
+    const int value = INTEGER(genotype)[marker];
+    if (value == NA_INTEGER) return NA_INTEGER;
+    h3_require_dose_int(value, "H3 parent observation");
+    return value;
+  }
+  case LGLSXP: {
+    const int value = LOGICAL(genotype)[marker];
+    if (value == NA_LOGICAL) return NA_INTEGER;
+    h3_require_dose_int(value, "H3 parent observation");
+    return value;
+  }
   default:
     return NA_INTEGER;
   }
-  if (ISNAN(value)) {
-    return NA_INTEGER;
-  }
-  double truncated = std::trunc(value);
-  if (!R_FINITE(truncated) || truncated > INT_MAX || truncated <= INT_MIN) {
-    return NA_INTEGER;
-  }
-  return static_cast<int>(truncated);
 }
 
 // Dosage in the ref_sib table. Production uses an integer matrix
@@ -140,16 +160,24 @@ int h3_parent_observation(SEXP parent, bool sire, R_xlen_t marker) {
 // `h3_parent_observation()`.
 double h3_dose_at(SEXP x, R_xlen_t index) {
   switch (TYPEOF(x)) {
-  case REALSXP:
-    return REAL(x)[index];
-  case INTSXP:
-    return INTEGER(x)[index] == NA_INTEGER
-      ? NA_REAL
-      : static_cast<double>(INTEGER(x)[index]);
-  case LGLSXP:
-    return LOGICAL(x)[index] == NA_LOGICAL
-      ? NA_REAL
-      : static_cast<double>(LOGICAL(x)[index]);
+  case REALSXP: {
+    const double value = REAL(x)[index];
+    if (ISNAN(value) && R_IsNA(value)) return NA_REAL;
+    h3_require_dose_value(value, "H3 reference-sibling");
+    return value;
+  }
+  case INTSXP: {
+    const int value = INTEGER(x)[index];
+    if (value == NA_INTEGER) return NA_REAL;
+    h3_require_dose_int(value, "H3 reference-sibling");
+    return static_cast<double>(value);
+  }
+  case LGLSXP: {
+    const int value = LOGICAL(x)[index];
+    if (value == NA_LOGICAL) return NA_REAL;
+    h3_require_dose_int(value, "H3 reference-sibling");
+    return static_cast<double>(value);
+  }
   default:
     return NA_REAL;
   }
@@ -234,23 +262,18 @@ bool h3_accumulate(double* state, double* log_background, bool* has_evidence,
   for (R_xlen_t a = 0; a < n_ref_sib; ++a) {
     R_xlen_t position = ref_sib_index[a] - 1;
     double observed_value = ref_sib_geno[position];
-    if (ISNAN(observed_value)) {
+    if (ISNAN(observed_value) && R_IsNA(observed_value)) {
       continue;
     }
     double ref_sib_weight = weight[position];
     if (ref_sib_weight == 0.0) {
       continue;
     }
-    // Truncate toward zero like `as.integer()`, but first confirm the truncated
-    // value falls in 0..2: otherwise the 27-double ref_sib table and the
-    // length-3 background below would be read out of bounds. Out of range is
-    // not an error; return false so the entry falls back to R (which reports
-    // the error there under the original rules).
-    double truncated = std::trunc(observed_value);
-    if (!R_FINITE(truncated) || truncated < 0.0 || truncated > 2.0) {
-      return false;
-    }
-    int observed = static_cast<int>(truncated);
+    // The 27-double ref_sib table and the length-3 background below are indexed
+    // by the observed dosage. Reject NaN, infinities, fractions and values
+    // outside 0..2 explicitly instead of truncating them into a genotype.
+    h3_require_dose_value(observed_value, "H3 ref_sib observation");
+    int observed = static_cast<int>(observed_value);
     // `ref_sib_log_probability` has dimensions (observed dosage, sire, dam):
     // `[observed + 1, , ]` is not nine contiguous values in column-major order,
     // but nine values starting at observed with stride 3.
@@ -514,6 +537,8 @@ double h3_conflict_probability(const double* predictive, const int* allowed,
   if (sire == NA_INTEGER || dam == NA_INTEGER) {
     return 0.0;
   }
+  h3_require_dose_int(sire, "H3 conflict-probability sire");
+  h3_require_dose_int(dam, "H3 conflict-probability dam");
   const int* row = allowed + sire + 3 * dam;
   long double total = 0.0L;
   bool infinite = false;
@@ -651,18 +676,13 @@ SEXP h3_base_result(const double* state, double log_background,
 // through `compute`; the kernel copies the rest unchanged. Which family comes
 // from where is orchestration and stays in R.
 //
-// Three cases return `NULL` (no error, no partial result):
-//   - the floating-point control state re-check differs from the expected values
-//     passed in by R, or cannot be read;
+// Two cases return `NULL` (no error, no partial result):
 //   - an empty family axis, or a family axis too long to fit in a `dim`
-//     attribute;
-//   - the parent or ref_sib observed dosage used by a cell, after truncation, is
-//     not in 0..2 (the R path would fail at the subscript; this refuses to
-//     compute first and lets the original R path report the same error; it never
-//     reads the 3x3 or 27-item tables out of bounds).
-// Any other wrong shape, out-of-range index or zero-probability evidence
-// terminates as an internal error rather than quietly switching to another
-// path.
+//     attribute.
+// An invalid parent or ref_sib dosage is rejected explicitly before any table
+// index; it does not truncate to a genotype. Any other wrong shape, out-of-range
+// index or zero-probability evidence terminates as an internal error rather than
+// quietly switching to another path.
 // ---------------------------------------------------------------------------
 
 SEXP h3_real_of(SEXP x, R_xlen_t n, const char* what) {
@@ -685,11 +705,7 @@ SEXP h3_dim3(SEXP x, int third) {
 
 }  // namespace
 
-// Floating-point reading entry of the candidate kernel: the six readings share
-// one implementation with the candidate kernel; H3 does not keep a second copy.
-extern "C" SEXP candidate_fp_env_cpp(void);
-
-// Compile-time admission fact for the R layer; the original R construction
+// Compile-time build-safety fact for the R layer; the original R construction
 // remains available when this is FALSE.
 extern "C" SEXP h3_compile_fp_safe_cpp(void) {
   return Rf_ScalarLogical(SIB_H3_FP_SAFE);
@@ -714,7 +730,6 @@ extern "C" SEXP h3_family_model_cpp(SEXP payload) {
   SEXP base_state_in = h3_list_element(payload, "base_log_state");
   SEXP base_background_in = h3_list_element(payload, "base_log_background");
   SEXP base_evidence_in = h3_list_element(payload, "base_has_evidence");
-  SEXP expected_fp = h3_list_element(payload, "expected_fp");
   SEXP stage_in = h3_list_element(payload, "stage");
   SEXP transmission_in = h3_list_element(payload, "transmission");
   SEXP threshold_in = h3_list_element(payload, "threshold");
@@ -760,9 +775,6 @@ extern "C" SEXP h3_family_model_cpp(SEXP payload) {
   }
   if (TYPEOF(compute_in) != LGLSXP || XLENGTH(compute_in) != n_family) {
     Rf_error("h3 family model: `compute` must have one element per family");
-  }
-  if (TYPEOF(expected_fp) != REALSXP || XLENGTH(expected_fp) != 6) {
-    Rf_error("h3 family model: `expected_fp` must be six readings");
   }
   if (n_family > 0) {
     for (R_xlen_t f = 0; f < n_family; ++f) {
@@ -864,29 +876,6 @@ extern "C" SEXP h3_family_model_cpp(SEXP payload) {
       conflict_out = PROTECT(Rf_allocVector(REALSXP, n_family));
       ++protect_count;
     }
-  }
-
-  // Re-check the floating-point control state after allocating output and
-  // before the first accumulation (preregistration §6.2).
-  bool fp_ok = false;
-  {
-    SEXP fp = PROTECT(candidate_fp_env_cpp());
-    if (TYPEOF(fp) == REALSXP && XLENGTH(fp) == 6) {
-      fp_ok = true;
-      for (int k = 0; k < 6; ++k) {
-        const double want = REAL(expected_fp)[k];
-        const double got = REAL(fp)[k];
-        if (ISNAN(want) || ISNAN(got) || want != got) {
-          fp_ok = false;
-          break;
-        }
-      }
-    }
-    UNPROTECT(1);
-  }
-  if (!fp_ok) {
-    UNPROTECT(protect_count);
-    return R_NilValue;
   }
 
   // This ref_sib-table column is read once: the integer matrix is taken by type
@@ -1191,10 +1180,9 @@ extern "C" SEXP h3_primitive_cpp(SEXP op, SEXP payload) {
           position > XLENGTH(geno)) {
         Rf_error("h3 proof: ref_sib index out of range");
       }
-      double observed = REAL(geno)[position - 1];
-      if (!ISNAN(observed) && (observed < 0 || observed > 2)) {
-        Rf_error("h3 proof: ref_sib observations must be NA or 0..2");
-      }
+      const double observed = REAL(geno)[position - 1];
+      if (ISNAN(observed) && R_IsNA(observed)) continue;
+      h3_require_dose_value(observed, "H3 proof ref_sib observation");
     }
     double state[9];
     memcpy(state, REAL(state_in), 9 * sizeof(double));

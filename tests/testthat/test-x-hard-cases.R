@@ -3,7 +3,7 @@
 # ============================================================================
 
 test_that("compiled top-k retention keeps true families on clean data", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 6,
     n_snps = 400,
     n_offspring_per_family = 6,
@@ -15,7 +15,7 @@ test_that("compiled top-k retention keeps true families on clean data", {
   )
 
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
-  ll <- sibswift_parent_likelihood(
+  ll <- parentage_log_likelihood(
     sim$genotype, sim$parents, test_ids,
     error_rate = 0.001, backend = "cpp"
   )
@@ -32,7 +32,7 @@ test_that("compiled top-k retention keeps true families on clean data", {
 })
 
 test_that("explicit background controls unknown assignments in duo-reference-sibling mode", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 5,
     n_snps = 800,
     n_offspring_per_family = 8,
@@ -48,7 +48,7 @@ test_that("explicit background controls unknown assignments in duo-reference-sib
     grep("_OFF", rownames(sim$genotype), value = TRUE),
     grep("^UNKNOWN", rownames(sim$genotype), value = TRUE)
   )
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     sim$genotype,
     parents,
     sim$ref_sibs,
@@ -67,7 +67,7 @@ test_that("explicit background controls unknown assignments in duo-reference-sib
 })
 
 test_that("mislabeled reference siblings receive low trust and recover their genetic best family", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 4,
     n_snps = 600,
     n_offspring_per_family = 4,
@@ -82,7 +82,7 @@ test_that("mislabeled reference siblings receive low trust and recover their gen
   true_family <- ref_sibs$family_id[[1]]
   ref_sibs$family_id[[1]] <- setdiff(unique(ref_sibs$family_id), true_family)[[1]]
 
-  trust <- sibswift_ref_sib_trust(sim$genotype, ref_sibs, sim$parents, error_rate = 0.001)
+  trust <- ref_sib_evidence(sim$genotype, ref_sibs, sim$parents, error_rate = 0.001)
 
   expect_equal(trust$status[[1]], "MISASSIGNED")
   expect_equal(trust$suggested_family[[1]], true_family)
@@ -90,7 +90,7 @@ test_that("mislabeled reference siblings receive low trust and recover their gen
 })
 
 test_that("parent repair detects family-level parent record swaps", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 4,
     n_snps = 600,
     n_offspring_per_family = 8,
@@ -109,7 +109,7 @@ test_that("parent repair detects family-level parent record swaps", {
     stringsAsFactors = FALSE
   )
 
-  repair <- sibswift_parent_repair(
+  repair <- parent_repair_candidates(
     sim$genotype,
     corrupted,
     members,
@@ -123,7 +123,7 @@ test_that("parent repair detects family-level parent record swaps", {
 })
 
 test_that("duo mode remains informative when one parent is missing", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 4,
     n_snps = 700,
     n_offspring_per_family = 8,
@@ -137,7 +137,7 @@ test_that("duo mode remains informative when one parent is missing", {
   single_parent <- sim$parents
   single_parent$dam_id <- NA_character_
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
-  ll <- sibswift_parent_likelihood(
+  ll <- parentage_log_likelihood(
     sim$genotype, single_parent, test_ids,
     error_rate = 0.001, backend = "cpp"
   )

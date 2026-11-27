@@ -48,6 +48,6 @@ Other data-io:
 \code{\link{read_candidate_parents}()},
 \code{\link{read_genotype}()},
 \code{\link{read_parents}()},
-\code{\link{simulate_sibswift_data}()}
+\code{\link{simulate_sibship_data}()}
 }
 \concept{data-io}

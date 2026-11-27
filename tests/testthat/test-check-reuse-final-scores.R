@@ -14,7 +14,7 @@ strict_identical <- function(x, y) {
 
 # The scoring arguments `.run_ref_sib_check()` receives after the public
 # entry has normalized them. Calling the internal function directly keeps the
-# call count a property of the reference-sibling loop alone: `sibswift_check_references()`
+# call count a property of the reference-sibling loop alone: `check_reference_records()`
 # may run the same ref_check a second time for the parent-conditioned view, and
 # that second run has nothing to do with this reuse.
 reuse_check_args <- function(sim, parents = sim$parents, ref_sibs = sim$ref_sibs,
@@ -199,7 +199,7 @@ test_that("NA and NaN are different to the reuse condition", {
 # ----------------------------------------------------------------------------
 
 test_that("a converged ref_check with an unchanged last update reuses its scores", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 150,
     n_offspring_per_family = 3,
@@ -223,7 +223,7 @@ test_that("a converged ref_check with an unchanged last update reuses its scores
 })
 
 test_that("the public ref_check result is unchanged whether the last round is reused", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 150,
     n_offspring_per_family = 3,
@@ -249,7 +249,7 @@ test_that("the public ref_check result is unchanged whether the last round is re
         .package = test_pkg_name()
       )
     }
-    ref_check <- suppressMessages(sibswift_check_references(
+    ref_check <- suppressMessages(check_reference_records(
       sim$genotype,
       sim$parents,
       sim$ref_sibs,
@@ -273,7 +273,7 @@ test_that("the public ref_check result is unchanged whether the last round is re
 
 test_that("a converged ref_check whose last update moved still rebuilds", {
   # Converges in one round with max_change = 2.93e-10: 0 < max_change <= tol.
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 60,
     n_offspring_per_family = 3,
@@ -296,7 +296,7 @@ test_that("a converged ref_check whose last update moved still rebuilds", {
 })
 
 test_that("a non-converged ref_check always takes the rebuild path", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 40,
     n_offspring_per_family = 1,
@@ -326,7 +326,7 @@ test_that("a reference check whose loop never ran reuses nothing", {
   # `max_iter = 0` leaves `scored_responsibility` at NULL. The post-loop score
   # must be built from the initial responsibility vector, not read from an
   # object that was never assigned.
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 60,
     n_offspring_per_family = 3,
@@ -349,7 +349,7 @@ test_that("a reference check whose loop never ran reuses nothing", {
 })
 
 test_that("an empty reference-sibling table never enters the loop and never scores", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 60,
     n_offspring_per_family = 3,
@@ -404,7 +404,7 @@ test_that("a damped fixed point with an unchanged last update reuses its scores"
     }
   }
 
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 150,
     n_offspring_per_family = 3,
@@ -436,7 +436,7 @@ test_that("a damped fixed point with an unchanged last update reuses its scores"
 # ----------------------------------------------------------------------------
 
 reuse_backend_contract <- function(choice) {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 150,
     n_offspring_per_family = 3,

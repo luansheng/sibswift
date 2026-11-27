@@ -2,9 +2,9 @@
 # test-assign.R — Unit tests for sibswift assignment pipeline
 # ============================================================================
 
-test_that("sibswift_assign exposes the study-design arguments and control", {
+test_that("assign_families exposes the study-design arguments and control", {
   expect_identical(
-    names(formals(sibswift_assign)),
+    names(formals(assign_families)),
     c(
       "genotype", "parents", "ref_sibs", "test_ids", "reference_check",
       "reference_policy", "candidate_parents", "mating_system",
@@ -42,7 +42,7 @@ test_that("assignment control supplies defaults and rejects invalid entries", {
 })
 
 test_that("explicit control defaults reproduce the ordinary assignment path", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 100,
     n_offspring_per_family = 3,
@@ -50,20 +50,20 @@ test_that("explicit control defaults reproduce the ordinary assignment path", {
     n_unknown = 2,
     seed = 201
   ))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
     min_effective_markers = 20
   ))
-  implicit <- suppressMessages(sibswift_assign(
+  implicit <- suppressMessages(assign_families(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
     reference_check = ref_check,
     backend = "R"
   ))
-  explicit <- suppressMessages(sibswift_assign(
+  explicit <- suppressMessages(assign_families(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
@@ -88,8 +88,8 @@ test_that("explicit control defaults reproduce the ordinary assignment path", {
 })
 
 
-test_that("sibswift_assign runs end-to-end with simulated data", {
-  sim <- simulate_sibswift_data(
+test_that("assign_families runs end-to-end with simulated data", {
+  sim <- simulate_sibship_data(
     n_families = 5, n_snps = 200,
     n_offspring_per_family = 8,
     n_ref_sibs_per_family = 3,
@@ -104,7 +104,7 @@ test_that("sibswift_assign runs end-to-end with simulated data", {
   parents <- make_parents_object(geno, parents_df)
   ref_sibs <- make_ref_sibs_object(geno, ref_sibs_df)
 
-  result <- sibswift_assign(geno, parents, ref_sibs, top_k = 3)
+  result <- assign_families(geno, parents, ref_sibs, top_k = 3)
 
   expect_s3_class(result, "sibswift_result")
   expect_s3_class(result$preflight, "sibswift_preflight")
@@ -127,8 +127,8 @@ test_that("sibswift_assign runs end-to-end with simulated data", {
   expect_true(all(result$assignment$best_mode == "trio+ref_sib"))
 })
 
-test_that("sibswift_assign correctly assigns perfect data", {
-  sim <- simulate_sibswift_data(
+test_that("assign_families correctly assigns perfect data", {
+  sim <- simulate_sibship_data(
     n_families = 3, n_snps = 500,
     n_offspring_per_family = 5,
     n_ref_sibs_per_family = 3,
@@ -143,7 +143,7 @@ test_that("sibswift_assign correctly assigns perfect data", {
   parents <- make_parents_object(geno, parents_df)
   ref_sibs <- make_ref_sibs_object(geno, ref_sibs_df)
 
-  result <- sibswift_assign(geno, parents, ref_sibs, top_k = 3, control = list(
+  result <- assign_families(geno, parents, ref_sibs, top_k = 3, control = list(
               tau_known_bf = -Inf, tau_gap_bf = 0, max_conflict = 1))
 
   # With perfect data, most true offspring should be correctly assigned
@@ -164,8 +164,8 @@ test_that("sibswift_assign correctly assigns perfect data", {
   )
 })
 
-test_that("sibswift_assign rejects unknown-family individuals", {
-  sim <- simulate_sibswift_data(
+test_that("assign_families rejects unknown-family individuals", {
+  sim <- simulate_sibship_data(
     n_families = 3, n_snps = 500,
     n_offspring_per_family = 5,
     n_ref_sibs_per_family = 3,
@@ -180,7 +180,7 @@ test_that("sibswift_assign rejects unknown-family individuals", {
   parents <- make_parents_object(geno, parents_df)
   ref_sibs <- make_ref_sibs_object(geno, ref_sibs_df)
 
-  result <- sibswift_assign(geno, parents, ref_sibs, top_k = 3)
+  result <- assign_families(geno, parents, ref_sibs, top_k = 3)
 
   # Check that at least some UNKNOWN individuals are rejected
   unknown_ids <- grep("^UNKNOWN", result$assignment$individual_id,
@@ -195,8 +195,8 @@ test_that("sibswift_assign rejects unknown-family individuals", {
   expect_true(all(unknown_results$top1_log_bf < result$params$tau_known_bf))
 })
 
-test_that("sibswift_assign aligns parents and reference siblings after QC marker filtering", {
-  sim <- simulate_sibswift_data(
+test_that("assign_families aligns parents and reference siblings after QC marker filtering", {
+  sim <- simulate_sibship_data(
     n_families = 4, n_snps = 200,
     n_offspring_per_family = 5,
     n_ref_sibs_per_family = 2,
@@ -216,14 +216,14 @@ test_that("sibswift_assign aligns parents and reference siblings after QC marker
     verbose = FALSE
   )
 
-  result <- sibswift_assign(qc_result$genotype, parents, ref_sibs, top_k = 3)
+  result <- assign_families(qc_result$genotype, parents, ref_sibs, top_k = 3)
 
   expect_s3_class(result, "sibswift_result")
   expect_identical(colnames(result$conflict_matrix), names(parents))
 })
 
-test_that("sibswift_assign rejects reference siblings with unknown family IDs", {
-  sim <- simulate_sibswift_data(
+test_that("assign_families rejects reference siblings with unknown family IDs", {
+  sim <- simulate_sibship_data(
     n_families = 3, n_snps = 100,
     n_offspring_per_family = 4,
     n_ref_sibs_per_family = 2,
@@ -236,13 +236,13 @@ test_that("sibswift_assign rejects reference siblings with unknown family IDs", 
   ref_sibs$family_id[1] <- "FAM999"
 
   expect_error(
-    sibswift_assign(sim$genotype, parents, ref_sibs),
+    assign_families(sim$genotype, parents, ref_sibs),
     "Reference sibling family IDs must exist"
   )
 })
 
-test_that("sibswift_assign supports single-parent plus reference-sibling mode", {
-  sim <- simulate_sibswift_data(
+test_that("assign_families supports single-parent plus reference-sibling mode", {
+  sim <- simulate_sibship_data(
     n_families = 3, n_snps = 200,
     n_offspring_per_family = 5,
     n_ref_sibs_per_family = 2,
@@ -254,7 +254,7 @@ test_that("sibswift_assign supports single-parent plus reference-sibling mode", 
   parents$dam_id <- NA_character_
   ref_sibs <- make_ref_sibs_object(sim$genotype, sim$ref_sibs)
 
-  result <- sibswift_assign(sim$genotype, parents, ref_sibs, top_k = 2, control = list(
+  result <- assign_families(sim$genotype, parents, ref_sibs, top_k = 2, control = list(
               tau_gap_bf = 0))
 
   expect_s3_class(result, "sibswift_result")
@@ -263,8 +263,8 @@ test_that("sibswift_assign supports single-parent plus reference-sibling mode", 
   expect_true(all(result$assignment$best_mode == "duo+ref_sib"))
 })
 
-test_that("sibswift_assign supports reference-sibling-only mode", {
-  sim <- simulate_sibswift_data(
+test_that("assign_families supports reference-sibling-only mode", {
+  sim <- simulate_sibship_data(
     n_families = 3, n_snps = 200,
     n_offspring_per_family = 5,
     n_ref_sibs_per_family = 3,
@@ -273,7 +273,7 @@ test_that("sibswift_assign supports reference-sibling-only mode", {
   )
 
   ref_sibs <- make_ref_sibs_object(sim$genotype, sim$ref_sibs)
-  result <- sibswift_assign(sim$genotype, parents = NULL, ref_sibs = ref_sibs, top_k = 2,
+  result <- assign_families(sim$genotype, parents = NULL, ref_sibs = ref_sibs, top_k = 2,
             control = list(tau_gap_bf = 0))
 
   expect_s3_class(result, "sibswift_result")
@@ -283,7 +283,7 @@ test_that("sibswift_assign supports reference-sibling-only mode", {
 })
 
 test_that("parent-only mode requires explicit trust when reference siblings are absent", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 3, n_snps = 250,
     n_offspring_per_family = 5,
     n_ref_sibs_per_family = 0,
@@ -295,7 +295,7 @@ test_that("parent-only mode requires explicit trust when reference siblings are 
   # family. That is an information condition, so the call returns a structured
   # rejection result instead of aborting; explicit trust is still required
   # before any family is scored.
-  untrusted <- suppressMessages(sibswift_assign(sim$genotype, sim$parents, ref_sibs = NULL, top_k = 2, control = list(
+  untrusted <- suppressMessages(assign_families(sim$genotype, sim$parents, ref_sibs = NULL, top_k = 2, control = list(
                                   tau_gap_bf = 0)))
   expect_s3_class(untrusted, "sibswift_result")
   expect_true(all(untrusted$assignment$status == "REJECT"))
@@ -305,13 +305,13 @@ test_that("parent-only mode requires explicit trust when reference siblings are 
     fixed = TRUE
   )))
   expect_identical(untrusted$params$eligible_family_count, 0L)
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     ref_sibs = NULL,
     allow_unverified_parents = TRUE
   ))
-  result <- sibswift_assign(sim$genotype, sim$parents, ref_sibs = NULL, top_k = 2,
+  result <- assign_families(sim$genotype, sim$parents, ref_sibs = NULL, top_k = 2,
             reference_check = ref_check, control = list(tau_gap_bf = 0))
 
   expect_s3_class(result, "sibswift_result")
@@ -321,8 +321,8 @@ test_that("parent-only mode requires explicit trust when reference siblings are 
   expect_true(all(result$assignment$best_mode == "parent-only"))
 })
 
-test_that("sibswift_assign separates probabilistic evidence from diagnostic reliability", {
-  sim <- suppressMessages(simulate_sibswift_data(
+test_that("assign_families separates probabilistic evidence from diagnostic reliability", {
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 100,
     n_offspring_per_family = 3,
@@ -331,7 +331,7 @@ test_that("sibswift_assign separates probabilistic evidence from diagnostic reli
     seed = 88
   ))
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     sim$genotype,
     parents = sim$parents,
     ref_sibs = sim$ref_sibs
@@ -354,7 +354,7 @@ test_that("sibswift_assign separates probabilistic evidence from diagnostic reli
   expect_equal(result$assignment$top1_record_log_bf, unname(selected_record))
 })
 
-test_that("sibswift_assign keeps rejection reasons in a stable decision order", {
+test_that("assign_families keeps rejection reasons in a stable decision order", {
   genotype <- rbind(
     S1 = rep(0, 40),
     D1 = rep(0, 40),
@@ -364,7 +364,7 @@ test_that("sibswift_assign keeps rejection reasons in a stable decision order", 
   storage.mode(genotype) <- "numeric"
   parents <- data.frame(family_id = "F1", sire_id = "S1", dam_id = "D1")
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype,
     parents,
     test_ids = "T1",
@@ -383,7 +383,7 @@ test_that("sibswift_assign keeps rejection reasons in a stable decision order", 
 })
 
 test_that("candidate_parents must not contain test individuals", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2, n_snps = 40, n_offspring_per_family = 2,
     n_ref_sibs_per_family = 1, n_unknown = 1, seed = 99
   ))
@@ -398,7 +398,7 @@ test_that("candidate_parents must not contain test individuals", {
   }
 
   expect_error(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       sim$genotype, sim$parents, sim$ref_sibs,
       test_ids = test_ids,
       candidate_parents = make_catalog(c(parent_id, test_ids[[1L]]))
@@ -408,7 +408,7 @@ test_that("candidate_parents must not contain test individuals", {
 
   # A catalog without test individuals is unaffected by this guard.
   expect_s3_class(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       sim$genotype, sim$parents, sim$ref_sibs,
       test_ids = test_ids,
       candidate_parents = make_catalog(parent_id)
@@ -418,7 +418,7 @@ test_that("candidate_parents must not contain test individuals", {
 })
 
 test_that("default test selection excludes the candidate-parent roster", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 50,
     n_offspring_per_family = 2,
@@ -443,7 +443,7 @@ test_that("default test selection excludes the candidate-parent roster", {
     genotype = genotype
   )
 
-  result <- suppressMessages(sibswift_assign(genotype, sim$parents, sim$ref_sibs, candidate_parents = catalog,
+  result <- suppressMessages(assign_families(genotype, sim$parents, sim$ref_sibs, candidate_parents = catalog,
                              backend = "R", control = list(min_effective_markers = 5L)))
   expect_s3_class(result, "sibswift_result")
   expect_false("EXTRA_SIRE" %in% result$assignment$individual_id)
@@ -454,7 +454,7 @@ test_that("default test selection excludes the candidate-parent roster", {
 })
 
 test_that("supplied frozen ref_check enforces the candidate/test intersection contract", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2, n_snps = 40, n_offspring_per_family = 2,
     n_ref_sibs_per_family = 1, n_unknown = 1, seed = 99
   ))
@@ -470,7 +470,7 @@ test_that("supplied frozen ref_check enforces the candidate/test intersection co
 
   # 1) The frozen reference check's candidate set contains a test individual: the
   # supplied-ref_check route refuses before any scoring.
-  check_with_test <- suppressMessages(sibswift_check_references(
+  check_with_test <- suppressMessages(check_reference_records(
     sim$genotype, sim$parents, sim$ref_sibs,
     candidate_parents = make_catalog(c(parent_id, test_ids[[1L]]))
   ))
@@ -479,7 +479,7 @@ test_that("supplied frozen ref_check enforces the candidate/test intersection co
     sort(c(parent_id, test_ids[[1L]]))
   )
   expect_error(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       sim$genotype, sim$parents, sim$ref_sibs,
       test_ids = test_ids, reference_check = check_with_test
     )),
@@ -487,12 +487,12 @@ test_that("supplied frozen ref_check enforces the candidate/test intersection co
   )
 
   # 2) The candidate set is disjoint from test: passes normally.
-  check_disjoint <- suppressMessages(sibswift_check_references(
+  check_disjoint <- suppressMessages(check_reference_records(
     sim$genotype, sim$parents, sim$ref_sibs,
     candidate_parents = make_catalog(parent_id)
   ))
   expect_s3_class(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       sim$genotype, sim$parents, sim$ref_sibs,
       test_ids = test_ids, reference_check = check_disjoint,
       candidate_parents = make_catalog(parent_id)
@@ -502,12 +502,12 @@ test_that("supplied frozen ref_check enforces the candidate/test intersection co
 
   # 3) An ref_check object that used no candidates: candidate_parent_ids is
   # character(0) and the call passes normally.
-  check_plain <- suppressMessages(sibswift_check_references(
+  check_plain <- suppressMessages(check_reference_records(
     sim$genotype, sim$parents, sim$ref_sibs
   ))
   expect_identical(check_plain$contract$candidate_parent_ids, character(0))
   expect_s3_class(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       sim$genotype, sim$parents, sim$ref_sibs,
       test_ids = test_ids, reference_check = check_plain
     )),
@@ -520,7 +520,7 @@ test_that("supplied frozen ref_check enforces the candidate/test intersection co
   check_legacy$params$candidate_parents_used <- TRUE
   check_legacy$contract$candidate_parent_ids <- NULL
   expect_error(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       sim$genotype, sim$parents, sim$ref_sibs,
       test_ids = test_ids, reference_check = check_legacy
     )),
@@ -534,7 +534,7 @@ test_that("supplied frozen ref_check enforces the candidate/test intersection co
     check_disjoint$contract$candidate_parent_ids
   )
   expect_s3_class(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       sim$genotype, sim$parents, sim$ref_sibs,
       test_ids = test_ids, reference_check = reloaded,
       candidate_parents = make_catalog(parent_id)
@@ -544,7 +544,7 @@ test_that("supplied frozen ref_check enforces the candidate/test intersection co
 })
 
 test_that("non-ref_check reference_check still fails with the validator error", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2, n_snps = 40, n_offspring_per_family = 2,
     n_ref_sibs_per_family = 1, n_unknown = 1, seed = 21
   ))
@@ -557,7 +557,7 @@ test_that("non-ref_check reference_check still fails with the validator error", 
   # "$ operator is invalid for atomic vectors").
   check_error <- function(ref_check) {
     tryCatch({
-      suppressMessages(sibswift_assign(
+      suppressMessages(assign_families(
         sim$genotype, sim$parents, sim$ref_sibs,
         test_ids = test_ids, reference_check = ref_check
       ))
@@ -578,7 +578,7 @@ test_that("non-ref_check reference_check still fails with the validator error", 
 })
 
 test_that("checked and unchecked references share the canonical parent shape", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2, n_snps = 60, n_offspring_per_family = 2,
     n_ref_sibs_per_family = 2, n_unknown = 1, seed = 33
   ))
@@ -587,7 +587,7 @@ test_that("checked and unchecked references share the canonical parent shape", {
     run_preflight = FALSE
   )
   population_af <- rep(0.5, ncol(sim$genotype))
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype, sim$parents, sim$ref_sibs,
     population_af = population_af, min_effective_markers = 20
   ))

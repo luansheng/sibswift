@@ -77,7 +77,7 @@ test_that("compiled Mendelian conflict preserves missing-marker semantics", {
 })
 
 test_that("compiled parent likelihood matches pure R parent likelihood", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 3,
     n_snps = 120,
     n_offspring_per_family = 4,
@@ -89,11 +89,11 @@ test_that("compiled parent likelihood matches pure R parent likelihood", {
   )
 
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
-  pure <- sibswift_parent_likelihood(
+  pure <- parentage_log_likelihood(
     sim$genotype, sim$parents, test_ids,
     error_rate = 0.001, backend = "R"
   )
-  compiled <- sibswift_parent_likelihood(
+  compiled <- parentage_log_likelihood(
     sim$genotype, sim$parents, test_ids,
     error_rate = 0.001, backend = "cpp"
   )
@@ -108,7 +108,7 @@ test_that("compiled parent likelihood matches pure R parent likelihood", {
 })
 
 test_that("compiled parent likelihood supports duo mode", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 2,
     n_snps = 80,
     n_offspring_per_family = 3,
@@ -122,11 +122,11 @@ test_that("compiled parent likelihood supports duo mode", {
   parents <- sim$parents
   parents$dam_id <- NA_character_
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
-  pure <- sibswift_parent_likelihood(
+  pure <- parentage_log_likelihood(
     sim$genotype, parents, test_ids,
     error_rate = 0.001, backend = "R"
   )
-  compiled <- sibswift_parent_likelihood(
+  compiled <- parentage_log_likelihood(
     sim$genotype, parents, test_ids,
     error_rate = 0.001, backend = "cpp"
   )
@@ -136,7 +136,7 @@ test_that("compiled parent likelihood supports duo mode", {
 })
 
 test_that("compiled reference-sibling IBS similarity matches pure R reference-sibling IBS similarity", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 3,
     n_snps = 100,
     n_offspring_per_family = 3,

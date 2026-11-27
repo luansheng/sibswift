@@ -46,16 +46,19 @@ block, or \code{NULL} when \code{marker_blocks} is not supplied.}
 }
 \description{
 Filter SNP markers and individuals based on missing data rates,
-minor allele frequency, and other quality metrics.
+minor allele frequency, and other quality metrics. The function stops with
+an explicit error when no markers remain or when filtering would remove every
+individual; it never returns a zero-row genotype matrix as a successful QC
+result.
 }
 \examples{
-sim <- simulate_sibswift_data(n_families = 3, n_snps = 100)
+sim <- simulate_sibship_data(n_families = 3, n_snps = 100)
 qc_result <- qc_filter(sim$genotype, verbose = FALSE)
 dim(qc_result$genotype)
 }
 \seealso{
 Other quality-control: 
-\code{\link{print.sibswift_preflight}()},
-\code{\link{sibswift_preflight}()}
+\code{\link{assignment_preflight}()},
+\code{\link{print.sibswift_preflight}()}
 }
 \concept{quality-control}

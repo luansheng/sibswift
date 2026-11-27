@@ -20,7 +20,7 @@
 
 .reuse_min_markers <- 40L
 
-# Arguments that `sibswift_assign()` accepts through `control`. The reuse
+# Arguments that `assign_families()` accepts through `control`. The reuse
 # helpers route an override with one of these names into the control list so a
 # call site can still say `min_effective_markers = 80L` without knowing the
 # argument organisation.
@@ -116,7 +116,7 @@
     min_effective_markers = .reuse_min_markers
   )
   args[names(overrides)] <- NULL
-  suppressMessages(do.call(sibswift_check_references, c(args, overrides)))
+  suppressMessages(do.call(check_reference_records, c(args, overrides)))
 }
 
 .reuse_assign <- function(scenario, candidate_parents = scenario$candidates,
@@ -140,7 +140,7 @@
     reference_check = reference_check
   )
   args[names(overrides)] <- NULL
-  suppressMessages(do.call(sibswift_assign, c(args, overrides)))
+  suppressMessages(do.call(assign_families, c(args, overrides)))
 }
 
 # Compare every published component, not only assignment and X: the verdict's
@@ -148,7 +148,22 @@
 # supporting-individual list and the provisional parent pairs. Reporting the
 # differing component names first keeps a failure readable before the whole
 # object diff.
+#
+# The two calls deliberately perform different amounts of native work: the
+# one-shot call builds its own reference check, while the co-passing call reuses
+# the frozen one. Candidate/H3 call counters are run-scoped diagnostics, not
+# biological results, so their values are not part of this equality. Remove
+# only those counter fields; every other field, including
+# `native_status$requested`, `dispatch`, eligibility, reason, symbol/build
+# flags and `counts_scope`, still participates in both comparisons below.
 .reuse_compare_result <- function(one, co) {
+  # Resolve the shared helper from the test environment; this file is checked
+  # independently from helper-package.R.
+  strip_counts <- get(
+    "strip_native_call_counts", envir = environment(), mode = "function"
+  )
+  one <- strip_counts(one)
+  co <- strip_counts(co)
   same <- vapply(names(one), function(field) {
     identical(one[[field]], co[[field]])
   }, logical(1))
@@ -1013,7 +1028,7 @@ test_that("registered keys excluded by the reference check do not re-enter X as 
 })
 
 test_that("an applied reference-sibling permutation is consumed as the material it produced", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3, n_snps = 300, n_offspring_per_family = 3,
     n_ref_sibs_per_family = 2, n_unknown = 0, missing_rate = 0,
     error_rate = 0, seed = 8117

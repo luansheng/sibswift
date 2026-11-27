@@ -28,7 +28,7 @@
 .scoring_fixture <- function(n_families = 6L, n_snps = 400L,
                              n_offspring_per_family = 4L,
                              n_unknown = 2L, seed = 90210L) {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = n_families,
     n_snps = n_snps,
     n_offspring_per_family = n_offspring_per_family,
@@ -44,7 +44,7 @@
     parents = sim$parents,
     ref_sibs = sim$ref_sibs,
     # Every simulated individual, reference siblings included: this is the row axis of the
-    # scoring kernel, and `sibswift_assign()` is tested separately below.
+    # scoring kernel, and `assign_families()` is tested separately below.
     test_ids = names(sim$true_labels),
     assign_ids = setdiff(names(sim$true_labels), sim$ref_sibs$individual_id)
   )
@@ -649,7 +649,7 @@ test_that("an assignment hands the lane count to the scoring stage", {
       original(...)
     }
   )
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype = fx$genotype, parents = fx$parents, ref_sibs = fx$ref_sibs,
     test_ids = fx$assign_ids, backend = "R",
     n_cores = lanes
@@ -683,7 +683,7 @@ test_that("every scoring call site forwards its lane count", {
     found
   }
   for (site in list(
-    sibswift_assign = sibswift_assign,
+    assign_families = assign_families,
     .assign_latent_setup = .assign_latent_setup
   )) {
     calls <- scoring_calls(site)
@@ -703,7 +703,7 @@ test_that("an assignment is the serial assignment, run record aside", {
   fx <- .scoring_fixture(n_families = 4L, n_snps = 300L,
                          n_offspring_per_family = 3L, n_unknown = 1L)
   run <- function(n_cores) {
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       genotype = fx$genotype, parents = fx$parents, ref_sibs = fx$ref_sibs,
       test_ids = fx$assign_ids, backend = "R",
       n_cores = n_cores
@@ -715,11 +715,15 @@ test_that("an assignment is the serial assignment, run record aside", {
   expect_identical(many$params$n_cores, lanes)
   expect_identical(many$params$n_cores_requested, lanes)
   expect_identical(serial$params$n_cores, 1L)
-  # The outer record and the reference check's own record are the only intended
-  # differences; every other Static field remains identical to the serial run.
+  # The outer record, the reference check's own record, and the per-run native
+  # call counters are the intended differences. Forked workers keep their own
+  # counters, so the parent process legitimately reports fewer calls than a
+  # serial run; every result field remains identical.
   many$params$n_cores <- 1L
   many$params$n_cores_requested <- 1L
   many$reference_check$params$n_cores <- 1L
   many$reference_check$params$n_cores_requested <- 1L
+  many <- strip_native_call_counts(many)
+  serial <- strip_native_call_counts(serial)
   expect_identical(many, serial)
 })

@@ -21,7 +21,7 @@
   .fs_stage1(kern, pool, cfg, tab, case$n)
 }
 
-test_that("stage-1 queue/index matches accepted structure and strict values", {
+test_that("stage-1 queue/index matches structure and decision fields", {
   fixtures <- .fs_stage1_index_fixture()
   expected_names <- c(
     "groups", "K", "DL", "curve_K", "curve_DL", "rounds", "evals",
@@ -31,19 +31,9 @@ test_that("stage-1 queue/index matches accepted structure and strict values", {
     case <- fixtures[[nm]]
     result <- .fs_stage1_index_run(case)
     expect_named(result, expected_names, info = nm)
-    expect_true(
-      identical(result, case$result, num.eq = FALSE, single.NA = FALSE),
-      info = nm
-    )
-    # Strict comparison still leaves the double payload check explicit.
-    expect_identical(
-      writeBin(result$DL, raw()), writeBin(case$result$DL, raw()),
-      info = paste(nm, "DL bytes")
-    )
-    expect_identical(
-      writeBin(result$curve_DL, raw()), writeBin(case$result$curve_DL, raw()),
-      info = paste(nm, "curve bytes")
-    )
+    # All discrete fields and the final DL are exact; curve_DL uses the
+    # documented cross-platform ULP contract in helper-fs-stage1.R.
+    expect_fs_stage1_fixture(result, case$result, info = nm)
   }
 })
 
@@ -63,6 +53,35 @@ test_that("stage-1 queue/index preserves budget, sweep and tie stops", {
   expect_length(fixtures$base$result$groups, 3L)
 })
 
+test_that("stage-1 fixture contract is exact except for bounded curve ULP", {
+  fixtures <- .fs_stage1_index_fixture()
+  reference <- fixtures$base$result
+  expect_null(.fs_stage1_fixture_difference(reference, reference))
+
+  bad_k <- reference
+  bad_k$K <- bad_k$K + 1L
+  expect_match(.fs_stage1_fixture_difference(bad_k, reference), "K is not identical")
+
+  bad_dl <- reference
+  bad_dl$DL <- bad_dl$DL + 1e-9
+  expect_match(.fs_stage1_fixture_difference(bad_dl, reference), "DL")
+
+  bad_curve <- reference
+  bad_curve$curve_DL[[1L]] <- bad_curve$curve_DL[[1L]] +
+    128 * .Machine$double.eps * max(1, abs(reference$curve_DL[[1L]]))
+  expect_match(.fs_stage1_fixture_difference(bad_curve, reference), "curve_DL")
+
+  one_ulp <- reference
+  one_ulp$curve_DL[[1L]] <- one_ulp$curve_DL[[1L]] +
+    .Machine$double.eps * max(1, abs(reference$curve_DL[[1L]]))
+  expect_null(.fs_stage1_fixture_difference(one_ulp, reference))
+
+  one_ulp_dl <- reference
+  one_ulp_dl$DL <- one_ulp_dl$DL +
+    .Machine$double.eps * max(1, abs(reference$DL))
+  expect_null(.fs_stage1_fixture_difference(one_ulp_dl, reference))
+})
+
 test_that("stage-1 queue/index handles a zero-length candidate pool", {
   fixtures <- .fs_stage1_index_fixture()
   case <- fixtures$empty_pool
@@ -76,7 +95,7 @@ test_that("stage-1 queue/index handles a zero-length candidate pool", {
   expect_length(pool$i, 0L)
   expect_length(pool$j, 0L)
   empty <- .fs_stage1(kern, pool, case$cfg, tab, case$n)
-  expect_true(identical(empty, case$result, num.eq = FALSE, single.NA = FALSE))
+  expect_fs_stage1_fixture(empty, case$result, info = "empty_pool")
   expect_identical(empty$rounds, 0L)
   expect_identical(empty$evals, 0L)
   expect_identical(empty$stop_reason, "pool_exhausted")

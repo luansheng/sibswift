@@ -52,16 +52,15 @@ test_that("stage-1 reuse matches unmodified main and retires stale entries", {
     testthat::test_path("fixtures", "fs-stage1-reuse-reference.rds")
   )
 
-  # Exact result, not merely public group counts: groups, K/DL curve and the
-  # selected first best partition must all match the accepted baseline.
-  expect_identical(result, reference)
+  # All structure/decision fields are exact; DL and curve_DL use the
+  # cross-platform 64-ULP contract in helper-fs-stage1.R.
+  expect_fs_stage1_fixture(result, reference)
   expect_identical(result$evals, 15L)
   expect_identical(result$rounds, 5L)
   expect_identical(result$argmin_index, reference$argmin_index)
   expect_identical(result$path_len, reference$path_len)
   expect_identical(result$groups, reference$groups)
   expect_identical(result$curve_K, reference$curve_K)
-  expect_identical(result$curve_DL, reference$curve_DL)
 
   # 28 calls without reuse; 22 with the accepted active-edge/score cache.
   # A removed cache regresses to 28; a stale/incorrect cache changes the result

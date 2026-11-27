@@ -2,22 +2,22 @@
 # test-result-contract.R — public result contract
 #
 # Covers the three functions that make a result usable outside the fitting
-# call: `validate_sibswift_result()`, the typed `summary()` objects and
-# `write_sibswift_results()`. The output dictionary test checks the exported
-# column names against `sibswift_output_dictionary()`, including the
+# call: `validate_result_object()`, the typed `summary()` objects and
+# `write_result_tables()`. The output dictionary test checks the exported
+# column names against `result_dictionary()`, including the
 # candidate-cross layout, so a new column cannot reach a CSV without a
 # description.
 # ============================================================================
 
 .rc_sim <- function(seed = 7L) {
-  simulate_sibswift_data(
+  simulate_sibship_data(
     n_families = 2, n_snps = 60, n_offspring_per_family = 3,
     n_ref_sibs_per_family = 2, n_unknown = 1, seed = seed
   )
 }
 
 .rc_fit <- function(sim = .rc_sim()) {
-  suppressMessages(sibswift_assign(
+  suppressMessages(assign_families(
     sim$genotype, sim$parents, sim$ref_sibs,
     backend = "R", n_cores = 1L
   ))
@@ -31,7 +31,7 @@
   path <- tempfile(fileext = ".csv")
   write.csv(roles, path, row.names = FALSE)
   catalog <- read_candidate_parents(path, sim$genotype)
-  suppressMessages(sibswift_assign(
+  suppressMessages(assign_families(
     sim$genotype, sim$parents, sim$ref_sibs,
     candidate_parents = catalog, backend = "R",
     control = list(store_full_matrices = store)
@@ -39,9 +39,29 @@
 }
 
 .rc_recon <- function(sim, pairs = "all") {
-  suppressMessages(sibswift_reconstruct_sibs(
+  suppressMessages(reconstruct_sibships(
     sim$genotype, pairs = pairs, n_cores = 1L, verbose = FALSE
   ))
+}
+
+.rc_empty_reference <- function() {
+  dictionary <- result_dictionary()
+  schema <- dictionary[
+    dictionary$result_class == "sibswift_result" &
+      dictionary$table == "reference_families",
+    c("column", "type"),
+    drop = FALSE
+  ]
+  columns <- lapply(schema$type, function(type) {
+    switch(type,
+      character = character(),
+      numeric = numeric(),
+      integer = integer(),
+      logical = logical()
+    )
+  })
+  names(columns) <- schema$column
+  as.data.frame(columns, stringsAsFactors = FALSE, optional = TRUE)
 }
 
 # A zero-individual result cannot be produced by the public call, which stops
@@ -66,9 +86,7 @@
     conditional_score_matrix = matrix0,
     conflict_matrix = matrix0,
     ibs_matrix = matrix0,
-    reference_family_table = data.frame(
-      family_id = character(), stringsAsFactors = FALSE
-    ),
+    reference_family_table = .rc_empty_reference(),
     params = list(
       model = "test", background_frequency_source = "supplied",
       backend_used = "R", n_cores_requested = 1L, n_cores = 1L,
@@ -77,13 +95,13 @@
   ), class = "sibswift_result")
 }
 
-test_that("validate_sibswift_result accepts both public result classes", {
+test_that("validate_result_object accepts assignment and reconstruction results", {
   sim <- .rc_sim()
   fit <- .rc_fit(sim)
-  expect_identical(validate_sibswift_result(fit), fit)
+  expect_identical(validate_result_object(fit), fit)
   recon <- .rc_recon(sim)
-  expect_identical(validate_sibswift_result(recon), recon)
-  expect_error(validate_sibswift_result(list()), "not a sibswift result")
+  expect_identical(validate_result_object(recon), recon)
+  expect_error(validate_result_object(list()), "not a sibswift result")
 })
 
 test_that("validation names the inconsistent assignment component", {
@@ -91,24 +109,24 @@ test_that("validation names the inconsistent assignment component", {
 
   bad_schema <- fit
   bad_schema$schema_version <- 0L
-  expect_error(validate_sibswift_result(bad_schema), "schema_version")
+  expect_error(validate_result_object(bad_schema), "schema_version")
 
   bad_rows <- fit
   bad_rows$score_matrix <- fit$score_matrix[rev(seq_len(nrow(fit$score_matrix))), , drop = FALSE]
-  expect_error(validate_sibswift_result(bad_rows), "score_matrix")
+  expect_error(validate_result_object(bad_rows), "score_matrix")
 
   bad_status <- fit
   bad_status$assignment$status[[1L]] <- "MAYBE"
-  expect_error(validate_sibswift_result(bad_status), "assignment\\$status")
+  expect_error(validate_result_object(bad_status), "assignment\\$status")
 
   bad_reason <- fit
   bad_reason$assignment$status[[1L]] <- "REJECT"
   bad_reason$assignment$reject_reason[[1L]] <- NA_character_
-  expect_error(validate_sibswift_result(bad_reason), "reject_reason")
+  expect_error(validate_result_object(bad_reason), "reject_reason")
 
   bad_topk <- fit
   bad_topk$topk <- bad_topk$topk[-1L]
-  expect_error(validate_sibswift_result(bad_topk), "topk")
+  expect_error(validate_result_object(bad_topk), "topk")
 })
 
 test_that("validation names the inconsistent reconstruction component", {
@@ -117,24 +135,24 @@ test_that("validation names the inconsistent reconstruction component", {
 
   bad_id <- recon
   bad_id$membership$individual_id[[2L]] <- bad_id$membership$individual_id[[1L]]
-  expect_error(validate_sibswift_result(bad_id), "individual_id")
+  expect_error(validate_result_object(bad_id), "individual_id")
 
   bad_group <- recon
   bad_group$membership$fs_status[[1L]] <- "FS"
   bad_group$membership$fs_group_id[[1L]] <- ""
-  expect_error(validate_sibswift_result(bad_group), "fs_group_id")
+  expect_error(validate_result_object(bad_group), "fs_group_id")
 
   expect_false(is.null(recon$pairs))
   bad_pair <- recon
   bad_pair$pairs[1L, c("id1", "id2")] <- bad_pair$pairs[1L, c("id2", "id1")]
-  expect_error(validate_sibswift_result(bad_pair), "pairs")
+  expect_error(validate_result_object(bad_pair), "pairs")
 
   bad_relation <- recon
   old_relation <- bad_relation$pairs$relation_status[[1L]]
   bad_relation$pairs$relation_status[[1L]] <-
     if (identical(old_relation, "FS")) "HS" else "FS"
   expect_error(
-    validate_sibswift_result(bad_relation),
+    validate_result_object(bad_relation),
     "pairs\\$relation_status"
   )
 })
@@ -177,11 +195,15 @@ test_that("print and summary label REJECT as non-assignment", {
   expect_match(summary_printed, "Not assigned includes UNKNOWN controls", fixed = TRUE)
   expect_match(summary_printed, "VIRTUAL: candidate crosses", fixed = TRUE)
   expect_false(grepl("rejected:", summary_printed, fixed = TRUE))
+  expect_false(grepl("$n_finite", summary_printed, fixed = TRUE))
+  expect_false(grepl("[1] 17", summary_printed, fixed = TRUE))
+  expect_match(summary_printed, "median =", fixed = TRUE)
+  expect_match(summary_printed, "missing/non-finite =", fixed = TRUE)
 })
 
 test_that("summary covers all-rejected and all-missing evidence", {
   sim <- .rc_sim()
-  fit <- suppressMessages(sibswift_assign(
+  fit <- suppressMessages(assign_families(
     sim$genotype, sim$parents, sim$ref_sibs, backend = "R",
     control = list(tau_known_bf = Inf, tau_gap_bf = Inf, max_conflict = 1)
   ))
@@ -205,7 +227,7 @@ test_that("summary covers all-rejected and all-missing evidence", {
 
 test_that("summary keeps a complete structure for a zero-individual result", {
   empty <- .rc_empty_result()
-  expect_identical(validate_sibswift_result(empty), empty)
+  expect_identical(validate_result_object(empty), empty)
   s <- summary(empty)
   expect_identical(s$n_individuals, 0L)
   expect_identical(s$n_assigned, 0L)
@@ -281,10 +303,10 @@ test_that("summary counts every assigned family beyond the scored axis", {
   expect_identical(sum(s_zero$family_counts$n_assigned), s_zero$n_assigned)
 })
 
-test_that("write_sibswift_results writes the assignment tables and reads back", {
+test_that("write_result_tables writes the assignment tables and reads back", {
   fit <- .rc_fit()
   directory <- withr::local_tempdir()
-  files <- write_sibswift_results(fit, directory)
+  files <- write_result_tables(fit, directory)
   expect_identical(
     names(files),
     c(
@@ -313,6 +335,13 @@ test_that("write_sibswift_results writes the assignment tables and reads back", 
   )
   expect_true("individual_id" %in% names(candidates))
 
+  reference <- utils::read.csv(
+    files[["reference_families.csv"]],
+    check.names = FALSE, stringsAsFactors = FALSE
+  )
+  expect_identical(names(reference), names(fit$reference_family_table))
+  expect_identical(nrow(reference), nrow(fit$reference_family_table))
+
   reasons <- utils::read.csv(
     files[["rejection_reasons.csv"]],
     check.names = FALSE, stringsAsFactors = FALSE
@@ -336,22 +365,22 @@ test_that("write_sibswift_results writes the assignment tables and reads back", 
   expect_identical(run$n_individuals, nrow(fit$assignment))
 })
 
-test_that("write_sibswift_results protects existing files", {
+test_that("write_result_tables protects existing files", {
   fit <- .rc_fit()
   directory <- withr::local_tempdir()
-  write_sibswift_results(fit, directory)
+  write_result_tables(fit, directory)
   expect_error(
-    write_sibswift_results(fit, directory),
+    write_result_tables(fit, directory),
     "already exist"
   )
-  files <- write_sibswift_results(fit, directory, overwrite = TRUE)
+  files <- write_result_tables(fit, directory, overwrite = TRUE)
   expect_true(all(file.exists(files)))
 })
 
 test_that("empty tables are written with their header", {
   empty <- .rc_empty_result()
   directory <- withr::local_tempdir()
-  files <- write_sibswift_results(empty, directory)
+  files <- write_result_tables(empty, directory)
   for (path in files) {
     expect_true(file.exists(path))
   }
@@ -367,9 +396,16 @@ test_that("empty tables are written with their header", {
   )
   expect_identical(names(reasons), c("individual_id", "reason"))
   expect_identical(nrow(reasons), 0L)
+  reference <- utils::read.csv(
+    files[["reference_families.csv"]],
+    check.names = FALSE, stringsAsFactors = FALSE
+  )
+  expect_identical(names(reference), names(empty$reference_family_table))
+  expect_identical(nrow(reference), 0L)
+  expect_gt(file.info(files[["reference_families.csv"]])$size, 0)
 })
 
-test_that("write_sibswift_results writes the reconstruction tables", {
+test_that("write_result_tables writes the reconstruction tables", {
   sim <- .rc_sim()
   recon <- .rc_recon(sim, pairs = "all")
   recon_summary <- summary(recon)
@@ -378,7 +414,7 @@ test_that("write_sibswift_results writes the reconstruction tables", {
   expect_identical(recon_summary$n_individuals, nrow(recon$membership))
   expect_invisible(print(recon_summary))
   directory <- withr::local_tempdir()
-  files <- write_sibswift_results(recon, directory)
+  files <- write_result_tables(recon, directory)
   expect_identical(
     names(files),
     c(
@@ -399,10 +435,24 @@ test_that("write_sibswift_results writes the reconstruction tables", {
 
   no_pairs <- .rc_recon(sim, pairs = "none")
   expect_null(no_pairs$pairs)
-  no_pairs_files <- write_sibswift_results(
+  no_pairs_files <- write_result_tables(
     no_pairs, withr::local_tempdir()
   )
   expect_false("pairs.csv" %in% names(no_pairs_files))
+})
+
+test_that("export validates every table before writing any file", {
+  sim <- .rc_sim()
+  recon <- .rc_recon(sim, pairs = "all")
+  bad <- recon
+  bad$pairs$extra_list <- I(as.list(seq_len(nrow(bad$pairs))))
+  directory <- withr::local_tempdir()
+
+  expect_error(
+    write_result_tables(bad, directory),
+    "list columns"
+  )
+  expect_identical(list.files(directory), character(0))
 })
 
 test_that("no-pairs export rejects or removes a stale pairs.csv", {
@@ -410,23 +460,23 @@ test_that("no-pairs export rejects or removes a stale pairs.csv", {
   all <- .rc_recon(sim, pairs = "all")
   none <- .rc_recon(sim, pairs = "none")
   directory <- withr::local_tempdir()
-  write_sibswift_results(all, directory)
+  write_result_tables(all, directory)
   expect_true(file.exists(file.path(directory, "pairs.csv")))
   notes <- file.path(directory, "notes.txt")
   writeLines("keep me", notes)
 
   expect_error(
-    write_sibswift_results(none, directory, overwrite = FALSE),
+    write_result_tables(none, directory, overwrite = FALSE),
     "pairs.csv"
   )
   expect_true(file.exists(file.path(directory, "pairs.csv")))
 
-  files <- write_sibswift_results(none, directory, overwrite = TRUE)
+  files <- write_result_tables(none, directory, overwrite = TRUE)
   expect_false(file.exists(file.path(directory, "pairs.csv")))
   expect_false("pairs.csv" %in% names(files))
   expect_true(file.exists(notes))
 
-  files <- write_sibswift_results(all, directory, overwrite = TRUE)
+  files <- write_result_tables(all, directory, overwrite = TRUE)
   expect_true("pairs.csv" %in% names(files))
   expect_true(file.exists(file.path(directory, "pairs.csv")))
   expect_true(file.exists(notes))
@@ -434,16 +484,16 @@ test_that("no-pairs export rejects or removes a stale pairs.csv", {
   only_stale <- withr::local_tempdir()
   writeLines("stale", file.path(only_stale, "pairs.csv"))
   expect_error(
-    write_sibswift_results(none, only_stale, overwrite = FALSE),
+    write_result_tables(none, only_stale, overwrite = FALSE),
     "pairs.csv"
   )
   expect_true(file.exists(file.path(only_stale, "pairs.csv")))
-  write_sibswift_results(none, only_stale, overwrite = TRUE)
+  write_result_tables(none, only_stale, overwrite = TRUE)
   expect_false(file.exists(file.path(only_stale, "pairs.csv")))
 })
 
 test_that("the output dictionary covers every exported column", {
-  dict <- sibswift_output_dictionary()
+  dict <- result_dictionary()
   expect_identical(
     names(dict),
     c("result_class", "table", "column", "type", "description", "na_meaning")
@@ -460,7 +510,7 @@ test_that("the output dictionary covers every exported column", {
     full = .rc_catalog_fit(sim, store = TRUE)
   )
   for (fit in fits) {
-    files <- write_sibswift_results(fit, withr::local_tempdir())
+    files <- write_result_tables(fit, withr::local_tempdir())
     for (file in names(files)) {
       table_name <- sub("\\.csv$", "", file)
       exported <- names(utils::read.csv(
@@ -478,7 +528,7 @@ test_that("the output dictionary covers every exported column", {
   }
 
   recon <- .rc_recon(sim, pairs = "all")
-  files <- write_sibswift_results(recon, withr::local_tempdir())
+  files <- write_result_tables(recon, withr::local_tempdir())
   for (file in names(files)) {
     table_name <- sub("\\.csv$", "", file)
     exported <- names(utils::read.csv(
@@ -506,7 +556,7 @@ test_that("the output dictionary covers every exported column", {
 })
 
 test_that("the output dictionary states evidence levels, units and status roles", {
-  dict <- sibswift_output_dictionary()
+  dict <- result_dictionary()
   description <- function(result_class, table, column) {
     dict$description[
       dict$result_class == result_class &

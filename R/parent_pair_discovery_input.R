@@ -20,9 +20,11 @@
 #'   parent.
 #' @param population_af Optional dosage-allele frequencies (the allele counted
 #'   by dosage `2`): a scalar or one value per marker in `[0, 1]`. Named values
-#'   are aligned by marker ID; unnamed values follow marker column order. When
-#'   `NULL`, frequencies are estimated from candidate-parent rows only. This is
-#'   not the `reference_allele` or folded minor-allele frequency.
+#'   are aligned by marker ID; unnamed values follow marker column order. Only
+#'   an unnamed scalar is broadcast; a named scalar must name every marker or
+#'   the call errors. When `NULL`, frequencies are estimated from
+#'   candidate-parent rows only. This is not the `reference_allele` or folded
+#'   minor-allele frequency.
 #' @param error_rate A scalar or one value per marker in `[0, 1)`.
 #' @return A list with `test_ids`, `candidate_parents`, `population_af`,
 #'   `error_rate`, and `background_metadata`. `candidate_parents` is returned

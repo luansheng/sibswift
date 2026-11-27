@@ -20,7 +20,7 @@
 # ============================================================================
 
 .backend_fixture <- function(n_snps = 200L, seed = 1L) {
-  sim <- simulate_sibswift_data(n_families = 3, n_snps = n_snps, seed = seed)
+  sim <- simulate_sibship_data(n_families = 3, n_snps = n_snps, seed = seed)
   list(
     genotype = sim$genotype,
     parents = sim$parents,
@@ -60,9 +60,16 @@ test_that("the backend option is refused outside its table, and read at the disp
   }
 })
 
+test_that("fork support excludes macOS and non-Unix platforms", {
+  can_fork <- getFromNamespace(".parallel_can_fork", test_pkg_name())
+  expect_true(can_fork(sysname = "Linux", os_type = "unix"))
+  expect_false(can_fork(sysname = "Darwin", os_type = "unix"))
+  expect_false(can_fork(sysname = "Windows", os_type = "windows"))
+})
+
 test_that("the serial backend dispatches nothing, whatever is requested", {
   fixture <- .backend_fixture()
-  serial <- sibswift_assign(fixture$genotype, fixture$parents, fixture$ref_sibs)
+  serial <- assign_families(fixture$genotype, fixture$parents, fixture$ref_sibs)
 
   dispatched <- 0L
   testthat::local_mocked_bindings(
@@ -76,7 +83,7 @@ test_that("the serial backend dispatches nothing, whatever is requested", {
     }
   )
   withr::local_options(sibswift.parallel_backend = "serial")
-  quiet <- sibswift_assign(
+  quiet <- assign_families(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     n_cores = 3L
   )
@@ -89,7 +96,7 @@ test_that("the serial backend dispatches nothing, whatever is requested", {
   expect_identical(quiet$score_matrix, serial$score_matrix)
 })
 
-test_that("the fork backend carries the dispatch wherever the platform has forking", {
+test_that("the fork backend carries the dispatch wherever the package supports it", {
   skip_without_fork()
   forked <- list()
   testthat::local_mocked_bindings(
@@ -139,19 +146,20 @@ test_that("asking for the fork backend where it cannot run is refused, not rerou
   fixture <- .backend_fixture()
   testthat::local_mocked_bindings(.parallel_can_fork = function() FALSE)
   withr::local_options(sibswift.parallel_backend = "fork")
+  expect_error(.parallel_map(1:4, identity, 2L), "not supported on this platform")
   expect_error(
-    sibswift_assign(fixture$genotype, fixture$parents, fixture$ref_sibs, n_cores = 2L),
+    assign_families(fixture$genotype, fixture$parents, fixture$ref_sibs, n_cores = 2L),
     "sibswift\\.parallel_backend"
   )
   expect_error(
-    sibswift_check_references(
+    check_reference_records(
       fixture$genotype, fixture$parents, fixture$ref_sibs,
       n_cores = 2L
     ),
     "sibswift\\.parallel_backend"
   )
   # The serial path is not affected: it reads no backend at all.
-  expect_no_error(sibswift_assign(
+  expect_no_error(assign_families(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     n_cores = 1L
   ))
@@ -171,13 +179,13 @@ test_that("the socket backend returns the numbers the serial path returns", {
   fixture <- .backend_fixture()
 
   withr::local_options(sibswift.parallel_backend = "serial")
-  serial <- sibswift_assign(
+  serial <- assign_families(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     n_cores = lanes
   )
 
   withr::local_options(sibswift.parallel_backend = "psock")
-  sock <- sibswift_assign(
+  sock <- assign_families(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     n_cores = lanes
   )
@@ -282,7 +290,7 @@ test_that("one cluster serves the whole call, and is gone when the call returns"
   )
   state <- getFromNamespace(".parallel_state", test_pkg_name())
   withr::local_options(sibswift.parallel_backend = "psock")
-  result <- sibswift_assign(
+  result <- assign_families(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     n_cores = test_lanes(2L)
   )
@@ -347,11 +355,11 @@ test_that("every parallel entry is refused inside a socket worker", {
     seq_len(2L),
     function(i) {
       c(
-        assign = refused(sibswift_assign(
+        assign = refused(assign_families(
           fixture$genotype, fixture$parents, fixture$ref_sibs,
           n_cores = 2L
         )),
-        ref_check = refused(sibswift_check_references(
+        ref_check = refused(check_reference_records(
           fixture$genotype, fixture$parents, fixture$ref_sibs,
           n_cores = 2L
         )),
@@ -374,7 +382,7 @@ test_that("every parallel entry is refused inside a socket worker", {
   }
   expect_match(
     vapply(got, function(x) x[["assign"]], character(1)),
-    "sibswift_assign\\(\\)",
+    "assign_families\\(\\)",
   )
   expect_match(
     vapply(got, function(x) x[["score"]], character(1)),
@@ -514,12 +522,12 @@ test_that("the reference check's convergence record is the same across a socket"
   lanes <- test_lanes(2L)
   fixture <- .backend_fixture()
   withr::local_options(sibswift.parallel_backend = "serial")
-  serial <- sibswift_check_references(
+  serial <- check_reference_records(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     n_cores = lanes
   )
   withr::local_options(sibswift.parallel_backend = "psock")
-  sock <- sibswift_check_references(
+  sock <- check_reference_records(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     n_cores = lanes
   )
@@ -548,7 +556,7 @@ test_that("a socket call leaves this session's random number stream where it fou
   withr::local_options(sibswift.parallel_backend = "psock")
   set.seed(20261016L)
   before <- .Random.seed
-  invisible(sibswift_assign(
+  invisible(assign_families(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     n_cores = test_lanes(2L)
   ))
@@ -734,25 +742,27 @@ test_that("an interrupted socket call leaves no worker session behind", {
   withr::defer(unlink(dir, recursive = TRUE))
   script <- file.path(dir, "run.R")
   master_file <- file.path(dir, "master.pid")
-  kid_file <- file.path(dir, "kids.pid")
+  kid_dir <- file.path(dir, "kids")
   done_file <- file.path(dir, "returned")
   writeLines(
     c(
       sprintf("master_file <- %s", deparse(master_file)),
-      sprintf("kid_file <- %s", deparse(kid_file)),
+      sprintf("kid_dir <- %s", deparse(kid_dir)),
       sprintf("done_file <- %s", deparse(done_file)),
       "suppressWarnings(library(sibswift))",
       "if (!exists('.parallel_map', envir = asNamespace('sibswift'), inherits = FALSE)) {",
       "  quit(save = 'no', status = 3L)",
       "}",
       "options(sibswift.parallel_backend = 'psock')",
-      "run <- function(lanes, kid_file, done_file) {",
-      "  kid_file <- force(kid_file)",
+      "dir.create(kid_dir)",
+      "run <- function(lanes, kid_dir, done_file) {",
+      "  kid_dir <- force(kid_dir)",
       "  done_file <- force(done_file)",
       "  saved <- sibswift:::.parallel_scope_begin(lanes, axis_bound = lanes)",
       "  on.exit(sibswift:::.parallel_scope_end(saved), add = TRUE)",
       "  invisible(sibswift:::.parallel_map(seq_len(lanes), function(i) {",
-      "    cat(Sys.getpid(), '\\n', sep = '', file = kid_file, append = TRUE)",
+      "    worker <- as.character(Sys.getpid())",
+      "    writeLines(worker, file.path(kid_dir, worker))",
       "    Sys.sleep(10)",
       "    i",
       "  }, lanes))",
@@ -760,7 +770,7 @@ test_that("an interrupted socket call leaves no worker session behind", {
       "  invisible(NULL)",
       "}",
       "cat(Sys.getpid(), '\\n', sep = '', file = master_file)",
-      sprintf("run(%dL, kid_file, done_file)", lanes)
+      sprintf("run(%dL, kid_dir, done_file)", lanes)
     ),
     script
   )
@@ -794,9 +804,8 @@ test_that("an interrupted socket call leaves no worker session behind", {
   while (length(kids) < lanes && Sys.time() < deadline &&
     dir.exists(sprintf("/proc/%d", master))) {
     Sys.sleep(0.25)
-    if (file.exists(kid_file)) {
-      kids <- unique(as.integer(readLines(kid_file, warn = FALSE)))
-      kids <- kids[!is.na(kids)]
+    if (dir.exists(kid_dir)) {
+      kids <- unique(as.integer(list.files(kid_dir)))
     }
   }
   skip_if_not(length(kids) >= min(2L, lanes), "the probe never started a worker")

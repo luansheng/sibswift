@@ -37,7 +37,7 @@
                              ref_sib_mislabel_rate = 0.3,
                              parent_error_rate = 0,
                              seed = 20201L) {
-  suppressMessages(simulate_sibswift_data(
+  suppressMessages(simulate_sibship_data(
     n_families = n_families,
     n_snps = n_snps,
     n_offspring_per_family = n_offspring_per_family,
@@ -480,7 +480,7 @@ test_that("support returning from TRUE to FALSE is rescored, never unmasked", {
       .package = test_pkg_name() # nolint: object_usage_linter. # helper fn
     )
   }
-  suppressMessages(sibswift_check_references(
+  suppressMessages(check_reference_records(
     sim$genotype, sim$parents, sim$ref_sibs, ...
   ))
 }

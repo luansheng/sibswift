@@ -2,7 +2,7 @@
 # (design section 3.4 / 4.6; adjudication of 2026-10-25).
 #
 # A ref_check built with `candidate_parents` may be handed back to
-# `sibswift_assign()` together with the same catalog. Before any scoring, the
+# `assign_families()` together with the same catalog. Before any scoring, the
 # materials this call supplies are checked against the source record the
 # reference check froze when it ran: marker axis, reference genotypes,
 # registered parents, reference siblings, the full candidate roster,
@@ -337,7 +337,7 @@
         "Its source-record version is {.val {version}}; this version needs {.val {wanted}}."
       },
       "i" = paste0(
-        "Rebuild the reference check with `sibswift_check_references(candidate_parents = ",
+        "Rebuild the reference check with `check_reference_records(candidate_parents = ",
         "...)` in this version. An ref_check that recorded only candidate IDs ",
         "cannot be upgraded afterwards."
       )
@@ -387,7 +387,7 @@
   }
   if (is.list(roster) && isTRUE(roster$frozen)) {
     cli::cli_abort(c(
-      "`reference_check` was built with a candidate catalog; pass that same catalog to `sibswift_assign()`.",
+      "`reference_check` was built with a candidate catalog; pass that same catalog to `assign_families()`.",
       "x" = paste0(
         "Without `candidate_parents`, the candidate (X) competition would be ",
         "switched off and the reuse would not reproduce the checked analysis."
@@ -1072,7 +1072,7 @@
 
 #' Verify that a supplied frozen ref_check matches the materials of this call
 #'
-#' Called only when `sibswift_assign()` receives both `reference_check` and
+#' Called only when `assign_families()` receives both `reference_check` and
 #' `candidate_parents`. Every item in the reference check's versioned source
 #' record is compared with the materials supplied here before any scoring:
 #' marker axis, frozen reference genotypes, registered parents, reference
@@ -1082,10 +1082,10 @@
 #' re-checked, dropped, or replaced by a different frequency.
 #'
 #' @param reference_check A furnished `sibswift_reference_check` object.
-#' @param genotype The genotype matrix supplied to `sibswift_assign()`.
-#' @param parents The registered parents supplied to `sibswift_assign()`.
-#' @param ref_sibs The reference siblings supplied to `sibswift_assign()`.
-#' @param candidate_parents The candidate catalog supplied to `sibswift_assign()`.
+#' @param genotype The genotype matrix supplied to `assign_families()`.
+#' @param parents The registered parents supplied to `assign_families()`.
+#' @param ref_sibs The reference siblings supplied to `assign_families()`.
+#' @param candidate_parents The candidate catalog supplied to `assign_families()`.
 #' @param population_af The caller's `population_af`, or `NULL`.
 #' @param error_rate The caller's `error_rate`.
 #' @param error_rate_supplied Whether `error_rate` was supplied explicitly.

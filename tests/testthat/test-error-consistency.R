@@ -360,7 +360,7 @@ test_that("the R and compiled predictive paths agree on conflict probability", {
     is.loaded("family_predictive_scores_cpp", PACKAGE = test_pkg_name()),
     "the compiled predictive kernel is not available"
   )
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 40,
     n_offspring_per_family = 3,
@@ -399,8 +399,8 @@ test_that("the R and compiled predictive paths agree on conflict probability", {
   )
 })
 
-test_that("sibswift_assign appends a complete and finite diagnostic", {
-  sim <- suppressMessages(simulate_sibswift_data(
+test_that("assign_families appends a complete and finite diagnostic", {
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 80,
     n_offspring_per_family = 4,
@@ -410,7 +410,7 @@ test_that("sibswift_assign appends a complete and finite diagnostic", {
     error_rate = 0.01,
     seed = 301
   ))
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
@@ -459,7 +459,7 @@ test_that("sibswift_assign appends a complete and finite diagnostic", {
 })
 
 test_that("the diagnostic is additive and leaves every existing field alone", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 60,
     n_offspring_per_family = 3,
@@ -468,12 +468,12 @@ test_that("the diagnostic is additive and leaves every existing field alone", {
     seed = 302
   ))
   run <- function(mode) {
-    suppressMessages(sibswift_assign(sim$genotype, sim$parents, sim$ref_sibs, error_rate = 0.01,
+    suppressMessages(assign_families(sim$genotype, sim$parents, sim$ref_sibs, error_rate = 0.01,
                      backend = "R", control = list(error_consistency = mode)))
   }
 
-  none <- run("none")
-  summary <- run("summary")
+  none <- strip_native_call_counts(run("none"))
+  summary <- strip_native_call_counts(run("summary"))
   expect_false("error_consistency" %in% names(none))
   expect_identical(
     unclass(summary)[setdiff(names(summary), "error_consistency")],
@@ -483,7 +483,7 @@ test_that("the diagnostic is additive and leaves every existing field alone", {
 })
 
 test_that("marker mode reports its table or the reason it is absent", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 40,
     n_offspring_per_family = 3,
@@ -491,7 +491,7 @@ test_that("marker mode reports its table or the reason it is absent", {
     n_unknown = 1,
     seed = 303
   ))
-  result <- suppressMessages(sibswift_assign(sim$genotype, sim$parents, sim$ref_sibs, error_rate = 0.01,
+  result <- suppressMessages(assign_families(sim$genotype, sim$parents, sim$ref_sibs, error_rate = 0.01,
                              backend = "R", control = list(error_consistency = "marker")))
   diagnostic <- result$error_consistency
   states <- c(
@@ -586,7 +586,7 @@ test_that("only complete trios with a valid call enter the denominator", {
       diagnostic$overall$n_included,
     nrow(fixture$assignment)
   )
-  # `sibswift_assign()` writes `"REJECT"`; a caller-built assignment may leave the
+  # `assign_families()` writes `"REJECT"`; a caller-built assignment may leave the
   # family `NA`. Both shapes must give the same exclusive classes.
   reject_na <- fixture
   reject_na$assignment$assigned_family[[9L]] <- NA_character_
@@ -898,7 +898,7 @@ test_that("a missing predictive model is reported, not silently zeroed", {
 })
 
 test_that("the retained set is not read as a low or high error rate", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 6,
     n_snps = 240,
     n_offspring_per_family = 5,
@@ -908,7 +908,7 @@ test_that("the retained set is not read as a low or high error rate", {
     seed = 411
   ))
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
-  result <- suppressMessages(sibswift_assign(sim$genotype, sim$parents, ref_sibs = sim$ref_sibs, test_ids = test_ids,
+  result <- suppressMessages(assign_families(sim$genotype, sim$parents, ref_sibs = sim$ref_sibs, test_ids = test_ids,
                              error_rate = 0.01, backend = "R", control = list(max_conflict = 0)))
   overall <- result$error_consistency$overall
 
@@ -927,7 +927,7 @@ test_that("the retained set is not read as a low or high error rate", {
 })
 
 test_that("a smaller assumed error rate runs without a preset verdict", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 4,
     n_snps = 200,
     n_offspring_per_family = 4,
@@ -937,7 +937,7 @@ test_that("a smaller assumed error rate runs without a preset verdict", {
     seed = 412
   ))
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     sim$genotype,
     sim$parents,
     ref_sibs = sim$ref_sibs,
@@ -958,7 +958,7 @@ test_that("a smaller assumed error rate runs without a preset verdict", {
 })
 
 test_that("the Static route runs with the diagnostic switched off", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 140,
     n_offspring_per_family = 4,
@@ -971,7 +971,7 @@ test_that("the Static route runs with the diagnostic switched off", {
     grep("_OFF", rownames(sim$genotype), value = TRUE),
     grep("^UNKNOWN", rownames(sim$genotype), value = TRUE)
   )
-  result <- suppressMessages(sibswift_assign(sim$genotype, sim$parents, ref_sibs = NULL, test_ids = test_ids,
+  result <- suppressMessages(assign_families(sim$genotype, sim$parents, ref_sibs = NULL, test_ids = test_ids,
                              backend = "R", control = list(min_effective_markers = 20, error_consistency = "none")))
   expect_false("error_consistency" %in% names(unclass(result)))
   expect_true(inherits(result, "sibswift_result"))
@@ -1014,7 +1014,7 @@ test_that("the empty-reference path reports no scoring reference", {
 })
 
 test_that("a reference-sibling-only reference reports no parent object, not an error", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 80,
     n_offspring_per_family = 3,
@@ -1023,7 +1023,7 @@ test_that("a reference-sibling-only reference reports no parent object, not an e
     seed = 401
   ))
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype = sim$genotype,
     parents = NULL,
     ref_sibs = sim$ref_sibs,
@@ -1147,7 +1147,7 @@ test_that("an equal-valued marker vector stays a marker vector", {
   expect_identical(direct$settings$error_rate_mode, "marker_vector")
   expect_identical(.ec_run(fixture)$settings$error_rate_mode, "scalar")
 
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 60,
     n_offspring_per_family = 2,
@@ -1156,7 +1156,7 @@ test_that("an equal-valued marker vector stays a marker vector", {
     seed = 907
   ))
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     sim$genotype,
     sim$parents,
     ref_sibs = sim$ref_sibs,
@@ -1169,7 +1169,7 @@ test_that("an equal-valued marker vector stays a marker vector", {
 })
 
 test_that("a frozen ref_check carries the shape it received into the diagnostic", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 60,
     n_offspring_per_family = 2,
@@ -1178,7 +1178,7 @@ test_that("a frozen ref_check carries the shape it received into the diagnostic"
     seed = 908
   ))
   test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
-  scalar_check <- suppressMessages(sibswift_check_references(
+  scalar_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
@@ -1188,7 +1188,7 @@ test_that("a frozen ref_check carries the shape it received into the diagnostic"
   expect_identical(scalar_check$error_rate_mode, "scalar")
   expect_length(scalar_check$error_rate, ncol(sim$genotype))
 
-  scalar_run <- suppressMessages(sibswift_assign(
+  scalar_run <- suppressMessages(assign_families(
     sim$genotype, sim$parents, ref_sibs = sim$ref_sibs, test_ids = test_ids,
     reference_check = scalar_check,
     control = list(min_effective_markers = 10)
@@ -1200,7 +1200,7 @@ test_that("a frozen ref_check carries the shape it received into the diagnostic"
     scalar_run$error_consistency$settings$error_rate_mode_note, NA_character_
   )
 
-  vector_check <- suppressMessages(sibswift_check_references(
+  vector_check <- suppressMessages(check_reference_records(
     sim$genotype,
     sim$parents,
     sim$ref_sibs,
@@ -1211,7 +1211,7 @@ test_that("a frozen ref_check carries the shape it received into the diagnostic"
 
   legacy_check <- scalar_check
   legacy_check$error_rate_mode <- NULL
-  legacy_run <- suppressMessages(sibswift_assign(
+  legacy_run <- suppressMessages(assign_families(
     sim$genotype, sim$parents, ref_sibs = sim$ref_sibs, test_ids = test_ids,
     reference_check = legacy_check,
     control = list(min_effective_markers = 10)
@@ -1335,7 +1335,7 @@ test_that("the pre-slim copy is taken only when the diagnostic is enabled", {
 })
 
 test_that("store_full_matrices does not change the diagnostic readings", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 4, n_snps = 200, n_offspring_per_family = 4,
     n_ref_sibs_per_family = 2, n_unknown = 2, seed = 11
   ))
@@ -1350,7 +1350,7 @@ test_that("store_full_matrices does not change the diagnostic readings", {
     genotype = sim$genotype
   )
   run <- function(store_full) {
-    suppressMessages(sibswift_assign(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
+    suppressMessages(assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
                        ref_sibs, test_ids = test_ids, candidate_parents = catalog, backend = "R",
                      control = list(error_consistency = "marker", store_full_matrices = store_full)))
   }

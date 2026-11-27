@@ -81,7 +81,7 @@
 }
 
 .cso_check <- function(sim) {
-  suppressMessages(sibswift_check_references(
+  suppressMessages(check_reference_records(
     genotype = sim$genotype,
     parents = sim$parents,
     ref_sibs = sim$ref_sibs,
@@ -99,7 +99,7 @@
          cluster_self_only = cluster_self_only),
     control
   )
-  suppressMessages(sibswift_assign(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
+  suppressMessages(assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
                      ref_sibs, test_ids = sim$test_ids, reference_check = ref_check,
                    population_af = sim$population_af, error_rate = 0.02, backend = "R", ...,
                    control = control))
@@ -912,7 +912,7 @@ test_that("a screened refusal after CSO promotion clears the binding evidence", 
   result <- testthat::with_mocked_bindings(
     withr::with_options(
       .cso_scope_options(2L),
-      suppressMessages(do.call(sibswift_assign, .cso_scope_params(fixture)))
+      suppressMessages(do.call(assign_families, .cso_scope_params(fixture)))
     ),
     .cso_tier_or_null = function(...) {
       out <- original(...)
@@ -954,7 +954,7 @@ test_that("an exact screened scan leaves a genuine CSO binding intact", {
   fixture <- .cso_scope_fixture()
   result <- withr::with_options(
     .cso_scope_options(10L),
-    suppressMessages(do.call(sibswift_assign, .cso_scope_params(fixture)))
+    suppressMessages(do.call(assign_families, .cso_scope_params(fixture)))
   )
   assignment <- result$assignment
   six <- assignment$individual_id[grepl("^T_F0_", assignment$individual_id)]

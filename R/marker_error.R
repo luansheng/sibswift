@@ -17,7 +17,7 @@
 #' alleles).
 #'
 #' The result is a named per-marker vector accepted directly by the
-#' `error_rate` argument of [sibswift_assign()] and [sibswift_check_references()].
+#' `error_rate` argument of [assign_families()] and [check_reference_records()].
 #' Estimating the rate from the reference data replaces the guessed scalar
 #' default with a self-calibrated value, and down-weights defective markers
 #' instead of letting them contaminate every family score.
@@ -32,12 +32,21 @@
 #' @param genotype Numeric matrix of dosages (individuals x markers, values
 #'   0/1/2 or `NA`) containing at least all parent and reference-sibling rows.
 #' @param parents Data frame with columns `family_id`, `sire_id`, `dam_id`.
-#' @param ref_sibs Data frame with columns `individual_id`, `family_id`.
+#'   The ID columns must be character. Each `family_id` must be unique; a
+#'   duplicate parent row is an error, not a second likelihood contribution.
+#' @param ref_sibs Data frame with columns `individual_id`, `family_id`. Both ID
+#'   columns must be character. `individual_id` must be unique; a duplicate
+#'   reference-sibling row is an error, not a second likelihood contribution.
+#'   Factor IDs are rejected rather than silently converted from factor codes.
 #' @param population_af Optional named numeric vector of dosage-allele
 #'   frequencies (the allele counted by dosage `2`), one value per marker, in
-#'   `[0, 1]`. This is not the `reference_allele` and not the folded
-#'   minor-allele frequency. When `NULL`, frequencies are estimated from the
-#'   reference rows (parents and reference siblings). After QC, subset by
+#'   `[0, 1]`. An unnamed scalar is broadcast to every marker; a named scalar
+#'   is not broadcast and must name every marker or the call errors. This is
+#'   not the `reference_allele` and not the folded minor-allele frequency. An
+#'   exact `0` permits only dosage 0 and an exact `1` only dosage 2; a supplied
+#'   value that contradicts the observed reference dosages stops with a message
+#'   naming the affected markers. When `NULL`, frequencies are estimated from
+#'   the reference rows (parents and reference siblings). After QC, subset by
 #'   retained marker names.
 #' @param prior_weight Strength of the shrinkage toward the pooled global
 #'   rate, expressed as pseudo-observations of the Beta penalty. Larger
@@ -46,7 +55,7 @@
 #'   `(0, 0.5)`. The default spans 1e-5 to 0.2 on a log scale.
 #' @return A list with elements:
 #'   * `marker_error`: named per-marker deployment vector, ready for
-#'     `error_rate =` in [sibswift_assign()]. Ordinary markers equal
+#'     `error_rate =` in [assign_families()]. Ordinary markers equal
 #'     `global_error_upper`; strongly supported suspect markers use their
 #'     penalized estimate.
 #'   * `global_error`: pooled maximum-likelihood rate.
@@ -58,15 +67,15 @@
 #'     `suspect` flag for markers whose own estimate beats the pooled rate by
 #'     strong likelihood-ratio evidence).
 #' @examples
-#' sim <- simulate_sibswift_data(
+#' sim <- simulate_sibship_data(
 #'   n_families = 2, n_snps = 80, n_offspring_per_family = 4,
 #'   n_ref_sibs_per_family = 2, error_rate = 0.002, seed = 19
 #' )
-#' fit <- sibswift_estimate_marker_error(sim$genotype, sim$parents, sim$ref_sibs)
+#' fit <- estimate_marker_error(sim$genotype, sim$parents, sim$ref_sibs)
 #' head(fit$marker_error)
 #' fit$global_error
 #' @export
-sibswift_estimate_marker_error <- function(genotype, parents, ref_sibs,
+estimate_marker_error <- function(genotype, parents, ref_sibs,
                                        population_af = NULL,
                                        prior_weight = 50,
                                        error_grid = NULL) {
@@ -76,11 +85,51 @@ sibswift_estimate_marker_error <- function(genotype, parents, ref_sibs,
     names(parents),
     must.include = c("family_id", "sire_id", "dam_id")
   )
+  checkmate::assert_character(
+    parents$family_id,
+    any.missing = FALSE,
+    .var.name = "parents$family_id"
+  )
+  checkmate::assert_character(
+    parents$sire_id,
+    .var.name = "parents$sire_id"
+  )
+  checkmate::assert_character(
+    parents$dam_id,
+    .var.name = "parents$dam_id"
+  )
+  if (any(!nzchar(parents$family_id))) {
+    cli::cli_abort("`parents$family_id` must be nonblank.")
+  }
+  if (anyDuplicated(parents$family_id)) {
+    cli::cli_abort(
+      "`parents$family_id` must be unique; duplicate parent rows would be counted more than once."
+    )
+  }
   checkmate::assert_data_frame(ref_sibs)
   checkmate::assert_names(
     names(ref_sibs),
     must.include = c("individual_id", "family_id")
   )
+  checkmate::assert_character(
+    ref_sibs$individual_id,
+    any.missing = FALSE,
+    .var.name = "ref_sibs$individual_id"
+  )
+  checkmate::assert_character(
+    ref_sibs$family_id,
+    any.missing = FALSE,
+    .var.name = "ref_sibs$family_id"
+  )
+  if (any(!nzchar(ref_sibs$individual_id)) ||
+      any(!nzchar(ref_sibs$family_id))) {
+    cli::cli_abort("Reference-sibling IDs and family IDs must be nonblank.")
+  }
+  if (anyDuplicated(ref_sibs$individual_id)) {
+    cli::cli_abort(
+      "`ref_sibs$individual_id` must be unique; duplicate reference-sibling rows would be counted more than once."
+    )
+  }
   checkmate::assert_number(prior_weight, lower = 1, finite = TRUE)
   if (is.null(error_grid)) {
     error_grid <- exp(seq(log(1e-5), log(0.2), length.out = 41L))
@@ -117,6 +166,9 @@ sibswift_estimate_marker_error <- function(genotype, parents, ref_sibs,
     genotype[reference_ids, , drop = FALSE],
     population_af
   )
+  if (!is.null(population_af)) {
+    .marker_error_check_af(af, genotype, reference_ids)
+  }
   marker_ids <- colnames(genotype)
   n_marker <- length(marker_ids)
   n_grid <- length(error_grid)
@@ -207,6 +259,44 @@ sibswift_estimate_marker_error <- function(genotype, parents, ref_sibs,
     global_error_upper = global_error_upper,
     diagnostics = diagnostics
   )
+}
+
+.marker_error_check_af <- function(af, genotype, reference_ids) {
+  reference_geno <- genotype[reference_ids, , drop = FALSE]
+  marker_ids <- colnames(genotype)
+  zero_contradiction <- af == 0 &
+    colSums(reference_geno > 0, na.rm = TRUE) > 0
+  one_contradiction <- af == 1 &
+    colSums(reference_geno < 2, na.rm = TRUE) > 0
+  if (!any(zero_contradiction) && !any(one_contradiction)) {
+    return(invisible(NULL))
+  }
+  bullets <- character(0)
+  if (any(zero_contradiction)) {
+    bad <- utils::head(marker_ids[zero_contradiction], 5L)
+    bullets <- c(
+      bullets,
+      "x" = paste0(
+        "`population_af = 0` allows only dosage 0, but non-zero reference ",
+        "dosages occur at: ", paste(bad, collapse = ", "), "."
+      )
+    )
+  }
+  if (any(one_contradiction)) {
+    bad <- utils::head(marker_ids[one_contradiction], 5L)
+    bullets <- c(
+      bullets,
+      "x" = paste0(
+        "`population_af = 1` allows only dosage 2, but reference dosages ",
+        "below 2 occur at: ", paste(bad, collapse = ", "), "."
+      )
+    )
+  }
+  cli::cli_abort(c(
+    "The supplied `population_af` contradicts the observed reference dosages.",
+    bullets,
+    "i" = "Check the dosage-allele orientation or remove these markers before estimation."
+  ))
 }
 
 #' HWE genotype probabilities for a frequency vector

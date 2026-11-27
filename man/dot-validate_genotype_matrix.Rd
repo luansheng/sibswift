@@ -17,5 +17,6 @@ The input matrix, invisibly.
 \description{
 Check that a genotype matrix satisfies the sibswift object contract:
 unique sample IDs, unique marker IDs, and dosage encoding 0/1/2/NA.
+\code{NA} is the missing call; \code{NaN} is rejected.
 }
 \keyword{internal}

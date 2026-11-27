@@ -30,22 +30,30 @@ Rows are individuals, columns are SNP markers.
 Both modes accept uppercase \code{NA} and empty or whitespace-only genotype fields
 as missing. Surrounding genotype whitespace is allowed. The default mode also
 accepts numeric text such as \code{1.0} or \code{1e0}; nonmissing text such as \code{AA},
-fractional dosages, and out-of-range values produce a bounded warning that
-identifies original values and their individual/marker positions.
+logical \code{TRUE}/\code{FALSE}, fractional dosages, and out-of-range values produce a
+bounded warning that identifies original values and their individual/marker
+positions. Logical values are never recoded as 1/0 dosage; the default mode
+stores them as missing after the warning, and strict mode rejects them.
 
 Strict mode accepts only the literal dosage strings \code{0}, \code{1}, and \code{2}, plus
 the missing forms above. It supports ordinary uncompressed CSV/TSV files with
 \code{sep = ","} or \code{sep = "\\t"}, quoted fields, CRLF, and no final newline.
 An initial UTF-8 byte-order mark is recognized as encoding metadata.
-The first column's header can have any label. With \code{header = FALSE}, marker
-names retain the generated \code{V2}, \code{V3}, ... convention. Sample and marker IDs
-must be unique and nonblank; their original field values and order are
-preserved, including leading zeros and quoted delimiters. Doubled quote
-escapes in strict fields are decoded; the default reader retains its historical
-doubled-quote representation. Reconstruction preserves matrix IDs as supplied
-without decoding them again. This does not harmonize other table readers.
+The first column's header can have any label.
+
+Sample and marker identifiers are preserved as text in both modes. The
+default reader does not trim surrounding whitespace from identifiers and does
+not generate \code{V2}, \code{V3}, ... names for blank header fields. Blank identifiers,
+a literal header/ID \code{NA}, and duplicate identifiers are errors in both modes.
+With \code{header = FALSE}, marker names retain the generated \code{V2}, \code{V3}, ...
+convention. Both modes remove outer quote pairs from header fields. The
+default reader preserves doubled quote escapes, while strict mode decodes them.
+Reconstruction preserves matrix IDs as supplied without decoding them again.
+This does not harmonize other table readers.
+An empty file and a header without any sample row are errors in both modes.
 Malformed quoting, ragged records,
-embedded NUL bytes and parser repair/truncation warnings are errors.
+embedded NUL bytes and parser repair/truncation warnings are strict-mode
+errors.
 
 Strict record checking uses the compiled byte validator when the build
 provides it and an equivalent pure R validator otherwise. Set
@@ -77,6 +85,6 @@ Other data-io:
 \code{\link{read_candidate_parents}()},
 \code{\link{read_parents}()},
 \code{\link{read_ref_sibs}()},
-\code{\link{simulate_sibswift_data}()}
+\code{\link{simulate_sibship_data}()}
 }
 \concept{data-io}

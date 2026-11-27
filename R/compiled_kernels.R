@@ -117,7 +117,7 @@
     .validate_ref_sib_weights(ref_sib_table$weight)
   }
 
-  mode_table <- sibswift_detect_mode(genotype = genotype, parents = parents, ref_sibs = ref_sibs)
+  mode_table <- classify_assignment_mode(genotype = genotype, parents = parents, ref_sibs = ref_sibs)
   mode_table <- mode_table[mode_table$mode != "unsupported", , drop = FALSE]
   family_ids <- mode_table$family_id
   if (length(family_ids) == 0) {
@@ -405,7 +405,7 @@
 # output rows. Numeric conventions (long double accumulation, log_ratio
 # rounded to double first) are documented at the kernel in
 # `src/kernels.cpp`; the R side keeps a pure-R implementation with the
-# same conventions as a reference and fallback.
+# same conventions as an explicit numerical reference.
 #
 # `genotype` must be converted to `integer` first: on the R side it is
 # `row[markers] + 1L` (double), while the kernel reads it with `INTEGER()`.
@@ -454,9 +454,10 @@
 }
 
 # Availability of the compiled kernels and the user's choice. Consistent with
-# the `backend` convention of `.family_predictive_scores()`: `"cpp"`
-# **errors** when the kernel is not compiled rather than silently falling
-# back; `"auto"` falls back automatically. `sibswift.score_backend` also controls
+# the `backend` convention of `.family_predictive_scores()`: `"auto"` is the
+# required C++ route and `"cpp"` is an explicit request; both stop with a
+# toolchain-oriented error when the kernel is not compiled. `"R"` is the
+# explicit pure-R numerical reference. `sibswift.score_backend` also controls
 # the relative-parent likelihood kernel through the same dispatch.
 #
 # On the parallel path this choice is made by the main process and sent to
@@ -473,15 +474,32 @@
   } else {
     frozen
   }
-  if (!.native_compile_fp_safe()) {
-    if (identical(backend, "cpp")) {
-      .native_fp_abort("scoring", kernel)
-    }
+  if (!is.character(backend) || length(backend) != 1L ||
+      is.na(backend) || !backend %in% c("auto", "R", "cpp")) {
+    cli::cli_abort(c(
+      "`sibswift.score_backend` must be one of \"auto\", \"R\" or \"cpp\".",
+      "x" = "It is {.val {backend}}."
+    ))
+  }
+  if (identical(backend, "R")) {
     return("R")
   }
-  compiled <- is.loaded(kernel, PACKAGE = .pkg_name())
-  if (identical(backend, "cpp") && !compiled) {
-    cli::cli_abort("The compiled scoring kernel is not available in this installation.")
+  if (!.native_compile_fp_safe()) {
+    .native_cpp_abort(
+      "scoring", kernel,
+      reason = paste0(
+        "the package was compiled with relaxed floating-point settings; ",
+        "the native kernel is disabled"
+      ),
+      pure_r = "`options(sibswift.score_backend = \"R\")`"
+    )
   }
-  if (identical(backend, "R") || !compiled) "R" else "cpp"
+  if (!is.loaded(kernel, PACKAGE = .pkg_name())) {
+    .native_cpp_abort(
+      "scoring", kernel,
+      reason = paste0("the `", kernel, "` symbol is not loaded"),
+      pure_r = "`options(sibswift.score_backend = \"R\")`"
+    )
+  }
+  "cpp"
 }

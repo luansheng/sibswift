@@ -1,7 +1,7 @@
 # QUAL-ASG-002: 1P+0O diagnostic token and zero-parent guard.
 
 .single_parent_fixture <- function(n_snps = 80L) {
-  suppressMessages(simulate_sibswift_data(
+  suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = n_snps,
     n_offspring_per_family = 5,
@@ -29,7 +29,7 @@ test_that("1P+0O missing sire uses the specific diagnostic token", {
   parents$sire_id[parents$family_id == "FAM001"] <- NA_character_
   test_ids <- .single_parent_test_ids(sim)
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     sim$genotype, parents, ref_sibs = NULL, test_ids = test_ids,
     reference_policy = "none", backend = "R", n_cores = 1L,
     control = .single_parent_control
@@ -63,7 +63,7 @@ test_that("1P+0O missing dam is symmetric", {
   parents$dam_id[parents$family_id == "FAM001"] <- NA_character_
   test_ids <- .single_parent_test_ids(sim)
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     sim$genotype, parents, ref_sibs = NULL, test_ids = test_ids,
     reference_policy = "none", backend = "R", n_cores = 1L,
     control = .single_parent_control
@@ -88,7 +88,7 @@ test_that("1P+1O makes the same family assignment-ready", {
   parents$sire_id[parents$family_id == "FAM001"] <- NA_character_
   test_ids <- .single_parent_test_ids(sim)
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     sim$genotype, parents, ref_sibs = sim$ref_sibs, test_ids = test_ids,
     reference_policy = "none", backend = "R", n_cores = 1L,
     control = .single_parent_control
@@ -110,7 +110,7 @@ test_that("strict external trust still leaves 1P+0O unbindable", {
   parents$sire_id[parents$family_id == "FAM001"] <- NA_character_
   test_ids <- .single_parent_test_ids(sim)
 
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     sim$genotype, parents = parents, ref_sibs = NULL,
     population_af = NULL, error_rate = 0.001,
     min_effective_markers = 20L, allow_unverified_parents = TRUE
@@ -122,7 +122,7 @@ test_that("strict external trust still leaves 1P+0O unbindable", {
   expect_false(family$assignment_ready[family$family_id == "FAM001"])
   expect_true(family$assignment_ready[family$family_id == "FAM002"])
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     sim$genotype, parents, ref_sibs = NULL, test_ids = test_ids,
     reference_check = ref_check, reference_policy = "strict",
     backend = "R", n_cores = 1L, control = .single_parent_control
@@ -150,7 +150,7 @@ test_that("single_parent_cluster_check does not change 1P+0O", {
   for (enabled in c(TRUE, FALSE)) {
     control <- .single_parent_control
     control$single_parent_cluster_check <- enabled
-    result <- suppressMessages(sibswift_assign(
+    result <- suppressMessages(assign_families(
       sim$genotype, parents, ref_sibs = NULL, test_ids = test_ids,
       reference_policy = "none", backend = "R", n_cores = 1L,
       control = control
@@ -171,7 +171,7 @@ test_that("zero-row parents give an actionable none-policy error", {
     stringsAsFactors = FALSE
   )
   expect_error(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       sim$genotype, empty_parents, ref_sibs = NULL,
       test_ids = .single_parent_test_ids(sim),
       reference_policy = "none", backend = "R", n_cores = 1L,
@@ -203,7 +203,7 @@ test_that("reject_reasons keeps the generic and single-parent tokens separate", 
 })
 
 test_that("six-family missing-sire and missing-dam fixtures reproduce 20/30", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 6, n_snps = 120, n_offspring_per_family = 5,
     n_ref_sibs_per_family = 0, n_unknown = 6,
     missing_rate = 0, error_rate = 0, seed = 4242L
@@ -215,7 +215,7 @@ test_that("six-family missing-sire and missing-dam fixtures reproduce 20/30", {
     parents[[paste0(side, "_id")]][
       parents$family_id %in% c("FAM001", "FAM004")
     ] <- NA_character_
-    result <- suppressMessages(sibswift_assign(
+    result <- suppressMessages(assign_families(
       sim$genotype, parents, ref_sibs = NULL, test_ids = test_ids,
       reference_policy = "none", backend = "R", n_cores = 1L,
       control = .single_parent_control

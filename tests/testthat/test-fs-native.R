@@ -21,7 +21,7 @@
   same_bytes(x, y)
 }
 
-test_that("standalone reductions remain R and missing symbols keep the fallback", {
+test_that("standalone reductions remain R and missing symbols stop auto", {
   x <- matrix(c(0, -53, -53), 1L)
   expect_null(.fs_fused_state$pointer)
   expect_true(.fs_native_exact(.fs_logsumexp2(x), .fs_logsumexp2_r(x)))
@@ -29,31 +29,58 @@ test_that("standalone reductions remain R and missing symbols keep the fallback"
   expect_false(missing$eligible)
   local_mocked_bindings(.fs_fused_info = function() NULL, .package = "sibswift")
   expect_false(.fs_fused_check()$eligible)
-  expect_true(.fs_native_exact(suppressWarnings(.fs_fused_scope(.fs_logsumexp2(x))),
-                               .fs_logsumexp2_r(x)))
+  expect_error(
+    .fs_fused_scope(.fs_logsumexp2(x)),
+    "sibship reconstruction"
+  )
   expect_null(.fs_fused_state$pointer)
   expect_true(.fs_native_exact(.fs_logsumexp2(x), .fs_logsumexp2_r(x)))
 })
 
-test_that("capability checks, not exact runtime identity, gate the general path", {
+test_that("symbol availability and compile-time build safety gate native use", {
   actual <- .fs_fused_info()
-  skip_if(is.null(actual), "Native information symbol is unavailable")
+  fs_test_require_reduction()
   altered <- actual
   altered$libc_version <- "unverified"
+  altered$clang <- TRUE
+  altered$long_size <- 8L
+  altered$long_digits <- 53L
   local_mocked_bindings(.fs_fused_info = function() altered, .package = "sibswift")
   expect_true(.fs_fused_check()$eligible)
   altered$safe_build <- FALSE
   local_mocked_bindings(.fs_fused_info = function() altered, .package = "sibswift")
   expect_false(.fs_fused_check()$eligible)
-  altered <- actual
-  altered$rounding_ok <- FALSE
-  local_mocked_bindings(.fs_fused_info = function() altered, .package = "sibswift")
-  expect_false(.fs_fused_check()$eligible)
+  expect_identical(.fs_fused_check()$reason, "unsafe_native_build")
+})
+
+test_that("native info exposes no runtime probe or platform verdict", {
+  fs_test_require_reduction()
+  fs_test_require_pair()
+  fs_test_require_split()
+  for (info in list(.fs_fused_info(), .fs_pair_info(), .fs_split_info())) {
+    expect_false("platform_supported" %in% names(info))
+    expect_false("rounding_ok" %in% names(info))
+    expect_false("mxcsr" %in% names(info))
+    expect_false("x87_control" %in% names(info))
+  }
+})
+
+test_that("ordinary admission performs no runtime R/C++ numerical probe", {
+  fs_test_require_reduction()
+  fs_test_require_pair()
+  fs_test_require_split()
+  local_mocked_bindings(
+    .fs_logsumexp2_r = function(...) stop("PROBE_SENTINEL"),
+    .package = "sibswift"
+  )
+  expect_true(.fs_fused_check()$eligible)
+  expect_true(.fs_pair_capability()$eligible)
+  expect_true(.fs_split_capability()$eligible)
 })
 
 test_that("verified native candidate is reached and matches adversarial R reductions", {
   status <- .fs_fused_check()
-  skip_if_not(isTRUE(status$eligible), "Native candidate envelope is unverified on this host")
+  fs_test_require_reduction(check = status)
   force_native_siblings()
   .fs_fused_scope({
   expect_false(is.null(.fs_fused_state$pointer))
@@ -79,17 +106,18 @@ test_that("verified native candidate is reached and matches adversarial R reduct
   for (x in list(1:3, matrix(1:9, 3L), matrix(1, 3L, 1L), matrix(NA_integer_, 2L, 3L))) {
     expect_error(.fs_logsumexp2(x), "R_FALLBACK_SENTINEL")
   }
+  expect_gt(.fs_fused_state$calls$reduction, 0L)
   })
   expect_null(.fs_fused_state$pointer)
 })
 
 test_that("a native reduction error stops without a pure-R retry", {
-  skip_if_not(isTRUE(.fs_fused_check()$eligible), "Native candidate envelope is unverified on this host")
+  fs_test_require_reduction()
   force_native_siblings()
   .fs_fused_scope({
     env <- new.env(parent = asNamespace("sibswift"))
     env[[".Call"]] <- function(name, ...) {
-      if (inherits(name, "NativeSymbol")) return(NULL)
+      if (identical(name, "fs_reduction_cpp")) return(NULL)
       base::.Call(name, ...)
     }
     reduce <- .fs_logsumexp2
@@ -97,19 +125,4 @@ test_that("a native reduction error stops without a pure-R retry", {
     expect_error(reduce(matrix(c(0, -53, -53), 1L)), "No pure-R retry")
   })
   expect_null(.fs_fused_state$pointer)
-})
-
-test_that("R-math probe corruption and comparator negative controls are detected", {
-  status <- .fs_fused_check()
-  skip_if_not(isTRUE(status$eligible), "Native candidate envelope is unverified on this host")
-  original <- .fs_logsumexp2_r
-  local_mocked_bindings(.fs_logsumexp2_r = function(x) {
-    out <- original(x)
-    if (length(out) && is.finite(out[1L])) out[1L] <- out[1L] + .Machine$double.eps
-    out
-  }, .package = "sibswift")
-  expect_identical(.fs_fused_check()$reason, "numeric_probe_mismatch")
-  expect_false(.fs_native_exact(1, 1 + .Machine$double.eps))
-  expect_false(.fs_native_exact(0, -0))
-  expect_false(.fs_native_exact(NA_real_, NaN))
 })

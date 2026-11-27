@@ -2,7 +2,7 @@
 # test-parallel-ref_check-family.R -- stage one of the optional parallelism (design
 # sibswift-X section 10.5, implementation order step 1): the family-level parent
 # ref_check and the family-level sibling-bundle ref_check inside
-# `sibswift_check_references()`.
+# `check_reference_records()`.
 #
 # The dispatch itself is exercised in test-parallel.R. This file is about the
 # two loops that were wired to it: that the family axis is what gets split, that
@@ -14,7 +14,7 @@
 .check_family_fixture <- function(n_families = 4L, n_snps = 300L,
                                   n_ref_sibs_per_family = 3L,
                                   seed = 4242L) {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = n_families,
     n_snps = n_snps,
     n_offspring_per_family = 3L,
@@ -28,7 +28,7 @@
 }
 
 .check_run <- function(fx, n_cores = 1L, ...) {
-  suppressMessages(sibswift_check_references(
+  suppressMessages(check_reference_records(
     fx$genotype, fx$parents, fx$ref_sibs,
     n_cores = n_cores, ...
   ))
@@ -165,7 +165,7 @@ test_that("the family axis is split while the family context travels whole", {
         do.call(original, c(list(family_id = family_id), dots))
       }
     )
-    suppressMessages(sibswift_check_references(
+    suppressMessages(check_reference_records(
       fx$genotype, fx$parents, fx$ref_sibs, n_cores = n_cores
     ))
     lines <- .check_record_lines(dir)
@@ -365,7 +365,7 @@ test_that("both family loops receive the lane count on one call", {
 # the 0P provisional-pair search to work, and two of them is what gives it more
 # than one task to spread.
 .check_zero_p_fixture <- function(seed = 991L) {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 4L, n_snps = 400L, n_offspring_per_family = 3L,
     n_ref_sibs_per_family = 3L, n_unknown = 0L, missing_rate = 0.01,
     error_rate = 0.001, seed = seed
@@ -402,7 +402,7 @@ test_that("a family with no registered parents is one task like any other", {
         do.call(original, c(list(family_id = family_id), dots))
       }
     )
-    suppressMessages(sibswift_check_references(
+    suppressMessages(check_reference_records(
       fx$genotype, fx$parents, fx$ref_sibs, n_cores = n_cores
     ))
     lines <- .check_record_lines(dir)

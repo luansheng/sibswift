@@ -376,7 +376,7 @@ test_that("single-family assignment uses an explicit unknown model", {
   storage.mode(genotype) <- "numeric"
   parents <- data.frame(family_id = "F1", sire_id = "S1", dam_id = "D1")
 
-  result <- suppressMessages(sibswift_assign(genotype, parents, test_ids = c("T_known", "T_unknown"),
+  result <- suppressMessages(assign_families(genotype, parents, test_ids = c("T_known", "T_unknown"),
                              population_af = rep(0.5, 40), reference_policy = "none", control = list(
                                min_effective_markers = 1)))
 
@@ -408,7 +408,7 @@ test_that("assignment posterior distinguishes a family named UNKNOWN from backgr
 })
 
 test_that("sibswift_result exposes the mode-aware posterior-predictive contract", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 100,
     n_offspring_per_family = 3,
@@ -416,7 +416,7 @@ test_that("sibswift_result exposes the mode-aware posterior-predictive contract"
     n_unknown = 2,
     seed = 81
   ))
-  result <- suppressMessages(sibswift_assign(sim$genotype, sim$parents, sim$ref_sibs))
+  result <- suppressMessages(assign_families(sim$genotype, sim$parents, sim$ref_sibs))
   required <- c(
     "individual_id", "assigned_family", "status", "reject_reason", "best_mode",
     "top1_family", "top1_score", "top1_log_bf", "top2_family", "top2_score",
@@ -472,7 +472,7 @@ test_that("unsupported families are excluded and reference IDs require leave-one
     stringsAsFactors = FALSE
   )
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype,
     parents,
     test_ids = "T1",
@@ -481,7 +481,7 @@ test_that("unsupported families are excluded and reference IDs require leave-one
   ))
   expect_identical(colnames(result$score_matrix), "F1")
   expect_error(
-    suppressMessages(sibswift_assign(genotype, parents, test_ids = "S1")),
+    suppressMessages(assign_families(genotype, parents, test_ids = "S1")),
     "must not also be parents or reference siblings"
   )
 })
@@ -499,15 +499,15 @@ test_that("assignment rejects missing, duplicated, and reference-sibling-overlap
   ref_sibs <- data.frame(individual_id = "A1", family_id = "F1", weight = 1)
 
   expect_error(
-    suppressMessages(sibswift_assign(genotype, parents, ref_sibs, test_ids = "missing")),
+    suppressMessages(assign_families(genotype, parents, ref_sibs, test_ids = "missing")),
     "not found"
   )
   expect_error(
-    suppressMessages(sibswift_assign(genotype, parents, ref_sibs, test_ids = c("T1", "T1"))),
+    suppressMessages(assign_families(genotype, parents, ref_sibs, test_ids = c("T1", "T1"))),
     "unique"
   )
   expect_error(
-    suppressMessages(sibswift_assign(genotype, parents, ref_sibs, test_ids = "A1")),
+    suppressMessages(assign_families(genotype, parents, ref_sibs, test_ids = "A1")),
     "must not also be parents or reference siblings"
   )
 })
@@ -529,7 +529,7 @@ test_that("identical parent pairs are rejected as a non-identifiable family set"
     stringsAsFactors = FALSE
   )
 
-  result <- suppressMessages(sibswift_assign(genotype, parents, test_ids = "T1", population_af = rep(0.5, 50),
+  result <- suppressMessages(assign_families(genotype, parents, test_ids = "T1", population_af = rep(0.5, 50),
                              reference_policy = "none", control = list(min_effective_markers = 1)))
 
   expect_equal(result$assignment$top1_family, "F1")
@@ -547,7 +547,7 @@ test_that("an all-missing test sample is rejected without fabricating a score", 
   )
   colnames(genotype) <- paste0("M", seq_len(ncol(genotype)))
   parents <- data.frame(family_id = "F1", sire_id = "S1", dam_id = "D1")
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype,
     parents,
     test_ids = "T1",
@@ -562,7 +562,7 @@ test_that("an all-missing test sample is rejected without fabricating a score", 
 })
 
 test_that("all-NA parent IDs match missing IDs in strict checks and both backends", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 1L,
     n_snps = 60L,
     n_offspring_per_family = 4L,
@@ -581,7 +581,7 @@ test_that("all-NA parent IDs match missing IDs in strict checks and both backend
   missing_parents$dam_id <- NA_character_
   test_ids <- grep("_OFF", rownames(genotype), value = TRUE)
   run_check <- function(parents) {
-    suppressMessages(sibswift_check_references(
+    suppressMessages(check_reference_records(
       genotype = genotype,
       parents = parents,
       ref_sibs = sim$ref_sibs,
@@ -611,7 +611,7 @@ test_that("all-NA parent IDs match missing IDs in strict checks and both backend
   expect_true(is.na(missing_check$checked_parents[[family_id]]$sire_id))
 
   run_assign <- function(parents, reference_check, backend) {
-    suppressMessages(sibswift_assign(genotype = genotype, parents = parents, ref_sibs = sim$ref_sibs,
+    suppressMessages(assign_families(genotype = genotype, parents = parents, ref_sibs = sim$ref_sibs,
                      reference_check = reference_check, test_ids = test_ids, population_af = rep(0.5,
                        ncol(genotype)), error_rate = 0.01, backend = backend, control = list(
                        ref_sib_contamination = 0.01, min_effective_markers = 20L,

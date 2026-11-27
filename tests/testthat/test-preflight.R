@@ -1,7 +1,7 @@
 # test-preflight.R — Input, marker, sample identity, and batch safety checks
 
 .preflight_fixture <- function(seed = 20260803L, n_snps = 150L) {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = n_snps,
     n_offspring_per_family = 3,
@@ -66,7 +66,7 @@
 
 test_that("preflight reports missing metadata without inventing validation", {
   fixture <- .preflight_fixture()
-  result <- sibswift_preflight(
+  result <- assignment_preflight(
     fixture$sim$genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -87,7 +87,7 @@ test_that("preflight reports missing metadata without inventing validation", {
 
 test_that("complete aligned manifests pass and survive an RDS round trip", {
   fixture <- .preflight_fixture()
-  result <- sibswift_preflight(
+  result <- assignment_preflight(
     fixture$sim$genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -113,7 +113,7 @@ test_that("marker order and allele coding mismatches are hard failures", {
   reversed <- fixture$marker_manifest[rev(seq_len(nrow(fixture$marker_manifest))), ]
   wrong_allele <- fixture$marker_manifest
   wrong_allele$dosage_allele[[1L]] <- "A"
-  order_result <- sibswift_preflight(
+  order_result <- assignment_preflight(
     fixture$sim$genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -123,7 +123,7 @@ test_that("marker order and allele coding mismatches are hard failures", {
     duplicate_check = "none",
     min_batch_samples = 1L
   )
-  allele_result <- sibswift_preflight(
+  allele_result <- assignment_preflight(
     fixture$sim$genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -148,7 +148,7 @@ test_that("sample role sex and reference-sibling-family conflicts are explicit",
   manifest$role[manifest$sample_id == sire_id] <- "DAM"
   manifest$sex[manifest$sample_id == sire_id] <- "FEMALE"
   manifest$family_id[manifest$sample_id == ref_sib_id] <- "WRONG"
-  result <- sibswift_preflight(
+  result <- assignment_preflight(
     fixture$sim$genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -173,7 +173,7 @@ test_that("reference-test genotype duplicates fail before assignment", {
   reference_id <- fixture$sim$parents$sire_id[[1L]]
   genotype <- fixture$sim$genotype
   genotype[duplicate_id, ] <- genotype[reference_id, ]
-  result <- sibswift_preflight(
+  result <- assignment_preflight(
     genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -187,7 +187,7 @@ test_that("reference-test genotype duplicates fail before assignment", {
   expect_equal(result$duplicate_candidates$reference_id, reference_id)
   expect_equal(result$duplicate_candidates$test_id, duplicate_id)
   expect_error(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       genotype,
       fixture$sim$parents,
       fixture$sim$ref_sibs,
@@ -196,6 +196,77 @@ test_that("reference-test genotype duplicates fail before assignment", {
     )),
     "SAMPLE_DUPLICATE"
   )
+})
+
+test_that("a short panel reports that duplicate screening cannot decide", {
+  fixture <- .preflight_fixture(n_snps = 60L)
+  result <- assignment_preflight(
+    fixture$sim$genotype,
+    fixture$sim$parents,
+    fixture$sim$ref_sibs,
+    fixture$test_ids,
+    marker_manifest = fixture$marker_manifest,
+    sample_manifest = fixture$sample_manifest,
+    duplicate_check = "fingerprint",
+    min_duplicate_markers = 100L,
+    min_batch_samples = 1L
+  )
+
+  expect_identical(result$status, "PASS")
+  expect_true("DUPLICATE_PANEL_TOO_SHORT" %in% result$issues$issue_id)
+  issue <- result$issues[
+    result$issues$issue_id == "DUPLICATE_PANEL_TOO_SHORT", ,
+    drop = FALSE
+  ]
+  expect_identical(issue$severity, "INFO")
+  expect_match(issue$message, "does not mean", fixed = TRUE)
+  expect_equal(nrow(result$duplicate_candidates), 0L)
+
+  disabled <- assignment_preflight(
+    fixture$sim$genotype,
+    fixture$sim$parents,
+    fixture$sim$ref_sibs,
+    fixture$test_ids,
+    marker_manifest = fixture$marker_manifest,
+    sample_manifest = fixture$sample_manifest,
+    duplicate_check = "none",
+    min_duplicate_markers = 100L,
+    min_batch_samples = 1L
+  )
+  expect_false("DUPLICATE_PANEL_TOO_SHORT" %in% disabled$issues$issue_id)
+})
+
+test_that("fingerprint missing patterns are reported as a screening limit", {
+  fixture <- .preflight_fixture(n_snps = 32L)
+  genotype <- fixture$sim$genotype
+  reference_id <- fixture$sim$parents$sire_id[[1L]]
+  test_id <- fixture$test_ids[[1L]]
+  markers <- colnames(genotype)
+  genotype[reference_id, markers[[1L]]] <- NA_real_
+  genotype[test_id, markers[[2L]]] <- NA_real_
+
+  result <- assignment_preflight(
+    genotype,
+    fixture$sim$parents,
+    fixture$sim$ref_sibs,
+    fixture$test_ids,
+    marker_manifest = fixture$marker_manifest,
+    sample_manifest = fixture$sample_manifest,
+    duplicate_check = "fingerprint",
+    min_duplicate_markers = 10L,
+    min_batch_samples = 1L
+  )
+
+  expect_true(
+    "DUPLICATE_FINGERPRINT_MISSING_PATTERN" %in% result$issues$issue_id
+  )
+  issue <- result$issues[
+    result$issues$issue_id == "DUPLICATE_FINGERPRINT_MISSING_PATTERN", ,
+    drop = FALSE
+  ]
+  expect_identical(issue$severity, "INFO")
+  expect_match(issue$message, "missing patterns", fixed = TRUE)
+  expect_match(issue$message, "not proof", fixed = TRUE)
 })
 
 test_that("near-duplicate reference-test pairs reach the concordance check", {
@@ -253,7 +324,7 @@ test_that("dual sire-dam roles fail before reference check", {
   fixture <- .preflight_fixture()
   parents <- fixture$sim$parents
   parents$dam_id[[2L]] <- parents$sire_id[[1L]]
-  result <- sibswift_preflight(
+  result <- assignment_preflight(
     fixture$sim$genotype,
     parents,
     fixture$sim$ref_sibs,
@@ -264,7 +335,7 @@ test_that("dual sire-dam roles fail before reference check", {
   expect_identical(result$status, "FAIL")
   expect_true("DUAL_PARENT_ROLE" %in% result$issues$issue_id)
   expect_error(
-    suppressMessages(sibswift_assign(
+    suppressMessages(assign_families(
       fixture$sim$genotype,
       parents,
       fixture$sim$ref_sibs,
@@ -283,7 +354,7 @@ test_that("batch frequency shifts remain warnings rather than assignment scores"
   manifest$batch_id[-half] <- "BATCH_B"
   genotype <- fixture$sim$genotype
   genotype[manifest$sample_id[half], ] <- 0
-  result <- sibswift_preflight(
+  result <- assignment_preflight(
     genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -308,7 +379,7 @@ test_that("technical replicate concordance is reported from optional groups", {
   manifest$technical_replicate_id[manifest$sample_id %in% replicate_ids] <- "REP1"
   genotype <- fixture$sim$genotype
   genotype[replicate_ids[[2L]], ] <- genotype[replicate_ids[[1L]], ]
-  concordant <- sibswift_preflight(
+  concordant <- assignment_preflight(
     genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -320,7 +391,7 @@ test_that("technical replicate concordance is reported from optional groups", {
   )
   genotype[replicate_ids[[2L]], seq_len(20L)] <-
     (genotype[replicate_ids[[2L]], seq_len(20L)] + 1L) %% 3L
-  discordant <- sibswift_preflight(
+  discordant <- assignment_preflight(
     genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -351,7 +422,7 @@ test_that("replicates estimate the genotype error rate", {
     (genotype[replicate_ids[[2L]], seq_len(20L)] + 1L) %% 3L
 
   run <- function(error_rate) {
-    sibswift_preflight(
+    assignment_preflight(
       genotype,
       fixture$sim$parents,
       fixture$sim$ref_sibs,
@@ -387,7 +458,7 @@ test_that("concordant replicates never look optimistic", {
   genotype <- fixture$sim$genotype
   genotype[replicate_ids[[2L]], ] <- genotype[replicate_ids[[1L]], ]
 
-  result <- sibswift_preflight(
+  result <- assignment_preflight(
     genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -408,7 +479,7 @@ test_that("concordant replicates never look optimistic", {
 
 test_that("the error rate estimate is skipped without replicates", {
   fixture <- .preflight_fixture()
-  result <- sibswift_preflight(
+  result <- assignment_preflight(
     fixture$sim$genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -470,7 +541,7 @@ test_that("preflight catches frozen calibration drift", {
     ),
     marker_manifest = fixture$marker_manifest
   )
-  matched <- sibswift_preflight(
+  matched <- assignment_preflight(
     genotype,
     fixture$sim$parents,
     fixture$sim$ref_sibs,
@@ -482,7 +553,7 @@ test_that("preflight catches frozen calibration drift", {
     min_batch_samples = 1L
   )
   reversed_index <- rev(seq_len(ncol(genotype)))
-  drifted <- sibswift_preflight(
+  drifted <- assignment_preflight(
     genotype[, reversed_index, drop = FALSE],
     fixture$sim$parents,
     fixture$sim$ref_sibs,

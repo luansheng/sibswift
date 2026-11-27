@@ -43,7 +43,7 @@ The examples reuse one simulated reference set and one explicit test cohort.
 The check is built once and then passed to the assignment calls.
 
 ```{r simulate}
-sim <- simulate_sibswift_data(
+sim <- simulate_sibship_data(
   n_families = 4,
   n_snps = 250,
   n_offspring_per_family = 4,
@@ -59,13 +59,13 @@ test_ids <- c(
   grep("^UNKNOWN", rownames(sim$genotype), value = TRUE)
 )
 
-error_fit <- sibswift_estimate_marker_error(
+error_fit <- estimate_marker_error(
   genotype = sim$genotype,
   parents = sim$parents,
   ref_sibs = sim$ref_sibs
 )
 
-check <- sibswift_check_references(
+check <- check_reference_records(
   genotype = sim$genotype,
   parents = sim$parents,
   ref_sibs = sim$ref_sibs,
@@ -99,25 +99,36 @@ decision_cols <- c(
 ## Top-level scoring routes
 
 `backend` selects the top-level posterior-predictive scoring route. `"auto"`
-uses the compiled whole-matrix route when available, `"cpp"` requests it
-explicitly, and `"R"` selects the R workflow. Independently selected inner
-kernels and check optimisations have their own controls, so `backend = "R"`
-does not guarantee a fully uncompiled call. Pure R reference implementations
-remain available for numerical comparisons and fallback. The two routes are
-expected to agree on decisions; their floating-point scores may differ by
-rounding.
+requires the compiled whole-matrix route, `"cpp"` requests it explicitly, and
+`"R"` selects the R workflow. Independently selected inner kernels and check
+optimisations have their own controls, so `backend = "R"` does not by itself
+guarantee a fully uncompiled call. For a fully uncompiled comparison, set the
+component options together:
+
+```r
+options(
+  sibswift.candidate_kernel = "R",
+  sibswift.score_backend = "R",
+  sibswift.h3_family_model = "r"
+)
+```
+
+Pure R reference implementations remain available for numerical comparison and
+controlled reproduction; they are not the automatic fallback for a missing
+native kernel. The two routes are expected to agree on decisions; their
+floating-point scores may differ by rounding.
 
 ```{r backends}
 time_cpp <- system.time(
   fit_cpp <- do.call(
-    sibswift_assign,
+    assign_families,
     c(assign_args, list(backend = "cpp"))
   )
 )
 
 time_r <- system.time(
   fit_r <- do.call(
-    sibswift_assign,
+    assign_families,
     c(assign_args, list(backend = "R"))
   )
 )
@@ -141,30 +152,73 @@ max(
 The decision table is identical, and the score matrices agree to numerical
 tolerance. These timings compare the two `backend` settings, not a fully
 uncompiled R run with an entirely compiled workflow. Use `backend = "auto"`
-in production. Keep `backend = "R"` for checks of the top-level R scoring
-workflow; independently selected kernels still follow their own controls.
+in production; it requires the compiled route and stops with toolchain
+guidance if the kernel is unavailable. Keep `backend = "R"` for checks of the
+top-level R scoring workflow; independently selected kernels still follow
+their own controls.
 
 The compiled whole-matrix route accelerates its scoring stages. Neither route
 changes the decision rules, thresholds, or output layout.
 
 ### Reading native status
 
-The accelerated paths are environment-specific. Assignment
-`params$native_status` reports the compile-time floating-point safety flag,
-availability of the `sha256sum`, `strings` and `objdump` inspection tools, and
-the candidate/H3 admission verdicts and reasons. A missing `sha256sum` prevents
-a verifiable build record, so that layer stays on pure R; missing `strings` or
-`objdump` only reduces tracing evidence. Neither changes `assignment`, `topk`,
-thresholds, or the pure R result.
+Assignment `params$native_status` reports the compile-time floating-point
+safety flag and the candidate/H3 dispatch decisions. Candidate and H3 follow
+the classic R package pattern: the native entry is called when its symbol is
+loaded and the package was compiled without relaxed floating-point settings.
+Ordinary scoring does not run numerical probes, inspect the shared library,
+read floating-point control state, read `matprod` or BLAS state, or consult
+an install record. Numerical agreement with the pure R reference is verified
+in the test suite. `options(sibswift.candidate_kernel = "R")` requests the
+pure R path; `"auto"` and `"cpp"` require the native kernel and stop with the
+failed reason and toolchain guidance when the symbol or safe build is
+unavailable. The call counters are runtime diagnostics. In
+`params$native_status` they carry `counts_scope = "run"` and
+count only that `assign_families()` call, so repeating the same call
+republishes the same counters; a direct diagnostic query reports the
+`"session"` totals instead. The counters are process-local: with forked
+workers, the parent reports its own calls, not the workers'.
+
+The H3 family-model kernel uses the same static dispatch contract. Its first
+stage, reused base blocks, second stage and P13 product are compared with the
+R reference in the test suite, including different `matprod` settings; runtime
+dispatch does not read `matprod` or re-check floating-point controls during
+construction. `options(sibswift.h3_family_model = )` accepts `"r"`, `"auto"`
+(the default), `"assembly"` and `"full"`. `"auto"` and the two explicit native
+stages require the native kernel and stop with toolchain guidance when the
+native path is unavailable; they do not fall back to R. The native stage is
+used by both the reference-check cached build and the ordinary build. Empty
+family or marker axes and unaddressable dimensions stop with supported-input
+guidance and the explicit `"r"` option; they do not suggest reinstalling the
+toolchain. The default became `"auto"` after the three-platform numerical
+matrix passed. The status reports `eligible` from the symbol and build-safety checks.
+None of these diagnostics changes `assignment`, `topk`, thresholds, or the
+explicit `"r"` result.
 
 Reconstruction has its own diagnostic record. `control$backend` selects
-`"auto"`, `"cpp"` or `"R"`; `params$native_status` reports the requested and
-dispatch backends, admission reason, certified-profile result, any `auto`
-warning, explicit `OPENBLAS_CORETYPE`, the reproduction profile, and the
-reduction/pair/split capability and numerical-probe outcomes. Relaxed
-floating-point build flags disable the candidate and H3 entry points without
-preventing package installation; the FS reduction keeps its separately
-compiled strict flags.
+`"auto"`, `"cpp"` or `"R"`. `"auto"` requires the reduction, pair and split
+kernels; a missing symbol or unsafe build stops the call and names every
+unavailable component. `"cpp"` has the same required-native contract, and
+`"R"` is the explicit pure-R reference. `params$native_status` reports the
+requested and dispatch backends, admission reason, certified-profile result,
+the legacy `warning` field (NULL under the required-native contract), explicit
+`OPENBLAS_CORETYPE`, the reproduction profile, and the reduction/pair/split
+eligibility, dispatch and actual call counts. Relaxed floating-point build
+flags disable the candidate and H3 entry points without preventing package
+installation; the FS reduction keeps its separately compiled strict flags.
+
+### Platform verification status
+
+This development candidate has actual test evidence on Linux x86_64 with GCC
+13.3.0. macOS arm64 and Windows have not been rerun for this candidate. An
+untested platform is not a pass, and the three-platform default-`auto` matrix
+must not be reported as complete.
+
+| Platform | Evidence in this candidate |
+|---|---|
+| Linux x86_64 GCC 13.3.0 | Source installation and focused development tests, including direct native-entry safety checks; full package check pending. |
+| macOS arm64 | Not verified in this candidate; earlier archive failures remain open until Q5. |
+| Windows | Not verified in this candidate; Win-builder deferred to Q5. |
 
 ## A larger measured example
 
@@ -195,19 +249,21 @@ The backend is selected with an option:
 options(sibswift.parallel_backend = "serial")
 ```
 
-`"auto"` is the default and uses process forking where the platform provides
-it, PSOCK where it does not. `"fork"` and `"psock"` select a backend
-explicitly, and `"serial"` declines parallel dispatch. Asking for `"fork"` on
-a platform that cannot fork is an error; use `"auto"` or `"psock"` there.
+`"auto"` is the default and uses process forking on Unix except macOS; it uses
+PSOCK on macOS and Windows. `"fork"` and `"psock"` select a backend explicitly,
+and `"serial"` declines parallel dispatch. Fork is unavailable on macOS because
+a forked R process can crash when Accelerate starts worker threads in the child.
+Asking for `"fork"` where the package does not support it is an error; use
+`"auto"` or `"psock"` there.
 
 ```{r serial-two}
 fit_serial <- do.call(
-  sibswift_assign,
+  assign_families,
   c(assign_args, list(backend = "R", n_cores = 1L))
 )
 
 fit_two <- do.call(
-  sibswift_assign,
+  assign_families,
   c(assign_args, list(backend = "R", n_cores = 2L))
 )
 
@@ -233,14 +289,15 @@ records `n_cores_requested = 2` but `n_cores = 1`: the request is retained,
 while the serial choice means no additional lane was used. The decisions are
 unchanged either way.
 
-A socket backend is available for platforms without fork, including Windows:
+A socket backend is available for platforms without fork support, including
+macOS and Windows:
 
 ```{r psock}
 options(sibswift.parallel_backend = "psock")
 
 time_psock <- system.time(
   fit_psock <- do.call(
-    sibswift_assign,
+    assign_families,
     c(assign_args, list(backend = "R", n_cores = 2L))
   )
 )
@@ -271,7 +328,7 @@ options(sibswift.parallel_backend = NULL)
 
 ## Screened reconstruction memory
 
-`sibswift_reconstruct_sibs()` has a separate memory profile from assignment.
+`reconstruct_sibships()` has a separate memory profile from assignment.
 Its `search = "screened"` path builds several full individual-by-individual
 pair matrices while screening. FS-067 changed only the lifetime of those
 buffers: after `.fs_hs_screen()` returns, `.fs_core()` releases `llU2`, `fsl`,
@@ -283,10 +340,10 @@ identical to the accepted baseline.
 
 On the accepted SCALE-001 9,999-individual Dell campaign
 (`pairs = "fs_hs"`, `search = "screened"`), all four runs completed with a
-PASS monitor verdict under the 8-GiB budget and the 900-second per-run cap. At
-m = 1,000 markers, wall times were 467.413 and 466.776 s with peak
-complete-sample PSS 4.48 and 4.05 GiB; at m = 2,000, 806.776 and 808.331 s with
-peaks 5.18 and 3.82 GiB. All runs requested four cores and used one actual
+PASS monitor verdict under that campaign's 8-GiB budget and the 900-second
+per-run cap. At m = 1,000 markers, wall times were 467.413 and 466.776 s with
+peak complete-sample PSS 4.48 and 4.05 GiB; at m = 2,000, 806.776 and 808.331 s
+with peaks 5.18 and 3.82 GiB. All runs requested four cores and used one actual
 worker (`n_cores_requested = 4`, `n_cores = 1`) on the single-threaded
 `cpp_fs_reduction` backend. The same-code repeatability ranges were 0.136% and
 0.193%. FS recovery was 161,667/161,667 pairs and 300/300 complete families,
@@ -324,13 +381,13 @@ catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
 
-error_fit_catalog <- sibswift_estimate_marker_error(
+error_fit_catalog <- estimate_marker_error(
   genotype = sim$genotype,
   parents = parents_reg,
   ref_sibs = ref_sibs_reg
 )
 
-check_catalog <- sibswift_check_references(
+check_catalog <- check_reference_records(
   genotype = sim$genotype,
   parents = parents_reg,
   ref_sibs = ref_sibs_reg,
@@ -359,9 +416,9 @@ bounded_args$control$store_full_matrices <- FALSE
 full_args <- catalog_args
 full_args$control$store_full_matrices <- TRUE
 
-fit_bounded <- do.call(sibswift_assign, bounded_args)
+fit_bounded <- do.call(assign_families, bounded_args)
 
-fit_full <- do.call(sibswift_assign, full_args)
+fit_full <- do.call(assign_families, full_args)
 ```
 
 ```{r storage}
@@ -399,7 +456,7 @@ Use `control = list(store_full_matrices = TRUE)` only when a downstream calculat
 complete X or L column layout. The summaries in `new_mating_candidates` and
 `latent_parent_nodes` remain available under the default.
 
-`max_parent_pairs` in `sibswift_check_references()` limits parent comparisons
+`max_parent_pairs` in `check_reference_records()` limits parent comparisons
 within each family check; it is not a cap on the total subsequent X scan. New
 inputs that exceed the check grid precheck are stopped before expensive
 computation. Use the requirement reported by that precheck when deciding
@@ -431,7 +488,7 @@ catalog is supplied again.
 
 ```{r omission}
 omission <- tryCatch(
-  sibswift_assign(genotype = sim$genotype, parents = parents_reg, ref_sibs = ref_sibs_reg,
+  assign_families(genotype = sim$genotype, parents = parents_reg, ref_sibs = ref_sibs_reg,
   test_ids = test_ids, reference_check = check_catalog, error_rate = error_fit_catalog$
     marker_error, backend = "auto", control = list(cluster_self_only = FALSE,
     single_parent_cluster_check = FALSE)),
@@ -453,7 +510,7 @@ batch split. It does not assume that every cohort-dependent field is identical:
 options(sibswift.parallel_backend = "serial")
 
 one_shot <- do.call(
-  sibswift_assign,
+  assign_families,
   c(catalog_args, list(n_cores = 1L))
 )
 
@@ -461,7 +518,7 @@ batches <- split(test_ids, rep(1:2, length.out = length(test_ids)))
 
 batch_results <- lapply(batches, function(ids) {
   do.call(
-    sibswift_assign,
+    assign_families,
     c(
       catalog_args[setdiff(names(catalog_args), "test_ids")],
       list(test_ids = ids, n_cores = 1L)

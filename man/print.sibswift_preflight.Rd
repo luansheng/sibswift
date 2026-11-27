@@ -19,7 +19,7 @@ Print an sibswift preflight result
 }
 \seealso{
 Other quality-control: 
-\code{\link{qc_filter}()},
-\code{\link{sibswift_preflight}()}
+\code{\link{assignment_preflight}()},
+\code{\link{qc_filter}()}
 }
 \concept{quality-control}

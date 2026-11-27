@@ -29,7 +29,7 @@
 # Fixed counterexample: three registered families, 140 markers, no usable
 # reference sibling, 12 known-origin offspring and six unknown-origin individuals.
 .empty_ref_counterexample <- function() {
-  suppressMessages(simulate_sibswift_data(
+  suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 140,
     n_offspring_per_family = 4,
@@ -82,7 +82,7 @@ test_that("the fixed counterexample returns a complete structured rejection", {
   expect_length(test_ids, 18L)
   expect_identical(sum(grepl("^UNKNOWN", test_ids)), 6L)
 
-  result <- suppressMessages(sibswift_assign(sim$genotype, parents = sim$parents, test_ids = test_ids))
+  result <- suppressMessages(assign_families(sim$genotype, parents = sim$parents, test_ids = test_ids))
 
   expect_s3_class(result, "sibswift_result")
 
@@ -163,7 +163,7 @@ test_that("the fixed counterexample returns a complete structured rejection", {
 # the records carry no known parent, so they sit outside the section 4.6.3
 # candidate mask, and the reference check clears none of them for assignment.
 .empty_ref_no_candidate <- function() {
-  suppressMessages(simulate_sibswift_data(
+  suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 160,
     n_offspring_per_family = 5,
@@ -177,7 +177,7 @@ test_that("the fixed counterexample returns a complete structured rejection", {
 test_that("no scorable candidate keeps the N x 0 shape and the placeholder swap", {
   sim <- .empty_ref_no_candidate()
   test_ids <- .empty_ref_test_ids(sim$genotype)
-  result <- suppressMessages(sibswift_assign(sim$genotype, parents = NULL, ref_sibs = sim$ref_sibs,
+  result <- suppressMessages(assign_families(sim$genotype, parents = NULL, ref_sibs = sim$ref_sibs,
                              test_ids = test_ids, backend = "R", control = list(min_effective_markers = 20)))
 
   expect_true(isTRUE(result$params$no_eligible_reference))
@@ -216,7 +216,7 @@ test_that("a scored candidate that may not bind is never written as a label", {
   # label. If a later change collapses either half, this is where it shows.
   sim <- .empty_ref_counterexample()
   test_ids <- .empty_ref_test_ids(sim$genotype)
-  result <- suppressMessages(sibswift_assign(sim$genotype, parents = sim$parents, test_ids = test_ids))
+  result <- suppressMessages(assign_families(sim$genotype, parents = sim$parents, test_ids = test_ids))
 
   assignment <- result$assignment
   expect_identical(unique(assignment$status), "REJECT")
@@ -239,7 +239,7 @@ test_that("the empty-reference result records the reference check and the new pa
   test_ids <- .empty_ref_test_ids(sim$genotype)
   registered <- as.character(sim$parents$family_id)
 
-  result <- suppressMessages(sibswift_assign(sim$genotype, parents = sim$parents, test_ids = test_ids))
+  result <- suppressMessages(assign_families(sim$genotype, parents = sim$parents, test_ids = test_ids))
 
   expect_true(isTRUE(result$params$no_eligible_reference))
   expect_identical(result$params$eligible_family_count, 0L)
@@ -283,12 +283,12 @@ test_that("invalid inputs still abort on an otherwise empty reference", {
   # Guard: the unperturbed object is exactly the empty-reference information
   # condition, so every error below is raised despite the empty reference and
   # is not being swallowed into a rejection result.
-  baseline <- suppressMessages(sibswift_assign(sim$genotype, parents = sim$parents, test_ids = test_ids))
+  baseline <- suppressMessages(assign_families(sim$genotype, parents = sim$parents, test_ids = test_ids))
   expect_identical(baseline$params$eligible_family_count, 0L)
 
   # Illegal individual ID.
   expect_error(
-    suppressMessages(sibswift_assign(sim$genotype, parents = sim$parents, test_ids = c(test_ids,
+    suppressMessages(assign_families(sim$genotype, parents = sim$parents, test_ids = c(test_ids,
                        "NO_SUCH_INDIVIDUAL"))),
     "Test individuals not found in genotype matrix"
   )
@@ -302,7 +302,7 @@ test_that("invalid inputs still abort on an otherwise empty reference", {
   )
   misaligned_parents[[1L]]$sire_geno <- misaligned_parents[[1L]]$sire_geno[-1L]
   expect_error(
-    suppressMessages(sibswift_assign(sim$genotype, parents = misaligned_parents, test_ids = test_ids)),
+    suppressMessages(assign_families(sim$genotype, parents = misaligned_parents, test_ids = test_ids)),
     "must contain all genotype markers"
   )
 
@@ -310,7 +310,7 @@ test_that("invalid inputs still abort on an otherwise empty reference", {
   illegal_encoding <- sim$genotype
   illegal_encoding[test_ids[1L], 1L] <- 7
   expect_error(
-    suppressMessages(sibswift_assign(illegal_encoding, parents = sim$parents, test_ids = test_ids)),
+    suppressMessages(assign_families(illegal_encoding, parents = sim$parents, test_ids = test_ids)),
     "must use dosage encoding 0/1/2/NA"
   )
 
@@ -318,7 +318,7 @@ test_that("invalid inputs still abort on an otherwise empty reference", {
   duplicated_ids <- sim$genotype
   rownames(duplicated_ids)[1L] <- rownames(duplicated_ids)[2L]
   expect_error(
-    suppressMessages(sibswift_assign(duplicated_ids, parents = sim$parents, test_ids = test_ids)),
+    suppressMessages(assign_families(duplicated_ids, parents = sim$parents, test_ids = test_ids)),
     "must have unique, non-missing row names"
   )
 
@@ -331,13 +331,13 @@ test_that("invalid inputs still abort on an otherwise empty reference", {
     geno = shifted[sim$ref_sibs$individual_id, , drop = FALSE]
   )
   expect_error(
-    suppressMessages(sibswift_assign(sim$genotype, parents = sim$parents, ref_sibs = misaligned_ref_sibs,
+    suppressMessages(assign_families(sim$genotype, parents = sim$parents, ref_sibs = misaligned_ref_sibs,
                      test_ids = test_ids)),
     "must contain all genotype markers"
   )
 
   # The reference was never mutated into a rejection by any aborted call.
-  after <- suppressMessages(sibswift_assign(sim$genotype, parents = sim$parents, test_ids = test_ids))
+  after <- suppressMessages(assign_families(sim$genotype, parents = sim$parents, test_ids = test_ids))
   expect_identical(
     after$assignment[, .empty_ref_decision_columns],
     baseline$assignment[, .empty_ref_decision_columns]
@@ -347,7 +347,7 @@ test_that("invalid inputs still abort on an otherwise empty reference", {
 test_that("X candidates keep their NEW_MATING_CANDIDATE diagnostics", {
   # A registered, checked object with no eligible family, plus a test
   # individual whose true parents are unregistered but catalogued.
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 200,
     n_offspring_per_family = 4,
@@ -375,7 +375,7 @@ test_that("X candidates keep their NEW_MATING_CANDIDATE diagnostics", {
     genotype = genotype
   )
 
-  result <- suppressMessages(sibswift_assign(genotype, parents = sim$parents, ref_sibs = NULL, test_ids = test_ids,
+  result <- suppressMessages(assign_families(genotype, parents = sim$parents, ref_sibs = NULL, test_ids = test_ids,
                              candidate_parents = catalog, population_af = rep(0.5, ncol(genotype)), control = list(
                                min_effective_markers = 50L)))
 
@@ -619,7 +619,7 @@ test_that("PR41-P1: an unrelated 2P+0O record leaves the L decision untouched", 
 test_that("print, summary, serialization and plots handle the empty result", {
   sim <- .empty_ref_counterexample()
   test_ids <- .empty_ref_test_ids(sim$genotype)
-  result <- suppressMessages(sibswift_assign(sim$genotype, parents = sim$parents, test_ids = test_ids))
+  result <- suppressMessages(assign_families(sim$genotype, parents = sim$parents, test_ids = test_ids))
 
   # print() writes through the message stream (cli), not stdout.
   printed <- capture.output(print(result), type = "message")
@@ -650,7 +650,7 @@ test_that("print, summary, serialization and plots handle the empty result", {
 })
 
 test_that("partial ineligibility keeps the previous behaviour", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 250,
     n_offspring_per_family = 5,
@@ -667,7 +667,7 @@ test_that("partial ineligibility keeps the previous behaviour", {
     geno = sim$genotype[sim$ref_sibs$individual_id[keep], , drop = FALSE]
   )
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     sim$genotype, sim$parents, ref_sibs, top_k = 3
   ))
 
@@ -713,7 +713,7 @@ test_that("a single test individual keeps the empty-reference contract", {
   sim <- .empty_ref_counterexample()
   single <- .empty_ref_test_ids(sim$genotype)[1L]
 
-  result <- suppressMessages(sibswift_assign(sim$genotype, parents = sim$parents, test_ids = single))
+  result <- suppressMessages(assign_families(sim$genotype, parents = sim$parents, test_ids = single))
   expect_s3_class(result, "sibswift_result")
   expect_identical(nrow(result$assignment), 1L)
   expect_identical(result$params$eligible_family_count, 0L)

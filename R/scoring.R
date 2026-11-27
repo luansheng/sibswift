@@ -12,19 +12,20 @@
 #' @param parents An \code{sibswift_parents} object (from \code{read_parents()} or
 #'   a named list of families with \code{sire_geno} and \code{dam_geno}).
 #' @param test_ids Character vector of individual IDs to test. If NULL,
-#'   all non-parent individuals in genotype are used.
-#' @param backend Computation backend. `"auto"` uses the compiled kernel when
-#'   available, `"R"` uses the reference implementation, and `"cpp"` requires
-#'   the compiled kernel. A build compiled with relaxed floating-point settings
-#'   (for example `-ffast-math`) is installable, but these numerical native
-#'   kernels are disabled: `"auto"` runs the R path and `"cpp"` stops with an
-#'   error.
+#'   all non-parent individuals in genotype are used. Supplied IDs must be
+#'   non-missing and unique.
+#' @param backend Computation backend. `"auto"` (the default) requires the
+#'   compiled kernel; `"cpp"` explicitly requests the same kernel; and `"R"`
+#'   selects the pure-R numerical reference. If the required symbol is not
+#'   loaded, the package was compiled with relaxed floating-point settings
+#'   (for example `-ffast-math`), or the native build is otherwise unavailable,
+#'   both `"auto"` and `"cpp"` stop with a toolchain-oriented error.
 #' @return A numeric matrix of dimension (n_test x n_families) with
 #'   Mendelian conflict rates in \code{[0, 1]}. Attribute
 #'   `effective_marker_count` records the number of comparable trio markers.
 #' @family scoring
 #' @examples
-#' sim <- simulate_sibswift_data(n_families = 3, n_snps = 100)
+#' sim <- simulate_sibship_data(n_families = 3, n_snps = 100)
 #' tmp <- tempfile(fileext = ".csv")
 #' write.csv(sim$parents, tmp, row.names = FALSE)
 #' parents <- read_parents(tmp, genotype_matrix = sim$genotype)
@@ -52,7 +53,12 @@ mendelian_conflict <- function(genotype, parents, test_ids = NULL,
 .conflict_prepared <- function(
     genotype, parents, test_ids = NULL,
     backend = c("auto", "R", "cpp")) {
-  checkmate::assert_character(test_ids, null.ok = TRUE)
+  checkmate::assert_character(
+    test_ids,
+    any.missing = FALSE,
+    unique = TRUE,
+    null.ok = TRUE
+  )
   backend <- match.arg(backend)
   .native_fp_admit(backend, "Mendelian-conflict")
 
@@ -204,22 +210,23 @@ mendelian_conflict <- function(genotype, parents, test_ids = NULL,
 #'
 #' @param genotype Numeric matrix (individuals x SNPs).
 #' @param ref_sibs An \code{sibswift_ref_sibs} object (from \code{read_ref_sibs()}).
-#' @param test_ids Character vector of test individual IDs.
+#' @param test_ids Character vector of test individual IDs. IDs must be
+#'   non-missing and unique.
 #' @param method Similarity method. Currently only `"ibs"` is supported.
 #' @param top_r Number of best-matching reference siblings to aggregate per
 #'   family. Defaults to 3 and is automatically capped at the number of
 #'   available reference siblings.
-#' @param backend Computation backend. `"auto"` uses the compiled kernel when
-#'   available, `"R"` uses the pure R reference implementation, and `"cpp"`
-#'   requires the compiled kernel. A build compiled with relaxed floating-point
-#'   settings (for example `-ffast-math`) is installable, but these numerical
-#'   native kernels are disabled: `"auto"` runs the R path and `"cpp"` stops
-#'   with an error.
+#' @param backend Computation backend. `"auto"` (the default) requires the
+#'   compiled kernel; `"cpp"` explicitly requests the same kernel; and `"R"`
+#'   selects the pure-R numerical reference. If the required symbol is not
+#'   loaded, the package was compiled with relaxed floating-point settings
+#'   (for example `-ffast-math`), or the native build is otherwise unavailable,
+#'   both `"auto"` and `"cpp"` stop with a toolchain-oriented error.
 #' @return A numeric matrix (n_test x n_families) of IBS similarities in
 #'   `[0, 1]`. Rows are named by `test_ids`; columns by family ID.
 #' @family scoring
 #' @examples
-#' sim <- simulate_sibswift_data(
+#' sim <- simulate_sibship_data(
 #'   n_families = 2, n_snps = 40, n_offspring_per_family = 4,
 #'   n_ref_sibs_per_family = 2, seed = 42
 #' )
@@ -240,7 +247,12 @@ ref_sib_ibs <- function(genotype, ref_sibs, test_ids,
   .native_fp_admit(backend, "reference-sibling IBS")
   .validate_genotype_matrix(genotype)
   .validate_ref_sibs_object(ref_sibs)
-  checkmate::assert_character(test_ids, min.len = 1)
+  checkmate::assert_character(
+    test_ids,
+    min.len = 1L,
+    any.missing = FALSE,
+    unique = TRUE
+  )
   checkmate::assert_choice(method, c("ibs"))
   checkmate::assert_count(top_r, positive = TRUE)
 

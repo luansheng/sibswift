@@ -12,37 +12,76 @@ test_pkg_ns <- function() {
   asNamespace(test_pkg_name())
 }
 
+# Native FS tests must distinguish a standard target from an environment that
+# cannot run the compiled code at all. On Linux, macOS and Windows a failed
+# admission, a missing pointer or a zero call count is an acceptance failure,
+# not a green skip. Only a non-target platform or a test that deliberately
+# mocks a missing capability may skip.
+fs_test_target <- function() {
+  sys <- Sys.info()[["sysname"]]
+  length(sys) == 1L && !is.na(sys) && sys %in% c("Linux", "Darwin", "Windows")
+}
+
+fs_test_require <- function(ok, component, reason = NULL) {
+  if (isTRUE(ok)) return(invisible(TRUE))
+  detail <- if (length(reason) == 1L && !is.na(reason) && nzchar(reason)) {
+    paste0(": ", reason)
+  } else {
+    ""
+  }
+  message <- paste0(
+    "native ", component, " admission failed", detail
+  )
+  if (fs_test_target()) {
+    testthat::fail(paste0(message, " (standard target platform)"))
+  } else {
+    testthat::skip(paste0(message, " (non-target platform)"))
+  }
+  invisible(FALSE)
+}
+
+fs_test_require_reduction <- function(check = .fs_fused_check()) {
+  fs_test_require(isTRUE(check$eligible), "FS reduction", check$reason)
+}
+
+fs_test_require_pair <- function(capability = .fs_pair_capability()) {
+  fs_test_require(isTRUE(capability$eligible), "FS pair", capability$reason)
+}
+
+fs_test_require_split <- function(capability = .fs_split_capability()) {
+  fs_test_require(
+    isTRUE(capability$eligible) && !is.null(capability$pointer),
+    "FS split",
+    capability$reason
+  )
+}
+
 # The reduction tests exercise the native reduction independently of the pair
-# and split kernels.  On hosts where those later probes fail, they force the
-# component statuses so the scope can still admit the reduction pointer.  Pair
-# and split admission are tested separately with their real probes.
+# and split kernels. Force the component statuses so the scope and public status
+# are deterministic even when a caller runs a focused test outside the full
+# top-level admission path.
 force_native_siblings <- function(.env = parent.frame(), split = TRUE) {
   split_pointer <- tryCatch(
     getNativeSymbolInfo("fs_split_cpp", PACKAGE = test_pkg_name())$address,
     error = function(e) NULL
   )
+  pair_status <- function() {
+    list(eligible = TRUE, reason = "test_forced_pair", certified = TRUE,
+         info = NULL, capability = NULL)
+  }
   if (split) {
     testthat::local_mocked_bindings(
-      .fs_pair_capability = function() {
-        list(eligible = TRUE, reason = "test_forced_pair", certified = TRUE,
-             probe = NULL, key = "test_forced_pair", info = NULL,
-             backend = NULL, capability = NULL)
-      },
+      .fs_pair_capability = pair_status,
       .fs_split_capability = function(info = NULL) {
         list(eligible = TRUE, reason = "test_forced_split", certified = TRUE,
-             pointer = split_pointer, probe = NULL, key = "test_forced_split",
-             info = info, capability = NULL)
+             pointer = split_pointer, info = info, capability = NULL)
       },
       .package = "sibswift",
       .env = .env
     )
   } else {
     testthat::local_mocked_bindings(
-      .fs_pair_capability = function() {
-        list(eligible = TRUE, reason = "test_forced_pair", certified = TRUE,
-             probe = NULL, key = "test_forced_pair", info = NULL,
-             backend = NULL, capability = NULL)
-      },
+      .fs_pair_capability = pair_status,
       .package = "sibswift",
       .env = .env
     )
@@ -84,10 +123,40 @@ make_ref_sibs_object <- function(genotype, ref_sibs_df) {
 
 compute_allowed_genotypes <- getFromNamespace(".compute_allowed_genotypes", test_pkg_name())
 
-# Forking needs a Unix-alike system (design sibswift-X section 10.5). A platform
-# without it runs the socket backend instead, and a test that watches the
-# dispatch by standing in for `.parallel_fork()` has nothing to watch
-# there. The capability is asked at call time, through the package's own entry,
+# The candidate and H3 call counters describe how much native work one
+# assignment call performed. They are runtime diagnostics, not assignment
+# results: equivalent layouts may legitimately perform different numbers of
+# reductions or builds. Comparisons that require bitwise equality across
+# layouts drop only these counters and keep every stable status field
+# (requested, dispatch, eligibility, reason, probes, `counts_scope`). Repeated
+# identical calls are checked separately: their run-scoped counters must be
+# identical.
+strip_native_counts_status <- function(status) {
+  if (is.list(status) && is.list(status$candidate)) {
+    status$candidate$cpp_calls <- NULL
+    status$candidate$batch_calls <- NULL
+  }
+  if (is.list(status) && is.list(status$h3)) {
+    for (name in c("builds", "assembly", "full", "fallback", "r")) {
+      status$h3[[name]] <- NULL
+    }
+  }
+  status
+}
+
+strip_native_call_counts <- function(x) {
+  if (is.list(x) && is.list(x$params)) {
+    x$params$native_status <- strip_native_counts_status(
+      x$params$native_status
+    )
+  }
+  x
+}
+
+# The package supports fork on Unix except macOS, where Accelerate can crash in
+# a forked R child. Other platforms run the socket backend instead, and a test
+# that watches the dispatch by standing in for `.parallel_fork()` has nothing
+# to watch there. The capability is asked at call time, through the package's own entry,
 # so the guard follows whatever the package believes rather than a second
 # platform test written here. The socket backend is watched from its own file,
 # test-parallel-backend.R, which also runs where forking does not exist.
@@ -95,7 +164,7 @@ skip_without_fork <- function() {
   can_fork <- getFromNamespace(".parallel_can_fork", test_pkg_name())
   testthat::skip_if_not(
     can_fork(),
-    "this test watches the fork backend, and this platform has no forking"
+    "this test watches a fork backend that is unsupported on this platform"
   )
 }
 

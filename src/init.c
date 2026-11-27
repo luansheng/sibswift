@@ -16,7 +16,6 @@ extern SEXP score_tests_block_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP,
                                        SEXP, SEXP);
 extern SEXP parent_loglik_block_cpp(SEXP, SEXP, SEXP, SEXP);
 extern SEXP candidate_ld_meta_cpp(void);
-extern SEXP candidate_fp_env_cpp(void);
 extern SEXP sibswift_compile_fp_safe_cpp(void);
 extern SEXP candidate_reduce_cpp(SEXP, SEXP, SEXP, SEXP);
 extern SEXP candidate_reduce_batch_cpp(SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -31,7 +30,7 @@ extern SEXP fs_split_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP fs_split_info_cpp(void);
 extern SEXP fs_pairs_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP fs_pair_info_cpp(void);
-extern SEXP fs_pair_backend_cpp(void);
+extern SEXP fs_pair_blas_probe_cpp(SEXP, SEXP);
 extern SEXP sibswift_validate_chunk(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 
 static const R_CallMethodDef CallEntries[] = {
@@ -45,7 +44,6 @@ static const R_CallMethodDef CallEntries[] = {
   {"topk_cpp", (DL_FUNC) &topk_cpp, 3},
   {"family_predictive_scores_cpp", (DL_FUNC) &family_predictive_scores_cpp, 11},
   {"candidate_ld_meta_cpp", (DL_FUNC) &candidate_ld_meta_cpp, 0},
-  {"candidate_fp_env_cpp", (DL_FUNC) &candidate_fp_env_cpp, 0},
   {"sibswift_compile_fp_safe_cpp", (DL_FUNC) &sibswift_compile_fp_safe_cpp, 0},
   {"candidate_reduce_cpp", (DL_FUNC) &candidate_reduce_cpp, 4},
   {"candidate_reduce_batch_cpp", (DL_FUNC) &candidate_reduce_batch_cpp, 5},
@@ -59,7 +57,7 @@ static const R_CallMethodDef CallEntries[] = {
   {"fs_split_info_cpp", (DL_FUNC) &fs_split_info_cpp, 0},
   {"fs_pairs_cpp", (DL_FUNC) &fs_pairs_cpp, 8},
   {"fs_pair_info_cpp", (DL_FUNC) &fs_pair_info_cpp, 0},
-  {"fs_pair_backend_cpp", (DL_FUNC) &fs_pair_backend_cpp, 0},
+  {"fs_pair_blas_probe_cpp", (DL_FUNC) &fs_pair_blas_probe_cpp, 2},
   {"sibswift_validate_chunk", (DL_FUNC) &sibswift_validate_chunk, 9},
   {NULL, NULL, 0}
 };

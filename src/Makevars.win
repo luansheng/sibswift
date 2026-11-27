@@ -1,14 +1,26 @@
 PKG_CXXFLAGS = $(SHLIB_OPENMP_CXXFLAGS)
 PKG_LIBS = $(SHLIB_OPENMP_CXXFLAGS) $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
 
-# Windows is outside the verified native envelope and retains the R fallback.
+# Rtools uses GCC.  The same compile test as src/Makevars keeps the strict
+# floating-point flags and the FS native admission marker on Windows.
+FS_FUSED_FLAGS_BASE = -O2 -fno-fast-math -fno-unsafe-math-optimizations -fno-associative-math \
+  -ffp-contract=off -frounding-math -fno-lto -fno-builtin-pow -fno-builtin-log2 -DFS_FUSED_STRICT_BUILD=1
+FS_FUSED_PROBE_ERR = .fs_fused_flag_probe.err
+# Recursive `=` is intentional: `CXX` is not necessarily defined when this
+# file is parsed. The probe must run when the flag variable is expanded in the
+# compile recipe, after R has supplied the toolchain variables.
+FS_FUSED_FLAGS = $(shell printf 'int fs_fused_flag_probe;\n' | \
+  $(CXX) -x c++ $(FS_FUSED_FLAGS_BASE) -fsyntax-only - 2>$(FS_FUSED_PROBE_ERR); \
+  rc=$$?; if [ $$rc -eq 0 ]; then printf '%s' '$(FS_FUSED_FLAGS_BASE)'; fi; \
+  rm -f $(FS_FUSED_PROBE_ERR))
+
 all: $(SHLIB)
 
 fs_reduction.o: fs_reduction.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c fs_reduction.cpp -o $@
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(FS_FUSED_FLAGS) -c fs_reduction.cpp -o $@
 
 fs_split.o: fs_split.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c fs_split.cpp -o $@
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(FS_FUSED_FLAGS) -c fs_split.cpp -o $@
 
 fs_pair.o: fs_pair.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c fs_pair.cpp -o $@
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) $(FS_FUSED_FLAGS) -c fs_pair.cpp -o $@

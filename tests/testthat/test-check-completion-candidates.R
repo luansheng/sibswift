@@ -35,7 +35,7 @@
 }
 
 .completion_case_check <- function(genotype, ref_sibs) {
-  suppressMessages(sibswift_check_references(
+  suppressMessages(check_reference_records(
     genotype,
     .completion_case_parents(),
     ref_sibs,

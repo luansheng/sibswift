@@ -33,7 +33,7 @@
 }
 
 .unsampled_case_check <- function(genotype, parents, tau_unsampled_bf) {
-  suppressMessages(sibswift_check_references(
+  suppressMessages(check_reference_records(
     genotype,
     parents,
     .unsampled_case_ref_sibs(),

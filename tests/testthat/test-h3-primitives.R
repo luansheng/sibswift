@@ -191,28 +191,39 @@ test_that("P10 margins and the P13 product match rowSums/colSums and %*%", {
   )
 })
 
-# P00 boundary: R's `as.integer()` truncates toward zero and then checks the
-# range; `INT_MIN` itself is `NA_integer_`, so at the lower end only "strictly
-# less than INT_MIN" is unsafe, and at the upper end a value truncating to
-# `INT_MAX` is still valid. When `which` is not sire/dam, R cannot find the
-# field and returns NA.
-test_that("P00 truncates toward zero and treats INT_MIN as NA", {
+# P00 boundary: the native entry accepts observed dosages 0/1/2 and the
+# missing value NA. R's `as.integer()` truncation is not a dosing rule: values
+# such as 2.9, -0.9, or INT_MIN must not be silently turned into a genotype.
+# The kernel rejects every invalid dosage before it is converted to an index,
+# while `which` outside sire/dam still returns NA without reading a genotype.
+test_that("P00 keeps 0/1/2/NA and rejects every other dosage", {
   h3_test_kernel()
-  values <- list(
-    0, 2, 2.9, -0.9, 2147483647.9, 2147483648, -2147483647.9, -2147483648,
-    NA_real_, NaN, Inf, -Inf
-  )
-  for (value in values) {
+  valid <- list(0, 1, 2, NA_real_)
+  for (value in valid) {
     parent <- list(sire_geno = c(value, 1), dam_geno = c(value, 1))
     for (side in c("sire", "dam", "other")) {
-      # For the four out-of-range values, R's reference itself reports "NAs
-      # introduced by coercion to integer range" -- that is exactly the
-      # boundary under test; only return values are compared here.
       expect_h3_same(
-        suppressWarnings(.parent_observation(parent, side, 1L)),
+        .parent_observation(parent, side, 1L),
         .h3_primitive(1L, list(parent, side, 1L))[[1L]]
       )
     }
+  }
+  invalid <- list(
+    -1, 1.5, 3, 2.9, -0.9, Inf, -Inf, NaN,
+    2147483647.9, 2147483648, -2147483647.9, -2147483648
+  )
+  for (value in invalid) {
+    parent <- list(sire_geno = c(value, 1), dam_geno = c(value, 1))
+    for (side in c("sire", "dam")) {
+      expect_error(
+        .h3_primitive(1L, list(parent, side, 1L)),
+        "dosage of 0, 1, or 2",
+        info = paste("P00", side, value)
+      )
+    }
+    expect_h3_same(NA_integer_, .h3_primitive(
+      1L, list(parent, "other", 1L)
+    )[[1L]])
   }
   # The whole parent record is missing: R cannot find the field, and the kernel
   # also returns NA.

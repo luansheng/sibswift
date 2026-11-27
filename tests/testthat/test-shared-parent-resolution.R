@@ -58,7 +58,7 @@
                                  allow_sire_reuse = TRUE,
                                  allow_dam_reuse = TRUE
                                ), control = list()) {
-  suppressMessages(sibswift_assign(
+  suppressMessages(assign_families(
     genotype = scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,
@@ -295,7 +295,7 @@ test_that("an empty sharing set still compares against the family's own half-sib
 
 test_that("X competitor with a genotyped non-matching sire keeps true offspring assigned", {
   scenario <- .resolution_x_scenario()
-  result <- suppressMessages(sibswift_assign(genotype = scenario$genotype, parents = scenario$parents,
+  result <- suppressMessages(assign_families(genotype = scenario$genotype, parents = scenario$parents,
                              ref_sibs = scenario$ref_sibs, test_ids = scenario$test_ids, candidate_parents = scenario$
                                candidates, reference_policy = "strict", mating_system = list(
                                allow_sire_reuse = TRUE, allow_dam_reuse = TRUE), population_af = scenario$
@@ -323,7 +323,7 @@ test_that("X competitor with a genotyped non-matching sire keeps true offspring 
 
 test_that("X nodes join the resolution set and are labelled candidate", {
   scenario <- .resolution_x_scenario()
-  result <- suppressMessages(sibswift_assign(genotype = scenario$genotype, parents = scenario$parents,
+  result <- suppressMessages(assign_families(genotype = scenario$genotype, parents = scenario$parents,
                              ref_sibs = scenario$ref_sibs, test_ids = scenario$test_ids, candidate_parents = scenario$
                                candidates, reference_policy = "strict", mating_system = list(
                                allow_sire_reuse = TRUE, allow_dam_reuse = TRUE), population_af = scenario$
@@ -348,7 +348,7 @@ test_that("X nodes join the resolution set and are labelled candidate", {
   expect_true(all(grepl("D1", rows$shared_parent_annotation, fixed = TRUE)))
   expect_true(all(rows$assigned_node_type == "registered_cross"))
 
-  no_check <- suppressMessages(sibswift_assign(genotype = scenario$genotype, parents = scenario$parents,
+  no_check <- suppressMessages(assign_families(genotype = scenario$genotype, parents = scenario$parents,
                                ref_sibs = scenario$ref_sibs, test_ids = scenario$test_ids, candidate_parents = scenario$
                                  candidates, reference_policy = "strict", mating_system = list(
                                  allow_sire_reuse = TRUE, allow_dam_reuse = TRUE), population_af = scenario$
@@ -785,7 +785,7 @@ test_that("NA evidence on the other members no longer forces an infinite gap", {
 
 test_that("a Mendelian-conflicting individual at error_rate = 0 is rejected, not released", {
   # Minimal version of the probes gap-probe3-conflict.R and diag-length.R,
-  # going through the public sibswift_assign(). At error_rate = 0 the emission
+  # going through the public assign_families(). At error_rate = 0 the emission
   # degenerates to the identity matrix, so only a Mendelian conflict makes the
   # observation probability exactly 0 and pushes the gap to non-finite
   # (`-Inf - (-Inf)` gives NaN). The assertion here is about the **public
@@ -803,7 +803,7 @@ test_that("a Mendelian-conflicting individual at error_rate = 0 is rejected, not
   scenario$genotype <- rbind(scenario$genotype, conflict)
   scenario$test_ids <- c(scenario$test_ids, "CONFLICT1")
 
-  result <- suppressMessages(sibswift_assign(
+  result <- suppressMessages(assign_families(
     genotype = scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,
@@ -820,7 +820,7 @@ test_that("a Mendelian-conflicting individual at error_rate = 0 is rejected, not
     drop = FALSE
   ]
   expect_identical(nrow(row), 1L)
-  # resolution_gap_log_bf is a documented return column of sibswift_assign().
+  # resolution_gap_log_bf is a documented return column of assign_families().
   expect_false(is.finite(row$resolution_gap_log_bf))
   expect_identical(row$status, "REJECT")
   expect_identical(row$assigned_family, "REJECT")

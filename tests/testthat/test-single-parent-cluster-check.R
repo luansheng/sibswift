@@ -72,7 +72,7 @@
 }
 
 .spc_run <- function(sim, ..., control = list()) {
-  ref_check <- suppressMessages(sibswift_check_references(
+  ref_check <- suppressMessages(check_reference_records(
     genotype = sim$genotype,
     parents = sim$parents,
     ref_sibs = sim$ref_sibs,
@@ -85,7 +85,7 @@
     list(ref_sib_contamination = 0.02, min_effective_markers = 20L),
     control
   )
-  suppressMessages(sibswift_assign(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
+  suppressMessages(assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
                      ref_sibs, test_ids = sim$test_ids, reference_check = ref_check,
                    population_af = sim$population_af, error_rate = 0.02, backend = "R", ...,
                    control = control))
@@ -212,7 +212,7 @@ test_that("single_parent_cluster_check = FALSE restores the pre-verification pip
       sibswift.x_expand_rounds = 1L,
       sibswift.x_expand_pairs = 24
     ),
-    suppressMessages(sibswift_assign(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
+    suppressMessages(assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
                        ref_sibs, test_ids = sim$test_ids, population_af = sim$population_af,
                      candidate_parents = fixture$catalog, error_rate = 0.02, backend = "cpp",
                      control = list(ref_sib_contamination = 0.02, min_effective_markers = 20L,

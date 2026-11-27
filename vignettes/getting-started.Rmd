@@ -18,7 +18,7 @@ knitr::opts_chunk$set(
 
 ## Installation
 
-The current version is the development version `0.4.0.9000`; no stable release tarball is published. Install it from a source checkout:
+The current version is `0.5.0`; no stable release tarball is published. Install it from a source checkout:
 
 ```{r installation, eval = FALSE}
 # Run from the package source directory.
@@ -52,13 +52,13 @@ tutorials.
 
 ## Create the input objects
 
-`simulate_sibswift_data()` returns a genotype matrix and the three reference
+`simulate_sibship_data()` returns a genotype matrix and the three reference
 tables used by the workflow. The simulation also records the true labels so
 that the example can be checked, but a real analysis does not have this
 information.
 
 ```{r simulate}
-sim <- simulate_sibswift_data(
+sim <- simulate_sibship_data(
   n_families = 4,
   n_snps = 300,
   n_offspring_per_family = 5,
@@ -115,13 +115,13 @@ overlap.
 
 ## Estimate marker error
 
-`sibswift_estimate_marker_error()` estimates a marker-specific error rate from the
+`estimate_marker_error()` estimates a marker-specific error rate from the
 registered parent and reference-sibling records. The estimate is conservative: markers
 with weak evidence are penalised rather than allowed to inflate the apparent
 quality of the reference set.
 
 ```{r error}
-error_fit <- sibswift_estimate_marker_error(
+error_fit <- estimate_marker_error(
   genotype = sim$genotype,
   parents = sim$parents,
   ref_sibs = sim$ref_sibs
@@ -136,12 +136,12 @@ test scoring on the same error model.
 
 ## Check the registered evidence
 
-`sibswift_check_references()` checks the parent records, the reference-sibling labels, and
+`check_reference_records()` checks the parent records, the reference-sibling labels, and
 whether each family label is genetically identifiable. A family with
 `assignment_ready = TRUE` may contribute a formal label to the assignment.
 
 ```{r check}
-check <- sibswift_check_references(
+check <- check_reference_records(
   genotype = sim$genotype,
   parents = sim$parents,
   ref_sibs = sim$ref_sibs,
@@ -161,16 +161,16 @@ table(check$ref_sibs$status)
 ```
 
 All four families pass this clean simulation, and all twelve reference siblings are
-confirmed. Passing the same check object to `sibswift_assign()` freezes these
+confirmed. Passing the same check object to `assign_families()` freezes these
 conclusions: the test cohort is not used to re-check the reference records.
 
 ## Run the Static assignment
 
-`sibswift_assign()` compares each test individual with the registered families and
+`assign_families()` compares each test individual with the registered families and
 returns either an accepted family or an explicit rejection.
 
 ```{r assign}
-fit <- sibswift_assign(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
+fit <- assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
          ref_sibs, test_ids = test_ids, reference_check = check, error_rate = error_fit$
          marker_error, top_k = 5L, backend = "auto", control = list(
          min_effective_markers = 20L, cluster_self_only = FALSE,
@@ -274,6 +274,39 @@ data.frame(
 In a real analysis the truth vector is unavailable. Use held-out families,
 independent labels, or a controlled-mating validation set to estimate these
 quantities; do not use the test cohort itself.
+
+## Result contracts and diagnostic boundaries
+
+Use `NA` for missing genotype calls. All supported entry points reject `NaN`;
+normalise `NaN` to `NA` before analysis. `population_af` is the dosage-allele
+frequency. An unnamed length-one value is broadcast to all markers in assignment
+and parent-pair discovery; a named scalar must name every marker or the call
+errors. Supply a full named vector when markers differ, and always use a full
+named vector for offspring-only reconstruction.
+
+`summary(fit)` returns a typed `sibswift_assignment_summary` with a readable
+printed form. `validate_result_object()` checks the result and
+`write_result_tables()` exports the documented tables.
+`result_dictionary()` describes the columns. The tables remain data
+frames; the typed summary objects are not a comprehensive typed accessor API.
+
+`error_rate = 0` means an error-free likelihood model. A genotype that is
+impossible under every candidate can then produce `-Inf` log evidence, a
+`-Inf` or `Inf` gap, or an `NA` gap when two `-Inf` values are subtracted. These are
+arithmetic boundary indicators, not posterior probabilities. Parent-pair
+discovery warns when a supplied rate is zero.
+
+`qc_filter()` stops if filtering would remove every marker or every individual;
+it does not return an empty matrix as a successful QC result.
+
+Preflight duplicate screening is a candidate search, not proof of no duplicates.
+The fingerprint groups records by exact 8-marker missing patterns, so pairs with
+different missing patterns may not be proposed. If the panel has fewer markers
+than `min_duplicate_markers`, the preflight records
+`DUPLICATE_PANEL_TOO_SHORT`; if missing calls affect the fingerprint, it records
+`DUPLICATE_FINGERPRINT_MISSING_PATTERN`. These are INFO issues, and an empty
+`duplicate_candidates` table should not be reported as a negative duplicate
+result.
 
 ## Next steps
 

@@ -14,7 +14,7 @@
 # ============================================================================
 
 .parallel_fixture <- function(n_snps = 200L, seed = 1L) {
-  sim <- simulate_sibswift_data(n_families = 3, n_snps = n_snps, seed = seed)
+  sim <- simulate_sibship_data(n_families = 3, n_snps = n_snps, seed = seed)
   list(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$ref_sibs)
 }
 
@@ -433,28 +433,33 @@ test_that("n_cores is appended to every entry and defaults to the serial path", 
   # Design 10.5, contract item 1: the parameter goes at the end of the formals,
   # so no positional caller moves, and its default is the serial value.
   # `error_consistency` is a validated `control` entry, not a formal of
-  # `sibswift_assign`. The last two formals are therefore `backend` and
+  # `assign_families`. The last two formals are therefore `backend` and
   # `n_cores`; `n_cores` remains the last argument on the other entries.
-  for (entry in list(sibswift_assign, sibswift_check_references, sibswift_ref_sib_trust)) {
+  for (entry in list(assign_families, check_reference_records, ref_sib_evidence)) {
     expect_identical(formals(entry)$n_cores, 1L)
   }
   expect_identical(
-    tail(names(formals(sibswift_assign)), 2L),
+    tail(names(formals(assign_families)), 2L),
     c("backend", "n_cores")
   )
-  for (entry in list(sibswift_check_references, sibswift_ref_sib_trust)) {
+  for (entry in list(check_reference_records, ref_sib_evidence)) {
     expect_identical(tail(names(formals(entry)), 1L), "n_cores")
   }
 })
 
 test_that("the default and an explicit n_cores = 1L are one object and never fork", {
   fixture <- .parallel_fixture()
-  default <- sibswift_assign(fixture$genotype, fixture$parents, fixture$ref_sibs)
-  explicit <- sibswift_assign(
+  default <- assign_families(fixture$genotype, fixture$parents, fixture$ref_sibs)
+  explicit <- assign_families(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     n_cores = 1L
   )
-  expect_identical(default, explicit)
+  # Native call counters are runtime diagnostics and may differ between
+  # repeated runs; every other field must be identical.
+  expect_identical(
+    strip_native_call_counts(default),
+    strip_native_call_counts(explicit)
+  )
   expect_identical(default$params$n_cores, 1L)
   expect_identical(default$params$n_cores_requested, 1L)
 
@@ -465,11 +470,14 @@ test_that("the default and an explicit n_cores = 1L are one object and never for
       stop("the serial path must not fork")
     }
   )
-  again <- sibswift_assign(
+  again <- assign_families(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     n_cores = 1L
   )
-  expect_identical(again, default)
+  expect_identical(
+    strip_native_call_counts(again),
+    strip_native_call_counts(default)
+  )
   expect_identical(forked, 0L)
 })
 
@@ -477,15 +485,15 @@ test_that("n_cores is validated at every entry", {
   fixture <- .parallel_fixture()
   for (bad in list(0L, -1L, 2.5, "two", NA_integer_, c(1L, 2L))) {
     expect_error(
-      sibswift_assign(fixture$genotype, fixture$parents, fixture$ref_sibs, n_cores = bad),
+      assign_families(fixture$genotype, fixture$parents, fixture$ref_sibs, n_cores = bad),
       "n_cores"
     )
     expect_error(
-      sibswift_check_references(fixture$genotype, fixture$parents, fixture$ref_sibs, n_cores = bad),
+      check_reference_records(fixture$genotype, fixture$parents, fixture$ref_sibs, n_cores = bad),
       "n_cores"
     )
     expect_error(
-      sibswift_ref_sib_trust(fixture$genotype, fixture$ref_sibs, fixture$parents, n_cores = bad),
+      ref_sib_evidence(fixture$genotype, fixture$ref_sibs, fixture$parents, n_cores = bad),
       "n_cores"
     )
   }
@@ -493,7 +501,7 @@ test_that("n_cores is validated at every entry", {
 
 test_that("a call runs serially, and says so once, when neither backend can start", {
   fixture <- .parallel_fixture()
-  serial <- sibswift_assign(fixture$genotype, fixture$parents, fixture$ref_sibs)
+  serial <- assign_families(fixture$genotype, fixture$parents, fixture$ref_sibs)
 
   # The shape of a session with no forking and no sockets: the fork backend is
   # out because the platform has none, and the socket backend cannot start a
@@ -506,7 +514,7 @@ test_that("a call runs serially, and says so once, when neither backend can star
     }
   )
   withCallingHandlers(
-    fallback <- sibswift_assign(
+    fallback <- assign_families(
       fixture$genotype, fixture$parents, fixture$ref_sibs,
       n_cores = 3L
     ),
@@ -541,7 +549,7 @@ test_that("the assignment record summarizes every stage the call dispatched", {
   skip_without_fork()
   fixture <- .parallel_fixture()
   lanes <- test_lanes(4L)
-  result <- sibswift_assign(
+  result <- assign_families(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     n_cores = lanes
   )
@@ -560,10 +568,10 @@ test_that("the assignment record summarizes every stage the call dispatched", {
   # A frozen ref_check leaves the call with no ref_check stage to dispatch, so the
   # record reflects the assignment stage alone -- which now dispatches too, and
   # fills the same lanes (design 10.5.5, item 1).
-  frozen <- sibswift_check_references(
+  frozen <- check_reference_records(
     fixture$genotype, fixture$parents, fixture$ref_sibs
   )
-  frozen_run <- sibswift_assign(
+  frozen_run <- assign_families(
     fixture$genotype, fixture$parents, fixture$ref_sibs,
     reference_check = frozen, n_cores = lanes
   )
@@ -573,7 +581,7 @@ test_that("the assignment record summarizes every stage the call dispatched", {
   # default, one lane.
   expect_identical(frozen_run$reference_check$params$n_cores, 1L)
 
-  trust <- sibswift_ref_sib_trust(
+  trust <- ref_sib_evidence(
     fixture$genotype, fixture$ref_sibs, fixture$parents,
     n_cores = lanes
   )
@@ -585,7 +593,7 @@ test_that("the reference check's permutation recompute does not overwrite the ou
   # The recompute the reference check runs recursively is pinned at one lane (design
   # 10.5.5, item 1), but the object handed back is the outer call's ref_check, so it
   # must still carry the outer request rather than the pinned recompute's value.
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 300,
     n_offspring_per_family = 3,
@@ -605,7 +613,7 @@ test_that("the reference check's permutation recompute does not overwrite the ou
     c(ref_sibs$family_id[second], ref_sibs$family_id[first])
 
   lanes <- test_lanes(3L)
-  applied <- suppressMessages(sibswift_check_references(
+  applied <- suppressMessages(check_reference_records(
     sim$genotype, parents, ref_sibs,
     min_effective_markers = 20, apply_permutation = TRUE, n_cores = lanes
   ))
@@ -628,15 +636,15 @@ test_that("a parallel entry inside a worker refuses to nest", {
         tryCatch(expr, error = function(e) conditionMessage(e))
       }
       c(
-        assign = refusal(sibswift_assign(
+        assign = refusal(assign_families(
           fixture$genotype, fixture$parents, fixture$ref_sibs,
           n_cores = 2L
         )),
-        ref_check = refusal(sibswift_check_references(
+        ref_check = refusal(check_reference_records(
           fixture$genotype, fixture$parents, fixture$ref_sibs,
           n_cores = 2L
         )),
-        trust = refusal(sibswift_ref_sib_trust(
+        trust = refusal(ref_sib_evidence(
           fixture$genotype, fixture$ref_sibs, fixture$parents,
           n_cores = 2L
         )),
@@ -669,11 +677,11 @@ test_that("an interrupted dispatch leaves no worker process behind", {
   root <- testthat::test_path("..", "..")
   script <- tempfile("sibswift-interrupt-", fileext = ".R")
   master_file <- tempfile("sibswift-master-", fileext = ".pid")
-  kid_file <- tempfile("sibswift-kid-", fileext = ".pid")
+  kid_dir <- tempfile("sibswift-kids-")
   writeLines(
     c(
       sprintf("master_file <- %s", deparse(master_file)),
-      sprintf("kid_file <- %s", deparse(kid_file)),
+      sprintf("kid_dir <- %s", deparse(kid_dir)),
       sprintf("root <- %s", deparse(root)),
       "loaded <- FALSE",
       "if (requireNamespace('pkgload', quietly = TRUE)) {",
@@ -685,9 +693,11 @@ test_that("an interrupted dispatch leaves no worker process behind", {
       "if (!exists('.parallel_map', envir = asNamespace('sibswift'), inherits = FALSE)) {",
       "  quit(save = 'no', status = 3L)",
       "}",
+      "dir.create(kid_dir)",
       "cat(Sys.getpid(), '\\n', sep = '', file = master_file)",
       sprintf("invisible(sibswift:::.parallel_map(1:%d, function(i) {", lanes),
-      "  cat(Sys.getpid(), '\\n', sep = '', file = kid_file, append = TRUE)",
+      "  worker <- as.character(Sys.getpid())",
+      "  writeLines(worker, file.path(kid_dir, worker))",
       "  Sys.sleep(120)",
       "  i",
       sprintf("}, %dL))", lanes)
@@ -719,9 +729,8 @@ test_that("an interrupted dispatch leaves no worker process behind", {
   kids <- integer(0)
   while (length(kids) < lanes && Sys.time() < deadline && dir.exists(sprintf("/proc/%d", master))) {
     Sys.sleep(0.25)
-    if (file.exists(kid_file)) {
-      kids <- unique(as.integer(readLines(kid_file, warn = FALSE)))
-      kids <- kids[!is.na(kids)]
+    if (dir.exists(kid_dir)) {
+      kids <- unique(as.integer(list.files(kid_dir)))
     }
   }
   skip_if_not(length(kids) >= min(2L, lanes), "the probe never forked a worker")
@@ -731,5 +740,5 @@ test_that("an interrupted dispatch leaves no worker process behind", {
   alive <- kids[dir.exists(sprintf("/proc/%d", kids))]
   expect_identical(alive, integer(0))
 
-  unlink(c(script, master_file, kid_file))
+  unlink(c(script, master_file, kid_dir), recursive = TRUE)
 })

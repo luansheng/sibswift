@@ -4,7 +4,7 @@
 }
 
 test_that("closure dispatch preserves complete canonical batches and the first tied winner", {
-  lanes <- unique(test_lanes(c(1L, 2L, 4L)))
+  lanes <- unique(test_lanes(c(1L, 2L, 4L, 8L)))
   dispatched <- integer()
   original <- .parallel_fork
   local_mocked_bindings(.parallel_fork = function(jobs, ...) {
@@ -52,20 +52,54 @@ test_that("closure rejects worker failures and incomplete or duplicated batches"
   }
 })
 
-test_that("closure has a serial path without fork and refuses nested dispatch", {
+test_that("closure matches under serial, fork and PSOCK and refuses nested dispatch", {
   reference <- .fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 1L)
-  run <- function() {
-    local_mocked_bindings(.parallel_can_fork = function() FALSE,
-                          .parallel_dispatch = function(...) stop("must not dispatch"), .package = "sibswift")
+  withr::local_options(sibswift.parallel_backend = "serial")
+  expect_identical(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 4L), reference)
+  if (.parallel_can_fork()) {
+    withr::local_options(sibswift.parallel_backend = "fork")
     expect_identical(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 4L), reference)
   }
-  run()
-  for (backend in c("serial", "psock")) {
-    withr::local_options(sibswift.parallel_backend = backend)
-    expect_identical(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 4L), reference)
-  }
+  withr::local_options(sibswift.parallel_backend = "psock")
+  expect_identical(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 4L), reference)
+  local_mocked_bindings(.parallel_can_fork = function(...) FALSE, .package = "sibswift")
+  withr::local_options(sibswift.parallel_backend = "fork")
+  expect_error(
+    .fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 4L),
+    "not supported on this platform"
+  )
   local_mocked_bindings(.parallel_worker_active = function() TRUE, .package = "sibswift")
   expect_error(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 2L), "inside.*worker")
+})
+
+.fs_closure_native_score <- function(q) {
+  state <- get(".fs_fused_state", envir = asNamespace("sibswift"))
+  list(q = q, key = as.character(q), dc = 0, kb = 2L,
+       mg = list(pointer = !is.null(state$pointer)))
+}
+
+test_that("PSOCK closure uses multiple workers with their own native pointers", {
+  withr::local_options(sibswift.parallel_backend = "psock")
+  pids_dir <- tempfile("closure-pids-")
+  dir.create(pids_dir)
+  withr::defer(unlink(pids_dir, recursive = TRUE))
+  worker <- function(q) {
+    pid <- as.character(Sys.getpid())
+    answer <- .fs_closure_native_score(q)
+    writeLines(as.character(answer$mg$pointer), file.path(pids_dir, pid))
+    answer
+  }
+  answers <- .fs_closure_dispatch(1:8, worker, 0, 2L)
+  pointer_files <- list.files(pids_dir, full.names = TRUE)
+  expect_length(pointer_files, 2L)
+  expect_identical(
+    unname(vapply(pointer_files, function(path) readLines(path, warn = FALSE), character(1))),
+    rep("TRUE", 2L)
+  )
+  expect_identical(vapply(answers, `[[`, integer(1), "q"), 1:8)
+  winners <- Filter(Negate(is.null), lapply(answers, `[[`, "mg"))
+  expect_length(winners, 1L)
+  expect_true(isTRUE(winners[[1L]]$pointer))
 })
 
 test_that("weak joint evidence admits the reference merge without a cross-block edge", {
@@ -150,8 +184,10 @@ test_that("screened closure retains canonical ties across merges and worker coun
   expect_identical(answers[[1L]]$applied[[1L]]$members_j, 4:6)
   for (answer in answers) expect_true(identical(answer, answers[[1L]], num.eq = FALSE, single.NA = FALSE))
   cfg$closure_workers <- 3L
-  expect_error(.fs_closure_pass(blocks, kern, sub, cfg, tab, 12L, .fs_single_ll(kern), pool = pool),
-               "workers must be 1, 2 or 4")
+  three <- .fs_closure_pass(
+    blocks, kern, sub, cfg, tab, 12L, .fs_single_ll(kern), pool = pool
+  )
+  expect_true(identical(three, answers[[1L]], num.eq = FALSE, single.NA = FALSE))
 })
 
 test_that("closure terms bypass long keys and retain short and boundary hits", {

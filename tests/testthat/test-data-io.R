@@ -44,8 +44,105 @@ test_that("read_genotype rejects duplicate individual IDs", {
   )
 })
 
+test_that("read_genotype does not recode logical columns as dosage", {
+  tmp <- tempfile(fileext = ".csv")
+  on.exit(unlink(tmp), add = TRUE)
+  writeLines(c("id,M1,M2", "A,TRUE,FALSE", "B,FALSE,TRUE"), tmp)
+
+  expect_warning(
+    geno <- read_genotype(tmp),
+    "Non-standard values will be treated as missing"
+  )
+  expect_identical(
+    geno,
+    matrix(
+      NA_integer_, 2L, 2L,
+      dimnames = list(c("A", "B"), c("M1", "M2"))
+    )
+  )
+  expect_error(read_genotype(tmp, strict = TRUE), "invalid original tokens")
+})
+
+test_that("default and strict readers apply the same identifier rules", {
+  tmp <- tempfile(fileext = ".csv")
+  on.exit(unlink(tmp), add = TRUE)
+  writeLines(c("sample, M2 ,M1", " 001 , 0 , 2 ", "001,1,NA"), tmp)
+
+  default <- read_genotype(tmp)
+  strict <- read_genotype(tmp, strict = TRUE)
+  expect_identical(default, strict)
+  expect_identical(rownames(default), c(" 001 ", "001"))
+  expect_identical(colnames(default), c(" M2 ", "M1"))
+
+  for (lines in list(
+    c("id,NA,M2", "A,0,1"),
+    c("id,,M2", "A,0,1"),
+    c("id,M1", "NA,0", "A,1")
+  )) {
+    writeLines(lines, tmp)
+    expect_error(read_genotype(tmp), "unique, non-missing")
+    expect_error(read_genotype(tmp, strict = TRUE), "unique, non-missing")
+  }
+})
+
+test_that("empty and header-only genotype files fail with clear errors", {
+  empty <- tempfile(fileext = ".csv")
+  on.exit(unlink(empty), add = TRUE)
+  file.create(empty)
+  expect_error(read_genotype(empty), "empty")
+  expect_error(read_genotype(empty, strict = TRUE), "empty")
+
+  header_only <- tempfile(fileext = ".csv")
+  on.exit(unlink(header_only), add = TRUE)
+  writeLines("id,M1", header_only)
+  expect_error(read_genotype(header_only), "no sample rows")
+  expect_error(read_genotype(header_only, strict = TRUE), "no sample rows")
+})
+
+test_that("NaN is rejected consistently by assign and reconstruct", {
+  genotype <- matrix(
+    c(0, 1, 2, NA),
+    2L,
+    dimnames = list(c("A", "B"), c("M1", "M2"))
+  )
+  genotype[1L, 1L] <- NaN
+  expect_error(.validate_genotype_matrix(genotype), "must not contain NaN")
+
+  legal <- matrix(
+    c(0, 1, 2, NA_real_),
+    2L,
+    dimnames = list(c("A", "B"), c("M1", "M2"))
+  )
+  expect_no_error(.validate_genotype_matrix(legal))
+
+  sim <- simulate_sibship_data(
+    n_families = 1L, n_snps = 10L,
+    n_offspring_per_family = 1L, n_ref_sibs_per_family = 1L,
+    n_unknown = 0L, seed = 1L
+  )
+  bad <- sim$genotype
+  bad[1L, 1L] <- NaN
+  for (backend in c("R", "cpp")) {
+    expect_error(
+      assign_families(bad, sim$parents, sim$ref_sibs, backend = backend),
+      "must not contain NaN",
+      info = paste("assign backend", backend)
+    )
+  }
+
+  fs <- matrix(
+    rep(c(0L, 2L), each = 20L), 2L,
+    dimnames = list(c("A", "B"), paste0("M", seq_len(20L)))
+  )
+  fs[1L, 1L] <- NaN
+  expect_error(
+    reconstruct_sibships(fs, verbose = FALSE),
+    "must not contain NaN"
+  )
+})
+
 test_that("read_parents returns a valid sibswift_parents object", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 3,
     n_snps = 50,
     n_offspring_per_family = 3,
@@ -68,7 +165,7 @@ test_that("read_parents returns a valid sibswift_parents object", {
 })
 
 test_that("read_parents rejects duplicate family IDs", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 2,
     n_snps = 20,
     n_offspring_per_family = 2,
@@ -92,7 +189,7 @@ test_that("read_parents rejects duplicate family IDs", {
 })
 
 test_that("read_ref_sibs returns a valid sibswift_ref_sibs object", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 3,
     n_snps = 50,
     n_offspring_per_family = 3,
@@ -115,7 +212,7 @@ test_that("read_ref_sibs returns a valid sibswift_ref_sibs object", {
 })
 
 test_that("read_ref_sibs rejects duplicate reference-sibling IDs", {
-  sim <- simulate_sibswift_data(
+  sim <- simulate_sibship_data(
     n_families = 2,
     n_snps = 20,
     n_offspring_per_family = 2,
@@ -139,7 +236,7 @@ test_that("read_ref_sibs rejects duplicate reference-sibling IDs", {
 })
 
 test_that("reference-sibling objects enforce weight and genotype-order invariants", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 20,
     n_offspring_per_family = 2,
@@ -166,7 +263,7 @@ test_that("reference-sibling objects enforce weight and genotype-order invariant
 })
 
 test_that("simulation creates complete held-out unknown families and LD blocks", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 3,
     n_snps = 12,
     n_offspring_per_family = 2,
@@ -193,7 +290,7 @@ test_that("simulation creates complete held-out unknown families and LD blocks",
 })
 
 test_that("simulation records shared parents and injected reference errors", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 5,
     n_snps = 40,
     n_offspring_per_family = 2,
@@ -263,7 +360,7 @@ test_that("file readers preserve leading-zero identifiers", {
 })
 
 test_that("read_parents supports missing parents through the assignment round-trip", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 50,
     n_offspring_per_family = 2,
@@ -286,7 +383,7 @@ test_that("read_parents supports missing parents through the assignment round-tr
   expect_true(all(is.na(parents[[1L]]$dam_geno)))
   expect_identical(names(parents[[1L]]$dam_geno), colnames(sim$genotype))
 
-  result <- suppressMessages(sibswift_assign(sim$genotype, parents, sim$ref_sibs, test_ids = grep("_OFF",
+  result <- suppressMessages(assign_families(sim$genotype, parents, sim$ref_sibs, test_ids = grep("_OFF",
                                rownames(sim$genotype), value = TRUE), backend = "R", control = list(
                                min_effective_markers = 5L)))
   expect_s3_class(result, "sibswift_result")
@@ -294,7 +391,7 @@ test_that("read_parents supports missing parents through the assignment round-tr
 })
 
 test_that("reference-sibling and candidate objects reject invalid attached dosages", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 20,
     n_offspring_per_family = 2,
@@ -325,7 +422,7 @@ test_that("reference-sibling and candidate objects reject invalid attached dosag
 })
 
 test_that("empty reference-sibling tables retain a valid zero-row object", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 2,
     n_snps = 20,
     n_offspring_per_family = 2,

@@ -26,7 +26,7 @@
 }
 
 test_that("ordinary public reconstruction admits once and restores its route", {
-  skip_if_not(isTRUE(.fs_fused_check()$eligible), "Native envelope is unverified on this host")
+  fs_test_require_reduction()
   force_native_siblings()
   expect_null(.fs_fused_state$pointer)
   g <- .fs_auto_genotype()
@@ -43,18 +43,22 @@ test_that("ordinary public reconstruction admits once and restores its route", {
     local_mocked_bindings(.fs_logsumexp2_r = function(...) stop("R_FALLBACK_SENTINEL"), .package = "sibswift")
     original_core(...)
   }, .package = "sibswift")
-  result <- sibswift_reconstruct_sibs(g, pairs = "all", verbose = FALSE)
+  result <- reconstruct_sibships(g, pairs = "all", verbose = FALSE)
   expect_s3_class(result, "sibswift_fs_reconstruction")
   expect_true(reached)
   expect_identical(count, 1L)
+  expect_gt(result$params$native_status$calls$reduction, 0L)
   expect_null(.fs_fused_state$pointer)
   expect_false(exists(".fs_fused_candidate", asNamespace("sibswift"), inherits = FALSE))
 })
 
-test_that("rejected metadata and admission errors use R without retaining state", {
+test_that("rejected metadata and admission errors stop without retaining state", {
   g <- .fs_auto_genotype()
   local_mocked_bindings(.fs_fused_check = function(...) stop("ADMISSION_FAILURE"), .package = "sibswift")
-  expect_no_error(sibswift_reconstruct_sibs(g, pairs = "all", verbose = FALSE))
+  expect_error(
+    reconstruct_sibships(g, pairs = "all", verbose = FALSE),
+    "ADMISSION_FAILURE"
+  )
   expect_null(.fs_fused_state$pointer)
   local_mocked_bindings(.fs_fused_info = function() NULL, .package = "sibswift")
   expect_true(.fs_auto_exact(.fs_logsumexp2(matrix(c(0, -53, -53), 1L)),
@@ -62,7 +66,7 @@ test_that("rejected metadata and admission errors use R without retaining state"
 })
 
 test_that("nested rejected reconstruction never inherits an outer native pointer", {
-  skip_if_not(isTRUE(.fs_fused_check()$eligible), "Native envelope is unverified on this host")
+  fs_test_require_reduction()
   force_native_siblings()
   g <- .fs_auto_genotype()
   original_check <- .fs_fused_check
@@ -79,21 +83,24 @@ test_that("nested rejected reconstruction never inherits an outer native pointer
     if (!inside) {
       parent <- .fs_fused_state$pointer
       inside <<- TRUE
-      nested <- sibswift_reconstruct_sibs(g, pairs = "none", verbose = FALSE)
-      expect_s3_class(nested, "sibswift_fs_reconstruction")
+      nested <- tryCatch(
+        reconstruct_sibships(g, pairs = "none", verbose = FALSE),
+        error = function(e) e
+      )
+      expect_match(conditionMessage(nested), "nested_rejection")
       inside <<- FALSE
       expect_identical(.fs_fused_state$pointer, parent)
     }
     original_core(...)
   }, .package = "sibswift")
-  expect_no_error(sibswift_reconstruct_sibs(g, pairs = "all", verbose = FALSE))
-  expect_identical(observed, c(TRUE, FALSE))
+  expect_no_error(reconstruct_sibships(g, pairs = "all", verbose = FALSE))
+  expect_identical(observed, TRUE)
   expect_identical(calls, 2L)
   expect_null(.fs_fused_state$pointer)
 })
 
 test_that("nested errors, public validation errors and interrupts clean up scopes", {
-  skip_if_not(isTRUE(.fs_fused_check()$eligible), "Native envelope is unverified on this host")
+  fs_test_require_reduction()
   force_native_siblings()
   g <- .fs_auto_genotype()
   original_core <- .fs_core
@@ -102,14 +109,14 @@ test_that("nested errors, public validation errors and interrupts clean up scope
     if (inside) stop("NESTED_CORE_FAILURE")
     parent <- .fs_fused_state$pointer
     inside <<- TRUE
-    tryCatch(sibswift_reconstruct_sibs(g, verbose = FALSE), error = function(e) NULL)
+    tryCatch(reconstruct_sibships(g, verbose = FALSE), error = function(e) NULL)
     inside <<- FALSE
     expect_identical(.fs_fused_state$pointer, parent)
     original_core(...)
   }, .package = "sibswift")
-  expect_no_error(sibswift_reconstruct_sibs(g, verbose = FALSE))
+  expect_no_error(reconstruct_sibships(g, verbose = FALSE))
   expect_null(.fs_fused_state$pointer)
-  expect_error(sibswift_reconstruct_sibs(g, pairs = "invalid", verbose = FALSE))
+  expect_error(reconstruct_sibships(g, pairs = "invalid", verbose = FALSE))
   expect_null(.fs_fused_state$pointer)
 })
 
@@ -118,7 +125,7 @@ test_that("an interrupt unwinds automatic admission and later R calls remain saf
   local_mocked_bindings(.fs_core = function(...) {
     stop(structure(list(message = "TEST_INTERRUPT"), class = c("interrupt", "condition")))
   }, .package = "sibswift")
-  caught <- tryCatch(sibswift_reconstruct_sibs(g, verbose = FALSE), interrupt = function(e) TRUE)
+  caught <- tryCatch(reconstruct_sibships(g, verbose = FALSE), interrupt = function(e) TRUE)
   expect_true(caught)
   expect_null(.fs_fused_state$pointer)
   expect_true(.fs_auto_exact(.fs_logsumexp2(matrix(c(0, -53, -53), 1L)),
@@ -128,12 +135,14 @@ test_that("an interrupt unwinds automatic admission and later R calls remain saf
 test_that("consecutive calls with changed data and marker order do not share a route", {
   g <- .fs_auto_genotype()
   for (input in list(g, 2 - g, g[, rev(seq_len(ncol(g))), drop = FALSE], g[1L, , drop = FALSE])) {
-    expect_no_error(sibswift_reconstruct_sibs(input, pairs = "all", verbose = FALSE))
+    expect_no_error(reconstruct_sibships(input, pairs = "all", verbose = FALSE))
     expect_null(.fs_fused_state$pointer)
   }
 })
 
-test_that("auto warns and falls back while cpp stops and R is explicit", {
+test_that("auto stops when pair admission fails while explicit R runs", {
+  fs_test_require_reduction()
+  fs_test_require_split()
   g <- .fs_auto_genotype()
   local_mocked_bindings(.fs_pair_capability = function() {
     list(eligible = FALSE, reason = "test_pair_failure", pointer = NULL,
@@ -141,31 +150,20 @@ test_that("auto warns and falls back while cpp stops and R is explicit", {
          capability = NULL)
   }, .package = "sibswift")
 
-  warned <- NULL
-  result <- withCallingHandlers(
-    sibswift_reconstruct_sibs(g, pairs = "all", verbose = FALSE),
-    warning = function(w) {
-      message <- conditionMessage(w)
-      if (grepl("Native C\\+\\+ backend unavailable", message)) warned <<- message
-      invokeRestart("muffleWarning")
-    }
+  error <- tryCatch(
+    reconstruct_sibships(g, pairs = "all", verbose = FALSE),
+    error = function(e) e
   )
-  expect_match(warned, "Native C\\+\\+ backend unavailable")
-  expect_match(warned, "test_pair_failure")
-  expect_identical(result$params$reduction_backend, "R")
-  expect_identical(result$params$backend_requested, "auto")
-  expect_identical(result$params$native_status$dispatch, "R")
-  expect_identical(result$params$native_status$reason, "test_pair_failure")
-  expect_match(result$params$native_status$warning, "test_pair_failure")
-  expect_match(result$params$native_status$warning, "slower")
-  expect_identical(result$params$native_status$probes$pair$reason, "test_pair_failure")
-
-  expect_error(
-    sibswift_reconstruct_sibs(g, pairs = "all", control = list(backend = "cpp"), verbose = FALSE),
-    "C\\+\\+ backend requested but native admission failed"
+  expect_s3_class(error, "error")
+  expect_match(conditionMessage(error), "pair scoring")
+  expect_match(conditionMessage(error), "test_pair_failure")
+  expect_match(conditionMessage(error), "pure-R numerical reference")
+  expect_match(
+    conditionMessage(error),
+    "gcc/g\\+\\+|Xcode|Rtools"
   )
 
-  explicit <- sibswift_reconstruct_sibs(
+  explicit <- reconstruct_sibships(
     g, pairs = "all", control = list(backend = "R"), verbose = FALSE
   )
   expect_identical(explicit$params$reduction_backend, "R")
@@ -174,32 +172,112 @@ test_that("auto warns and falls back while cpp stops and R is explicit", {
   expect_null(explicit$params$native_status$warning)
 })
 
+test_that("auto stops when split admission fails", {
+  fs_test_require_reduction()
+  fs_test_require_pair()
+  g <- .fs_auto_genotype()
+  local_mocked_bindings(
+    .fs_split_capability = function(...) {
+      list(eligible = FALSE, reason = "test_split_failure",
+           pointer = NULL, certified = FALSE, probe = NULL, info = NULL,
+           capability = NULL)
+    },
+    .package = "sibswift"
+  )
+  expect_error(
+    reconstruct_sibships(g, pairs = "all", verbose = FALSE),
+    "test_split_failure"
+  )
+  explicit <- reconstruct_sibships(
+    g, pairs = "all", control = list(backend = "R"), verbose = FALSE
+  )
+  expect_identical(explicit$params$reduction_backend, "R")
+})
+
+test_that("auto and explicit cpp stop when the reduction symbol is unavailable", {
+  g <- .fs_auto_genotype()
+  local_mocked_bindings(
+    .fs_fused_check = function(...) {
+      list(eligible = FALSE, reason = "native_symbol_unavailable",
+           info = NULL, pointer = NULL, certified = FALSE)
+    },
+    .package = "sibswift"
+  )
+  expect_error(
+    reconstruct_sibships(g, pairs = "all", verbose = FALSE),
+    "reduction"
+  )
+  expect_error(
+    reconstruct_sibships(
+      g, pairs = "all", control = list(backend = "cpp"), verbose = FALSE
+    ),
+    "reduction"
+  )
+  explicit <- reconstruct_sibships(
+    g, pairs = "all", control = list(backend = "R"), verbose = FALSE
+  )
+  expect_identical(explicit$params$reduction_backend, "R")
+})
+
+test_that("auto failure names every unavailable component", {
+  g <- .fs_auto_genotype()
+  local_mocked_bindings(
+    .fs_fused_check = function(...) {
+      list(eligible = FALSE, reason = "test_reduction_failure",
+           info = NULL, pointer = NULL, certified = FALSE)
+    },
+    .fs_pair_capability = function() {
+      list(eligible = FALSE, reason = "test_pair_failure",
+           pointer = NULL, certified = FALSE, info = NULL,
+           capability = NULL)
+    },
+    .fs_split_capability = function(...) {
+      list(eligible = FALSE, reason = "test_split_failure",
+           pointer = NULL, certified = FALSE, info = NULL,
+           capability = NULL)
+    },
+    .package = "sibswift"
+  )
+  error <- tryCatch(
+    reconstruct_sibships(g, pairs = "all", verbose = FALSE),
+    error = function(e) e
+  )
+  expect_s3_class(error, "error")
+  for (reason in c(
+    "reduction: test_reduction_failure",
+    "pair scoring: test_pair_failure",
+    "split scoring: test_split_failure"
+  )) {
+    expect_match(conditionMessage(error), reason, fixed = TRUE)
+  }
+})
+
 test_that("backend validation rejects unknown values before core work", {
   g <- .fs_auto_genotype()
   expect_error(
-    sibswift_reconstruct_sibs(g, control = list(backend = c("auto", "R")), verbose = FALSE),
+    reconstruct_sibships(g, control = list(backend = c("auto", "R")), verbose = FALSE),
     "backend"
   )
   expect_error(
-    sibswift_reconstruct_sibs(g, control = list(backend = NA_character_), verbose = FALSE),
+    reconstruct_sibships(g, control = list(backend = NA_character_), verbose = FALSE),
     "backend"
   )
   expect_error(
-    sibswift_reconstruct_sibs(g, control = list(backend = "native"), verbose = FALSE),
+    reconstruct_sibships(g, control = list(backend = "native"), verbose = FALSE),
     "backend"
   )
 })
 
 test_that("admitted automatic reconstruction preserves the caller RNG", {
-  skip_if_not(isTRUE(.fs_fused_check()$eligible), "Native envelope is unverified on this host")
-  skip_if_not(isTRUE(.fs_pair_capability()$eligible), "Native pair probe is not admitted")
-  skip_if_not(isTRUE(.fs_split_capability()$eligible), "Native split probe is not admitted")
+  fs_test_require_reduction()
+  fs_test_require_pair()
+  fs_test_require_split()
   g <- .fs_auto_genotype()
   set.seed(42)
   seed <- .Random.seed
   expected <- stats::runif(3L)
   set.seed(42)
-  suppressWarnings(sibswift_reconstruct_sibs(g, pairs = "all", verbose = FALSE))
+  suppressWarnings(reconstruct_sibships(g, pairs = "all", verbose = FALSE))
   expect_identical(.Random.seed, seed)
   expect_identical(stats::runif(3L), expected)
 })

@@ -6,13 +6,19 @@
 # `identical(num.eq = FALSE, single.NA = FALSE)` and raw bytes. These utilities
 # serve routine regression only.
 
+# Resolve the shared package-name helper from the test environment. This file
+# is linted independently from helper-package.R, so the lookup keeps the
+# dependency explicit without duplicating the helper.
+h3_test_pkg_name <- function() {
+  get("test_pkg_name", envir = environment(), mode = "function")()
+}
+
 # A normal installation always compiles this entry (`src/` registers the
 # `.Call`, and `DESCRIPTION` does not make it optional). So this does not end in
 # a skip: failing to compile means the build is broken and must go red.
 h3_test_kernel <- function() {
-  if (!is.loaded("h3_primitive_cpp", PACKAGE = test_pkg_name())) { # nolint: object_usage_linter. # helper fn
+  if (!is.loaded("h3_primitive_cpp", PACKAGE = h3_test_pkg_name())) {
     testthat::fail("the H3 kernel is not compiled in; the primitives are unproven")
-    testthat::skip("kernel missing")
   }
   invisible(TRUE)
 }
@@ -106,23 +112,22 @@ expect_h3_model_same <- function(reference, candidate) {
   testthat::succeed()
 }
 
-# Same shape as the one `src/install.libs.R` writes at installation, with only
-# the path switched to a temporary file pointed at by the
-# `sibswift.h3_family_model_record` option. pkgload has no installation step, and
-# without writing this copy the kernel branch can never be reached.
-h3_test_record <- function() {
-  dll <- .cand_kernel_dll_path()
-  if (length(dll) != 1L || is.na(dll) || !nzchar(dll)) {
-    return(NULL)
-  }
-  path <- tempfile("h3-record-", fileext = ".dcf")
-  .h3_write_record(path, dll)
-  path
+# Dispatch is static: the symbol is loaded and the build is floating-point
+# safe. Numerical comparisons live in the tests, not in this predicate.
+h3_test_qualified <- function() {
+  isTRUE(.h3_compile_fp_safe()) &&
+    is.loaded("h3_family_model_cpp", PACKAGE = h3_test_pkg_name())
 }
 
-h3_test_qualified <- function() {
-  verdict <- .h3_qualify(.h3_admission(), .cand_kernel_fp_env())
-  isTRUE(verdict$qualified)
+# Standard target platforms must run the kernel. A missing symbol or an unsafe
+# build is an acceptance failure, not a skip.
+h3_test_require <- function() {
+  if (!h3_test_qualified()) {
+    testthat::fail(
+      "the H3 kernel must be loaded and built with safe floating point"
+    )
+  }
+  invisible(TRUE)
 }
 
 # T3 inputs are taken from the fixed cycling table that wraps when it runs out
@@ -238,12 +243,13 @@ h3_test_cache <- function() .static_cache_new()
 h3_test_build <- function(fixture, backend = NULL, cache = NULL,
                           family_ids = NULL, family_index = NULL,
                           return_log_state = TRUE,
-                          return_conflict_probability = TRUE) {
+                          return_conflict_probability = TRUE,
+                          reset = TRUE) {
   if (!is.null(backend)) {
     old <- options(sibswift.h3_family_model = backend)
     on.exit(options(old), add = TRUE)
   }
-  .h3_reset()
+  if (isTRUE(reset)) .h3_reset()
   model <- .build_family_models(
     genotype = fixture$genotype,
     parent_entries = fixture$parent_entries,

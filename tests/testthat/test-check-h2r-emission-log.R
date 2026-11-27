@@ -305,7 +305,7 @@ test_that("H2-R emission log matches the pre-change expression", {
 })
 
 test_that("H2-R leaves the whole ref_check bitwise identical", {
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 4L,
     n_snps = 80L,
     n_offspring_per_family = 3L,
@@ -319,7 +319,7 @@ test_that("H2-R leaves the whole ref_check bitwise identical", {
   parents$sire_id[parents$family_id == "FAM004"] <- NA_character_
   parents$dam_id[parents$family_id == "FAM004"] <- NA_character_
   run <- function() {
-    suppressMessages(sibswift_check_references(
+    suppressMessages(check_reference_records(
       sim$genotype, parents, sim$ref_sibs,
       min_effective_markers = 20L
     ))
@@ -338,7 +338,7 @@ test_that("H2-R ref_check agrees bitwise across serial and parallel lanes", {
   # tree, so the dispatcher falls back to a serial run with a warning and the
   # comparison below would be serial against serial.
   skip_on_os("windows")
-  sim <- suppressMessages(simulate_sibswift_data(
+  sim <- suppressMessages(simulate_sibship_data(
     n_families = 4L,
     n_snps = 80L,
     n_offspring_per_family = 3L,
@@ -351,7 +351,7 @@ test_that("H2-R ref_check agrees bitwise across serial and parallel lanes", {
   lanes <- test_lanes(2L)
   testthat::skip_if(lanes < 2L, "this session allows only one child process")
   run <- function(n_cores) {
-    suppressMessages(sibswift_check_references(
+    suppressMessages(check_reference_records(
       sim$genotype, sim$parents, sim$ref_sibs,
       min_effective_markers = 20L,
       n_cores = n_cores

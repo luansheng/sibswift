@@ -18,14 +18,15 @@ mendelian_conflict(
 a named list of families with \code{sire_geno} and \code{dam_geno}).}
 
 \item{test_ids}{Character vector of individual IDs to test. If NULL,
-all non-parent individuals in genotype are used.}
+all non-parent individuals in genotype are used. Supplied IDs must be
+non-missing and unique.}
 
-\item{backend}{Computation backend. \code{"auto"} uses the compiled kernel when
-available, \code{"R"} uses the reference implementation, and \code{"cpp"} requires
-the compiled kernel. A build compiled with relaxed floating-point settings
-(for example \code{-ffast-math}) is installable, but these numerical native
-kernels are disabled: \code{"auto"} runs the R path and \code{"cpp"} stops with an
-error.}
+\item{backend}{Computation backend. \code{"auto"} (the default) requires the
+compiled kernel; \code{"cpp"} explicitly requests the same kernel; and \code{"R"}
+selects the pure-R numerical reference. If the required symbol is not
+loaded, the package was compiled with relaxed floating-point settings
+(for example \code{-ffast-math}), or the native build is otherwise unavailable,
+both \code{"auto"} and \code{"cpp"} stop with a toolchain-oriented error.}
 }
 \value{
 A numeric matrix of dimension (n_test x n_families) with
@@ -38,7 +39,7 @@ proportion of loci where the individual's genotype is incompatible
 with the expected offspring genotypes given the parental cross.
 }
 \examples{
-sim <- simulate_sibswift_data(n_families = 3, n_snps = 100)
+sim <- simulate_sibship_data(n_families = 3, n_snps = 100)
 tmp <- tempfile(fileext = ".csv")
 write.csv(sim$parents, tmp, row.names = FALSE)
 parents <- read_parents(tmp, genotype_matrix = sim$genotype)
@@ -47,7 +48,7 @@ unlink(tmp)
 }
 \seealso{
 Other scoring: 
-\code{\link{ref_sib_ibs}()},
-\code{\link{sibswift_parent_likelihood}()}
+\code{\link{parentage_log_likelihood}()},
+\code{\link{ref_sib_ibs}()}
 }
 \concept{scoring}

@@ -77,7 +77,7 @@
 }
 
 .scale2_assign <- function(scenario, candidates, store = FALSE) {
-  suppressMessages(sibswift_assign(
+  suppressMessages(assign_families(
     scenario$genotype,
     parents = scenario$parents,
     ref_sibs = scenario$ref_sibs,
@@ -211,7 +211,7 @@ test_that("public bounded top-k carries the direct conflict values", {
   scenario <- .scale2_scenario()
   candidates <- .scale2_catalog(scenario)
   result <- .scale2_assign(scenario, candidates)
-  expect_true(inherits(validate_sibswift_result(result), "sibswift_result"))
+  expect_true(inherits(validate_result_object(result), "sibswift_result"))
   expect_identical(result$params$n_mating_candidates_examined, 28L)
   expect_identical(nrow(result$topk[["T_MISS"]]), 0L)
   for (id in names(result$topk)) {
