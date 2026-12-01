@@ -1,9 +1,13 @@
 // Guarded whole-cohort pair scoring; unverified builds return NULL and public auto/cpp entries stop with guidance.
+#include <algorithm>
 #include <cmath>
 #include <cfloat>
 #include <climits>
 #include <cstdint>
 #include <cstring>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 #define R_NO_REMAP
 #include <R.h>
 #include <Rinternals.h>
@@ -32,16 +36,19 @@ static bool fs_pair_matrix(SEXP x, SEXPTYPE type, int nr, int nc) {
 }
 
 extern "C" SEXP fs_pairs_cpp(SEXP codes, SEXP fs_table, SEXP hs_table,
-    SEXP fs_flags, SEXP hs_flags, SEXP lp, SEXP symmetry, SEXP max_individuals) {
+    SEXP fs_flags, SEXP hs_flags, SEXP lp, SEXP symmetry, SEXP max_individuals, SEXP threads) {
   return sibswift_native_boundary([&]() -> SEXP {
   if (!fs_pair_fp_ok()) return R_NilValue;
   SEXP d = Rf_getAttrib(codes, R_DimSymbol);
   if (TYPEOF(d) != INTSXP || Rf_length(d) != 2) return R_NilValue;
   const int n = INTEGER(d)[0], m = INTEGER(d)[1];
-  if (TYPEOF(max_individuals) != INTSXP || XLENGTH(max_individuals) != 1) return R_NilValue;
+  if (TYPEOF(max_individuals) != INTSXP || XLENGTH(max_individuals) != 1 ||
+      TYPEOF(threads) != INTSXP || XLENGTH(threads) != 1) return R_NilValue;
   const int max_n = INTEGER(max_individuals)[0];
+  const int requested_threads = INTEGER(threads)[0];
   const int width = 16;
   if (max_n < 1 || n < 1 || n > max_n || m < 1 || m > 100000 ||
+      requested_threads == NA_INTEGER || requested_threads < 1 ||
       !fs_pair_matrix(codes, INTSXP, n, m) ||
       !fs_pair_matrix(fs_table, REALSXP, width, m) || !fs_pair_matrix(hs_table, REALSXP, width, m) ||
       !fs_pair_matrix(fs_flags, LGLSXP, width, m) || !fs_pair_matrix(hs_flags, LGLSXP, width, m) ||
@@ -69,36 +76,104 @@ extern "C" SEXP fs_pairs_cpp(SEXP codes, SEXP fs_table, SEXP hs_table,
   SEXP fs = PROTECT(Rf_allocMatrix(REALSXP, n, n));
   SEXP hs = PROTECT(Rf_allocMatrix(REALSXP, n, n));
   SEXP u = PROTECT(Rf_allocVector(REALSXP, n));
+  double *FS = REAL(fs), *HS = REAL(hs), *U = REAL(u);
+#ifdef _OPENMP
+  const bool nested = omp_in_parallel();
+  const int n_threads = nested
+    ? 1
+    : std::max(1, std::min(requested_threads, omp_get_num_procs()));
+  const int scratch_threads = nested ? omp_get_num_threads() : n_threads;
+#else
+  const int n_threads = 1;
+  const int scratch_threads = 1;
+#endif
+  const R_xlen_t wm = width * static_cast<R_xlen_t>(m);
+  double *tab = reinterpret_cast<double*>(R_alloc(2 * wm, sizeof(double)));
+  int32_t *hit_tab = reinterpret_cast<int32_t*>(R_alloc(2 * wm, sizeof(int32_t)));
+  for (R_xlen_t c = 0; c < wm; ++c) {
+    tab[2 * c] = ft[c];
+    tab[2 * c + 1] = ht[c];
+    hit_tab[2 * c] = ff[c];
+    hit_tab[2 * c + 1] = hf[c];
+  }
+  int *base_all = reinterpret_cast<int*>(
+    R_alloc(static_cast<size_t>(scratch_threads) * m, sizeof(int))
+  );
   int64_t fs_hits = 0, hs_hits = 0;
-  for (int i = 0; i < n; ++i) {
+  const int row_block = 16;
+  for (int i0 = 0; i0 < n; i0 += row_block) {
     R_CheckUserInterrupt();
-    const unsigned char* a = rows + static_cast<size_t>(i) * m;
-    double usum = 0.0;
-    for (int k = 0; k < m; ++k) {
-      volatile double next = usum + up[4 * static_cast<R_xlen_t>(k) + a[k]];
-      usum = next;
-    }
-    REAL(u)[i] = usum;
-    for (int j = sym ? i : 0; j < n; ++j) {
-      if (j % 32 == 0) R_CheckUserInterrupt();
-      const unsigned char* b = rows + static_cast<size_t>(j) * m;
-      double fsum = 0.0, hsum = 0.0;
-      const int weight = sym && i != j ? 2 : 1;
+    const int i1 = i0 + std::min(row_block, n - i0);
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic) num_threads(n_threads) if(n_threads > 1) \
+    reduction(+: fs_hits, hs_hits)
+#endif
+    for (int i = i0; i < i1; ++i) {
+#ifdef _OPENMP
+      int *base = base_all + static_cast<size_t>(omp_get_thread_num()) * m;
+#else
+      int *base = base_all;
+#endif
+      const unsigned char *a = rows + static_cast<size_t>(i) * m;
+      double usum = 0.0;
       for (int k = 0; k < m; ++k) {
-        const R_xlen_t cell = width * static_cast<R_xlen_t>(k) + a[k] + 4 * b[k];
-        volatile double next_f = fsum + ft[cell];
-        volatile double next_h = hsum + ht[cell];
-        fsum = next_f;
-        hsum = next_h;
-        fs_hits += weight * ff[cell];
-        hs_hits += weight * hf[cell];
+        usum += up[4 * static_cast<R_xlen_t>(k) + a[k]];
+        base[k] = width * k + a[k];
       }
-      REAL(fs)[i + static_cast<R_xlen_t>(n) * j] = fsum;
-      REAL(hs)[i + static_cast<R_xlen_t>(n) * j] = hsum;
-      if (sym) {
-        REAL(fs)[j + static_cast<R_xlen_t>(n) * i] = fsum;
-        REAL(hs)[j + static_cast<R_xlen_t>(n) * i] = hsum;
+      U[i] = usum;
+      int64_t row_fs = 0, row_hs = 0;
+      auto store = [&](int j, double f, double h, int32_t fc, int32_t hc) {
+        const int64_t weight = sym && i != j ? 2 : 1;
+        FS[i + static_cast<R_xlen_t>(n) * j] = f;
+        HS[i + static_cast<R_xlen_t>(n) * j] = h;
+        if (sym) {
+          FS[j + static_cast<R_xlen_t>(n) * i] = f;
+          HS[j + static_cast<R_xlen_t>(n) * i] = h;
+        }
+        row_fs += weight * fc;
+        row_hs += weight * hc;
+      };
+      int j = sym ? i : 0;
+      for (; j <= n - 4; j += 4) {
+        const unsigned char *b0 = rows + static_cast<size_t>(j) * m;
+        const unsigned char *b1 = b0 + m, *b2 = b1 + m, *b3 = b2 + m;
+        double f0 = 0.0, f1 = 0.0, f2 = 0.0, f3 = 0.0;
+        double h0 = 0.0, h1 = 0.0, h2 = 0.0, h3 = 0.0;
+        int32_t fc0 = 0, fc1 = 0, fc2 = 0, fc3 = 0;
+        int32_t hc0 = 0, hc1 = 0, hc2 = 0, hc3 = 0;
+        for (int k = 0; k < m; ++k) {
+          const int bk = base[k];
+          const int x0 = bk + 4 * b0[k], x1 = bk + 4 * b1[k];
+          const int x2 = bk + 4 * b2[k], x3 = bk + 4 * b3[k];
+          f0 += tab[2 * x0]; h0 += tab[2 * x0 + 1];
+          fc0 += hit_tab[2 * x0]; hc0 += hit_tab[2 * x0 + 1];
+          f1 += tab[2 * x1]; h1 += tab[2 * x1 + 1];
+          fc1 += hit_tab[2 * x1]; hc1 += hit_tab[2 * x1 + 1];
+          f2 += tab[2 * x2]; h2 += tab[2 * x2 + 1];
+          fc2 += hit_tab[2 * x2]; hc2 += hit_tab[2 * x2 + 1];
+          f3 += tab[2 * x3]; h3 += tab[2 * x3 + 1];
+          fc3 += hit_tab[2 * x3]; hc3 += hit_tab[2 * x3 + 1];
+        }
+        store(j, f0, h0, fc0, hc0);
+        store(j + 1, f1, h1, fc1, hc1);
+        store(j + 2, f2, h2, fc2, hc2);
+        store(j + 3, f3, h3, fc3, hc3);
       }
+      for (; j < n; ++j) {
+        const unsigned char *b = rows + static_cast<size_t>(j) * m;
+        double f = 0.0, h = 0.0;
+        int32_t fc = 0, hc = 0;
+        for (int k = 0; k < m; ++k) {
+          const int x = base[k] + 4 * b[k];
+          f += tab[2 * x];
+          h += tab[2 * x + 1];
+          fc += hit_tab[2 * x];
+          hc += hit_tab[2 * x + 1];
+        }
+        store(j, f, h, fc, hc);
+      }
+      fs_hits += row_fs;
+      hs_hits += row_hs;
     }
   }
   if (fs_hits > INT_MAX || hs_hits > INT_MAX) {
@@ -125,7 +200,8 @@ extern "C" SEXP fs_pairs_cpp(SEXP codes, SEXP fs_table, SEXP hs_table,
 
 extern "C" SEXP fs_pair_info_cpp() {
   const char* names[] = {"safe_build", "compile_r", "compiler", "gcc_major", "gcc_minor",
-    "clang", "double_size", "double_digits", "long_size", "long_digits", "eval_method", "libc_version", ""};
+    "clang", "double_size", "double_digits", "long_size", "long_digits", "eval_method", "libc_version",
+    "openmp", "num_procs", ""};
   SEXP out = PROTECT(Rf_mkNamed(VECSXP, names));
   SET_VECTOR_ELT(out, 0, Rf_ScalarLogical(FS_FUSED_SAFE));
   SET_VECTOR_ELT(out, 1, Rf_mkString(R_MAJOR "." R_MINOR));
@@ -152,6 +228,13 @@ extern "C" SEXP fs_pair_info_cpp() {
   SET_VECTOR_ELT(out, 9, Rf_ScalarInteger(LDBL_MANT_DIG));
   SET_VECTOR_ELT(out, 10, Rf_ScalarInteger(FLT_EVAL_METHOD));
   SET_VECTOR_ELT(out, 11, Rf_mkString(sib_fs_libc_version()));
+#ifdef _OPENMP
+  SET_VECTOR_ELT(out, 12, Rf_ScalarLogical(1));
+  SET_VECTOR_ELT(out, 13, Rf_ScalarInteger(omp_get_num_procs()));
+#else
+  SET_VECTOR_ELT(out, 12, Rf_ScalarLogical(0));
+  SET_VECTOR_ELT(out, 13, Rf_ScalarInteger(1));
+#endif
   UNPROTECT(1);
   return out;
 }

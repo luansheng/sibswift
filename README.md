@@ -2,7 +2,6 @@
 
 **Sibship reconstruction and parentage assignment from SNP data**
 
-[![R-CMD-check](https://github.com/luansheng/sibswift/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/luansheng/sibswift/actions/workflows/R-CMD-check.yaml)
 [![License: GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://www.r-project.org/Licenses/GPL-3)
 
 `sibswift` is an R package for assigning genotyped individuals to registered
@@ -15,8 +14,8 @@ insufficient. A rejection is not evidence that an individual is unrelated.
 
 ## Installation
 
-The current version is `0.5.0`. Install it from GitHub, or replace the
-repository address with `"."` in a source checkout:
+The current version is the development version `0.5.0.9000`. Install it from
+GitHub, or replace the repository address with `"."` in a source checkout:
 
 ```r
 # install.packages("pak")  # once

@@ -312,8 +312,17 @@
   dimnames(out) <- list(test_ids, family_ids)
   effective <- attr(out, "effective_marker_count")
   dimnames(effective) <- list(test_ids, family_ids)
+  parent_mode <- vapply(parent_entries, .parent_mode, character(1))
+  # The kernel writes the empty sum (0) for a family with no genotyped parent.
+  # The pure-R reference leaves such a family at NA because no_parent has no
+  # transmission model: its likelihood is undefined, and 0 would outrank every
+  # real family (each marker contributes at most log(1) = 0).
+  no_parent <- parent_mode == "no_parent"
+  if (any(no_parent)) {
+    out[, no_parent] <- NA_real_
+  }
   attr(out, "effective_marker_count") <- effective
-  attr(out, "parent_mode") <- vapply(parent_entries, .parent_mode, character(1))
+  attr(out, "parent_mode") <- parent_mode
   out
 }
 # nolint end

@@ -453,11 +453,14 @@
       hs_limit <- as.integer(cfg$screen_hs_per_individual)
       fs_e <- pm$llFS[ut] - ll_u2
       hs_e <- pe
+      ord_fs <- ord_hs <- integer(0)
       add <- integer(0)
+      add_n <- 0L
       if (fs_limit > 0L) {
         eligible <- which(fs_e > cfg$screen_fs)
         if (length(eligible)) {
           ord_fs <- eligible[order(-fs_e[eligible], ut[eligible, 1L], ut[eligible, 2L])]
+          length(add) <- length(ord_fs)
           slots <- integer(n_individuals)
           for (idx in ord_fs) {
             i <- ut[idx, 1L]
@@ -465,7 +468,8 @@
             take_i <- slots[i] < fs_limit
             take_j <- slots[j] < fs_limit
             if (!take_i && !take_j) next
-            add <- c(add, idx)
+            add_n <- add_n + 1L
+            add[add_n] <- idx
             if (take_i) slots[i] <- slots[i] + 1L
             if (take_j) slots[j] <- slots[j] + 1L
           }
@@ -475,6 +479,7 @@
         eligible <- which(hs_e > cfg$screen_hs)
         if (length(eligible)) {
           ord_hs <- eligible[order(-hs_e[eligible], ut[eligible, 1L], ut[eligible, 2L])]
+          length(add) <- length(add) + length(ord_hs)
           slots <- integer(n_individuals)
           for (idx in ord_hs) {
             i <- ut[idx, 1L]
@@ -482,12 +487,14 @@
             take_i <- slots[i] < hs_limit
             take_j <- slots[j] < hs_limit
             if (!take_i && !take_j) next
-            add <- c(add, idx)
+            add_n <- add_n + 1L
+            add[add_n] <- idx
             if (take_i) slots[i] <- slots[i] + 1L
             if (take_j) slots[j] <- slots[j] + 1L
           }
         }
       }
+      add <- add[seq_len(add_n)]
       add <- unique(add[!keep[add]])
       keep[add] <- TRUE
       n_per_individual_added <- length(add)
@@ -622,17 +629,22 @@
     out
   }
   list(e0 = e0, cap = edge_cap, less = less, edge_add = edge_add,
-       incident = incident, vectors = function() list(ex = ex, ey = ey, et = et),
-       flags = function() eactive, active = function() n_active)
+       incident = incident, at = function(ids) list(ex = ex[ids], ey = ey[ids], et = et[ids]),
+       is_active = function(ids) eactive[ids], times = function(ids) et[ids],
+       active = function() n_active)
 }
 
-.fs_stage1_found <- function(limit, heap, eactive) {
-  found_ids <- integer(0)
-  while (length(found_ids) < limit && heap$n() > 0L) {
+.fs_stage1_found <- function(limit, heap, is_active) {
+  found_ids <- integer(limit)
+  n_found <- 0L
+  while (n_found < limit && heap$n() > 0L) {
     id <- heap$pop()
-    if (eactive[id]) found_ids <- c(found_ids, id)
+    if (is_active(id)) {
+      n_found <- n_found + 1L
+      found_ids[n_found] <- id
+    }
   }
-  found_ids
+  if (n_found) found_ids[seq_len(n_found)] else integer()
 }
 
 .fs_stage1_neighbours <- function(out, x, y, ex, ey, et) {
@@ -658,13 +670,13 @@
   store <- .fs_stage1_edge_store(pi, pj, n)
   heap <- .fs_stage1_heap_state(store$e0, store$cap, store$less)
   list(add = function(a, b, t) store$edge_add(a, b, t, heap$push),
-       found = function(limit) .fs_stage1_found(limit, heap, store$flags()),
+       found = function(limit) .fs_stage1_found(limit, heap, store$is_active),
        incident = store$incident,
        neighbours = function(out, x, y) {
-         v <- store$vectors()
-         .fs_stage1_neighbours(out, x, y, v$ex, v$ey, v$et)
+         v <- store$at(out)
+         .fs_stage1_neighbours(seq_along(out), x, y, v$ex, v$ey, v$et)
        },
-       times = function(ids) store$vectors()$et[ids],
+       times = store$times,
        active = store$active,
        push = heap$push)
 }
@@ -682,57 +694,71 @@
   live <- seq_len(n)
   nextid <- n + 1L
   incsum <- 0
+  inc <- vapply(0:n, function(size) if (size > 1L) size * log2(size) else 0, numeric(1))
   k_groups <- n
   dl <- -sum(ll[live]) + log2(kmax) + .fs_log2_stirling(stirling, n, k_groups) + incsum
-  hist_dl <- dl
-  hist_k <- k_groups
-  hist_of <- list(of)
-  score_cache <- new.env(parent = emptyenv())
+  hist_dl <- numeric(n)
+  hist_k <- integer(n)
+  hist_n <- 1L
+  hist_dl[1L] <- dl
+  hist_k[1L] <- k_groups
+  best_dl <- dl
+  best_of <- list(of)
+  score_cache <- vector("list", 2L * n)
   score <- function(found, evals) {
     best <- Inf
     bi <- NA_integer_
+    best_newll <- NA_real_
     k <- length(live)
+    stirling_delta <- .fs_log2_stirling(stirling, n, k - 1L) -
+      .fs_log2_stirling(stirling, n, k)
     for (t in found) {
       x <- of[pi[t]]
       y <- of[pj[t]]
       if (identical(x, y)) next
       na <- length(memb[[x]])
       nb2 <- length(memb[[y]])
-      eval_key <- .fs_stage1_pair_key(x, y)
-      if (exists(eval_key, score_cache, inherits = FALSE)) {
-        newll <- get(eval_key, score_cache)
-      } else {
-        newc <- cnt[[x]] + cnt[[y]]
-        newll <- .fs_ll_hs(kern, newc)
-        assign(eval_key, newll, score_cache)
+      lo <- min(x, y)
+      hi <- max(x, y)
+      cache <- score_cache[[lo]]
+      if (is.null(cache)) {
+        cache <- new.env(parent = emptyenv())
+        score_cache[[lo]] <<- cache
+      }
+      key <- as.character(hi)
+      newll <- get0(key, cache, inherits = FALSE)
+      if (is.null(newll)) {
+        newll <- .fs_ll_hs(kern, cnt[[x]] + cnt[[y]])
+        assign(key, newll, envir = cache)
       }
       evals <- evals + 1L
       dd <- (ll[x] + ll[y]) - newll
-      dstruct <- (.fs_log2_stirling(stirling, n, k - 1L) - .fs_log2_stirling(stirling, n, k)) +
-        (.fs_incidence_bits(na + nb2, na + nb2) - .fs_incidence_bits(na, na) - .fs_incidence_bits(nb2, nb2))
+      dstruct <- stirling_delta +
+        (inc[na + nb2 + 1L] - inc[na + 1L] - inc[nb2 + 1L])
       tot <- dd + dstruct
       if (!is.finite(tot)) next
       if (tot < best) {
         best <- tot
         bi <- t
+        best_newll <- newll
       }
       if (evals >= cfg$block_eval_budget) break
     }
-    list(best = best, bi = bi, evals = evals)
+    list(best = best, bi = bi, evals = evals, newll = best_newll)
   }
-  merge <- function(bi, found_ids) {
+  merge <- function(bi, found_ids, newll) {
     x <- of[pi[bi]]
     y <- of[pj[bi]]
     na <- length(memb[[x]])
     nb2 <- length(memb[[y]])
     cid <- nextid
     nextid <<- nextid + 1L
-    zlive <- setdiff(live, c(x, y))
+    zlive <- live[live != x & live != y]
     out <- edges$incident(x, y)
     nb <- edges$neighbours(out, x, y)
     for (q in seq_along(nb$zs)) edges$add(cid, nb$zs[q], nb$ts[q])
     cnt[[cid]] <<- cnt[[x]] + cnt[[y]]
-    ll[cid] <<- .fs_ll_hs(kern, cnt[[cid]])
+    ll[cid] <<- newll
     memb[[cid]] <<- sort(c(memb[[x]], memb[[y]]))
     of[memb[[cid]]] <<- cid
     cnt[[x]] <<- matrix(0, 0L, 0L)
@@ -743,18 +769,22 @@
     ll[y] <<- NA_real_
     for (id in found_ids) edges$push(id)
     live <<- c(zlive, cid)
-    incsum <<- incsum + .fs_incidence_bits(na + nb2, na + nb2) -
-      .fs_incidence_bits(na, na) - .fs_incidence_bits(nb2, nb2)
+    incsum <<- incsum + inc[na + nb2 + 1L] - inc[na + 1L] - inc[nb2 + 1L]
     k_groups <<- k_groups - 1L
     dl <<- -sum(ll[live]) + log2(kmax) + .fs_log2_stirling(stirling, n, k_groups) + incsum
-    hist_dl <<- c(hist_dl, dl)
-    hist_k <<- c(hist_k, k_groups)
-    hist_of <<- c(hist_of, list(of))
+    hist_n <<- hist_n + 1L
+    hist_dl[hist_n] <<- dl
+    hist_k[hist_n] <<- k_groups
+    if (!is.na(dl) && (is.na(best_dl) || dl < best_dl)) {
+      best_dl <<- dl
+      best_of[[1L]] <<- of
+    }
     invisible(NULL)
   }
   list(score = score, merge = merge, n_live = function() length(live),
-       hist_dl = function() hist_dl, hist_k = function() hist_k,
-       hist_of = function() hist_of)
+       hist_dl = function() hist_dl[seq_len(hist_n)],
+       hist_k = function() hist_k[seq_len(hist_n)],
+       hist_of = function() best_of)
 }
 
 .fs_stage1 <- function(kern, pool, cfg, stirling, n) {
@@ -796,13 +826,13 @@
       stop_reason <- "no_improving_merge"
       break
     }
-    state$merge(scored$bi, found_ids)
+    state$merge(scored$bi, found_ids, scored$newll)
   }
   hist_dl <- state$hist_dl()
   hist_k <- state$hist_k()
   hist_of <- state$hist_of()
   ai <- which.min(hist_dl)
-  snap <- hist_of[[ai]]
+  snap <- if (length(ai)) hist_of[[1L]] else hist_of[[ai]]
   groups <- split(seq_len(n), snap)
   groups <- groups[order(vapply(groups, min, integer(1)))]
   list(groups = unname(groups), K = hist_k[ai], DL = hist_dl[ai],
@@ -880,12 +910,8 @@
 # once two true families have been merged. Average-linkage cuts of the FS score
 # matrix supply those splits; they are heuristics, and every candidate is
 # priced with the same block description length before acceptance.
-.fs_hclust_groups <- function(sub_matrix, k) {
+.fs_hclust_tree <- function(sub_matrix) {
   n <- nrow(sub_matrix)
-  k <- as.integer(k)
-  if (k < 2L || k >= n) {
-    return(NULL)
-  }
   finite <- is.finite(sub_matrix)
   if (!any(finite)) {
     return(NULL)
@@ -904,12 +930,32 @@
   if (is.null(hc)) {
     return(NULL)
   }
-  cl <- tryCatch(stats::cutree(hc, k = k), error = function(e) NULL)
+  list(hc = hc, n = n)
+}
+
+.fs_hclust_groups_from_tree <- function(tree, k) {
+  n <- tree$n
+  k <- as.integer(k)
+  if (k < 2L || k >= n) {
+    return(NULL)
+  }
+  cl <- tryCatch(stats::cutree(tree$hc, k = k), error = function(e) NULL)
   if (is.null(cl) || length(unique(cl)) < k) {
     return(NULL)
   }
   groups <- unname(split(seq_len(n), cl))
   groups[order(vapply(groups, min, integer(1)))]
+}
+
+.fs_hclust_groups <- function(sub_matrix, k) {
+  if (as.integer(k) < 2L || as.integer(k) >= nrow(sub_matrix)) {
+    return(NULL)
+  }
+  tree <- .fs_hclust_tree(sub_matrix)
+  if (is.null(tree)) {
+    return(NULL)
+  }
+  .fs_hclust_groups_from_tree(tree, k)
 }
 
 # Exhaustive binary split for a family small enough to enumerate. Fixing the
@@ -959,31 +1005,47 @@
 }
 
 # Keep the greedy path and replace it only for a strict decrease at the same price.
-.fs_refine_candidates <- function(fam, ut, nb, limit) {
+.fs_refine_candidates <- function(fam, ut, nb, limit, start = 1L) {
   fid <- integer(nb)
   for (j in seq_along(fam)) fid[fam[[j]]] <- j
-  seen <- character(0)
-  cand <- list()
-  for (t in seq_len(nrow(ut))) {
-    a <- fid[ut[t, 1L]]
-    b <- fid[ut[t, 2L]]
-    if (a == b) {
+  if (start > nrow(ut)) {
+    return(list())
+  }
+  seen <- numeric(0)
+  cand <- vector("list", limit)
+  n_cand <- 0L
+  stride <- as.double(nb) + 1
+  for (first in seq.int(start, nrow(ut), by = 256L)) {
+    idx <- first:min(first + 255L, nrow(ut))
+    fa <- fid[ut[idx, 1L]]
+    fb <- fid[ut[idx, 2L]]
+    cross <- which(fa != fb)
+    if (!length(cross)) {
       next
     }
-    key <- paste(min(a, b), max(a, b), sep = "-")
-    if (key %in% seen) {
-      next
+    a <- pmin(fa[cross], fb[cross])
+    b <- pmax(fa[cross], fb[cross])
+    key <- a * stride + b
+    keep <- !(key %in% seen) & !duplicated(key)
+    if (any(keep)) {
+      for (q in which(keep)) {
+        n_cand <- n_cand + 1L
+        cand[[n_cand]] <- c(a[[q]], b[[q]])
+        if (n_cand >= limit) {
+          break
+        }
+      }
+      seen <- c(seen, key[keep])
     }
-    seen <- c(seen, key)
-    cand[[length(cand) + 1L]] <- c(min(a, b), max(a, b))
-    if (length(cand) >= limit) {
+    if (n_cand >= limit) {
       break
     }
   }
-  cand
+  if (n_cand) cand[seq_len(n_cand)] else list()
 }
 
-.fs_refine_evaluate <- function(cand, cntf, log_a, kern, bits_of, fam) {
+.fs_refine_evaluate <- function(cand, cntf, log_a, kern, bits_of, fam,
+                                prefix = NULL, cache = NULL, ids = NULL) {
   bestc <- Inf
   bi <- NA_integer_
   bestll <- NA_real_
@@ -991,12 +1053,29 @@
   for (t in seq_along(cand)) {
     a <- cand[[t]][1L]
     b <- cand[[t]][2L]
-    newcnt <- cntf[[a]] + cntf[[b]]
-    new_a <- .fs_log_a_family(kern, newcnt)
-    lst <- log_a
-    lst[[a]] <- new_a
-    lst[[b]] <- NULL
-    newll <- .fs_ll_nested(kern, lst)
+    if (is.null(prefix) || is.null(cache) || is.null(ids)) {
+      new_a <- .fs_log_a_family(kern, cntf[[a]] + cntf[[b]])
+      lst <- log_a
+      lst[[a]] <- new_a
+      lst[[b]] <- NULL
+      newll <- .fs_ll_nested(kern, lst)
+    } else {
+      lo <- min(ids[[a]], ids[[b]])
+      hi <- max(ids[[a]], ids[[b]])
+      key <- as.character(hi)
+      new_a <- get0(key, cache[[lo]], inherits = FALSE)
+      if (is.null(new_a)) {
+        new_a <- .fs_log_a_family(kern, cntf[[a]] + cntf[[b]])
+        assign(key, new_a, envir = cache[[lo]])
+      }
+      acc <- prefix[[a]] + new_a
+      if (a < length(log_a)) {
+        for (j in seq.int(a + 1L, length(log_a))) {
+          if (j != b) acc <- acc + log_a[[j]]
+        }
+      }
+      newll <- .fs_ll_nested_acc(kern, acc)
+    }
     bts <- bits_of(length(fam) - 1L, newll)
     if (bts < bestc) {
       bestc <- bts
@@ -1008,6 +1087,33 @@
   list(bestc = bestc, bi = bi, bestll = bestll, best_log_a = best_log_a)
 }
 
+.fs_refine_scan_start <- function(fam, ut, nb, start) {
+  fid <- integer(nb)
+  for (j in seq_along(fam)) fid[fam[[j]]] <- j
+  while (start <= nrow(ut) && fid[ut[start, 1L]] == fid[ut[start, 2L]]) {
+    start <- start + 1L
+  }
+  start
+}
+
+.fs_refine_prefix <- function(log_a, m) {
+  prefix <- vector("list", length(log_a) + 1L)
+  prefix[[1L]] <- matrix(0, m, 3L)
+  for (j in seq_along(log_a)) prefix[[j + 1L]] <- prefix[[j]] + log_a[[j]]
+  prefix
+}
+
+.fs_refine_cache_drop <- function(cache, drop) {
+  for (x in drop) {
+    key <- as.character(x)
+    for (other in cache) {
+      if (exists(key, other, inherits = FALSE)) rm(list = key, envir = other)
+    }
+    cache[[x]] <- new.env(parent = emptyenv())
+  }
+  cache
+}
+
 .fs_refine_descent <- function(kern, sub_matrix, cfg, cntf, log_a, fam, llv, cur,
                                best, best_fam, best_kb, best_ll, path, bits_of, nb) {
   ut <- which(upper.tri(sub_matrix), arr.ind = TRUE)
@@ -1016,6 +1122,13 @@
     ut <- ut[order(-subv, ut[, 1L], ut[, 2L]), , drop = FALSE]
   }
   steps <- 0L
+  path_kb <- c(path$kb[[1L]], rep.int(NA_integer_, nb - 1L))
+  path_ll <- c(path$ll[[1L]], rep.int(NA_real_, nb - 1L))
+  path_bits <- c(path$bits[[1L]], rep.int(NA_real_, nb - 1L))
+  ids <- as.list(seq_along(fam))
+  next_id <- nb + 1L
+  cache <- lapply(seq_len(2L * nb), function(i) new.env(parent = emptyenv()))
+  scan_start <- 1L
   repeat {
     if (length(fam) <= 1L) {
       break
@@ -1023,32 +1136,46 @@
     if (!nrow(ut)) {
       break
     }
-    cand <- .fs_refine_candidates(fam, ut, nb, cfg$refine_candidates)
+    scan_start <- .fs_refine_scan_start(fam, ut, nb, scan_start)
+    cand <- .fs_refine_candidates(fam, ut, nb, cfg$refine_candidates, start = scan_start)
     if (!length(cand)) {
       break
     }
-    ev <- .fs_refine_evaluate(cand, cntf, log_a, kern, bits_of, fam)
+    prefix <- .fs_refine_prefix(log_a, kern$m)
+    ev <- .fs_refine_evaluate(cand, cntf, log_a, kern, bits_of, fam, prefix, cache, ids)
     if (is.na(ev$bi) || !is.finite(ev$bestc) || ev$bestc >= cur) {
       break
     }
     a <- cand[[ev$bi]][1L]
     b <- cand[[ev$bi]][2L]
+    cache <- .fs_refine_cache_drop(cache, c(ids[[a]], ids[[b]]))
     cntf[[a]] <- cntf[[a]] + cntf[[b]]
     cntf[[b]] <- NULL
     log_a[[a]] <- ev$best_log_a
     log_a[[b]] <- NULL
     fam[[a]] <- sort(c(fam[[a]], fam[[b]]))
     fam[[b]] <- NULL
+    ids[[a]] <- next_id
+    ids[[b]] <- NULL
+    next_id <- next_id + 1L
     llv <- ev$bestll
     cur <- ev$bestc
-    path <- rbind(path, data.frame(kb = length(fam), ll = llv, bits = cur))
+    steps <- steps + 1L
+    path_kb[[steps + 1L]] <- length(fam)
+    path_ll[[steps + 1L]] <- llv
+    path_bits[[steps + 1L]] <- cur
     if (cur < best) {
       best <- cur
       best_fam <- fam
       best_kb <- length(fam)
       best_ll <- llv
     }
-    steps <- steps + 1L
+  }
+  if (steps > 0L) {
+    added <- seq.int(2L, steps + 1L)
+    path <- rbind(path, data.frame(
+      kb = path_kb[added], ll = path_ll[added], bits = path_bits[added]
+    ))
   }
   list(
     cntf = cntf, log_a = log_a, fam = fam, llv = llv, cur = cur,
@@ -1096,13 +1223,28 @@
     return(list(best = best, best_fam = best_fam, best_kb = best_kb,
                 best_ll = best_ll, search = search))
   }
+  tree <- .fs_hclust_tree(sub_matrix)
+  if (is.null(tree)) {
+    return(list(best = best, best_fam = best_fam, best_kb = best_kb,
+                best_ll = best_ll, search = search))
+  }
+  cache <- new.env(parent = emptyenv())
+  log_a_of <- function(g) {
+    key <- paste(g, collapse = "-")
+    value <- get0(key, cache, inherits = FALSE)
+    if (is.null(value)) {
+      value <- .fs_log_a_family(kern, Reduce(`+`, cnt1[g]))
+      assign(key, value, envir = cache)
+    }
+    value
+  }
   max_k <- min(nb, 8L)
   for (k in 2:max_k) {
-    grp <- .fs_hclust_groups(sub_matrix, k)
+    grp <- .fs_hclust_groups_from_tree(tree, k)
     if (is.null(grp) || length(grp) != k) {
       next
     }
-    la <- lapply(grp, function(g) .fs_log_a_family(kern, Reduce(`+`, cnt1[g])))
+    la <- lapply(grp, log_a_of)
     ll <- .fs_ll_nested(kern, la)
     bts <- bits_of(length(grp), ll)
     if (is.finite(bts) && bts < best) {

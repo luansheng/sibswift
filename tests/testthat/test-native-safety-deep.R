@@ -50,7 +50,7 @@ test_that("fs_pairs n-by-n allocation failure is a catchable R error", {
     "lp <- matrix(0, 4L, m)",
     "message <- tryCatch({",
     "  .Call('fs_pairs_cpp', codes, fs, hs, ff, hf, lp, TRUE,",
-    "        as.integer(n), PACKAGE = 'sibswift')",
+    "        as.integer(n), 1L, PACKAGE = 'sibswift')",
     "  'unexpected success'",
     "}, error = function(e) conditionMessage(e))",
     "cat(message, '\\n')",

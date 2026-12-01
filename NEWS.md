@@ -1,3 +1,36 @@
+# Changes in version 0.5.0.9000 (development version)
+
+## Improvements
+
+1. **FS pair scoring and parallel workers**: Native whole-cohort pair scoring
+   removes serializing `volatile` accumulators, computes four independent
+   pairs together, and uses optional OpenMP row parallelism without changing
+   each pair's floating-point summation order. `n_cores` now also bounds these
+   pair-scoring threads; non-OpenMP builds and worker processes use one thread,
+   and `params$fs_pair_threads` records the resolved count. The actual closure
+   worker count is still bounded by closure tasks and the selected backend,
+   and remains 1 when there is no closure work. PSOCK workers resolve the same
+   native component selection as the calling process instead of depending on a
+   forked native pointer. Coordinate prefetch remains on the calling process
+   because its refinement payload is larger than the transfer it would save
+   over PSOCK.
+
+2. **FS refinement reuse**: Greedy family refinement now reuses family
+   likelihoods across steps, preserves the original left-fold summation order
+   through shared prefixes, scans candidate pairs in vectorized blocks, and
+   preallocates its path. Average-linkage candidates share one clustering tree
+   and cache repeated groups across cuts. The accepted families, candidate
+   order, path, and numerical results are unchanged.
+
+3. **FS stage-1 and relation construction**: Stage 1 retains only the best
+   historical membership state, reuses the selected merge likelihood, avoids
+   whole-vector copies, and preallocates history and screened-edge additions.
+   Full pair indices and relation labels are now constructed only for
+   `pairs = "all"`; other output modes derive the same HS membership and group
+   tables in linear time, preserving group row order and the data-frame
+   serialization of the HS group table. Search decisions, evaluation budgets,
+   pair ordering, and public results are unchanged.
+
 # Changes in version 0.5.0
 
 ## Breaking changes

@@ -352,6 +352,44 @@ public fields, canonical TSVs and truth were exact to FS-061; diagnostics
 differed only in the F3 stage-1 curve and evaluation counts on the capped
 screened path, with no membership, pair, HS or table change.
 
+A separate targeted pair-stage benchmark on Linux with R 4.5.3 and GCC 13.3
+measured `fs_pairs_cpp()` directly at n = 9,999 and m = 1,000 with fixed
+symmetric tables. The previous implementation took 154.806 s; the optimized
+implementation took 68.732 s with one thread and 34.790 s with two threads,
+speed-ups of 2.25x and 4.45x. A random-table run at n = 2,000 and m = 1,000
+took 6.159, 2.788 and 1.391 s for the previous implementation, one optimized
+thread and two optimized threads, respectively. All result matrices and hit
+counts were bit-for-bit identical. The new interleaved tables and per-thread
+index scratch add `(384 + 4 * threads) * m` bytes, about 0.39 MB with two
+threads at m = 1,000; the quadratic output matrices are unchanged.
+These are direct pair-stage measurements on a different host, not new
+end-to-end SCALE-001 wall times or replacements for the accepted Dell campaign
+above. The previous 154.806-second measurement is 33.2% of the historical
+467-second full-run record, but that ratio does not establish a new full-run
+speed-up.
+
+Refinement reuse was also measured with fixed-seed full-sib cohorts on the same
+host, using screened search, two pair-scoring threads and serial closure
+workers. At n = 3,000 and m = 1,000 (90 families), Rprof total time in
+`.fs_refine()` decreased from 20.35 to 14.44 s (29.0%) and wall time from
+51.913 to 46.904 s (9.6%). At n = 5,000 and m = 200 (150 families), the
+corresponding measurements were 13.35 to 9.11 s (31.8%) and 51.048 to 47.519 s
+(6.9%). Peak process RSS was approximately 1.52 GB before and 1.51 GB after,
+so this change is not a memory optimization. Stable public fields were
+bit-for-bit identical; actual native reduction call counters decreased as
+expected from the eliminated repeated likelihood evaluations. These targeted
+measurements do not substitute for a new full SCALE-001 campaign.
+
+The stage-1, screened-edge and lazy-relation changes further reduced wall time
+to 40.809 s at n = 3,000 and 36.758 s at n = 5,000. Relative to the original
+implementation, total reductions were 21.4% and 28.0%, respectively. Rprof
+stage-1 time decreased from 13.73 to 10.55 s and from 19.78 to 14.68 s;
+`.fs_hs_screen()` decreased from 1.27 to 0.43 s and from 3.50 to 1.20 s.
+Full relation derivation disappeared from both non-`"all"` profiles, and peak
+process RSS decreased from approximately 1.52 to 1.43 GB. The stable public
+fields again remained bit-for-bit identical, with only actual native reduction
+call counters differing.
+
 The earlier FS-061/FS-067 32-GiB observation and the first 32-GiB campaign are
 historical records, not part of this verdict. Their steady-state memory and
 pre-fix wall figures must not be substituted for the accepted SCALE-001

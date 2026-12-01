@@ -327,6 +327,77 @@ test_that("HS projection requires confirmed pairs and never promotes unresolved 
   expect_false(any(lone$pairs$relation_status == "HS"))
 })
 
+test_that("lazy HS projection matches the full pair-relation path on random memberships", {
+  reference <- function(mem) {
+    index <- .fs_pair_index(nrow(mem))
+    relations <- .fs_derive_relations(mem, index$i, index$j)
+    hs <- relations == "HS"
+    participants <- unique(c(index$i[hs], index$j[hs]))
+    group_id <- rep("", nrow(mem))
+    group_id[participants] <- mem$hs_group_id[participants]
+    groups <- data.frame(hs_group_id = character(), n_members = integer(), stringsAsFactors = FALSE)
+    for (label in unique(group_id[participants])) {
+      groups[nrow(groups) + 1L, ] <- list(label, sum(group_id == label))
+    }
+    list(participants = participants, groups = groups)
+  }
+  for (n in 1:12) {
+    for (seed in 1:20) {
+      set.seed(seed)
+      mem <- data.frame(
+        fs_group_id = ifelse(
+          stats::runif(n) < .25, "",
+          paste0("F", sample.int(3L, n, replace = TRUE))
+        ),
+        hs_group_id = ifelse(
+          stats::runif(n) < .2, "",
+          paste0("H", sample.int(3L, n, replace = TRUE))
+        ),
+        fs_status = sample(c("FS", "U", "UNRESOLVED"), n, replace = TRUE),
+        hs_status = sample(c("HS", "U", "UNRESOLVED"), n, replace = TRUE),
+        stringsAsFactors = FALSE
+      )
+      expected <- reference(mem)
+      actual <- .fs_hs_public_groups(mem)
+      expect_identical(sort(actual$participants), sort(expected$participants))
+      expect_identical(actual$groups, expected$groups)
+    }
+  }
+})
+
+test_that("lazy HS projection scales to many small groups without changing row order", {
+  n <- 9998L
+  mem <- data.frame(
+    fs_group_id = "",
+    hs_group_id = paste0("H", rep(seq_len(n / 2L), each = 2L)),
+    fs_status = "U",
+    hs_status = "HS",
+    stringsAsFactors = FALSE
+  )
+  value <- .fs_hs_public_groups(mem)
+  expect_identical(value$participants, seq_len(n))
+  expect_identical(value$groups$hs_group_id, paste0("H", seq_len(n / 2L)))
+  expect_identical(value$groups$n_members, rep(2L, n / 2L))
+  expect_identical(names(attributes(value$groups)), c("names", "row.names", "class"))
+})
+
+test_that("lazy and explicit relations are interchangeable for every pair mode", {
+  g <- .fs_test_genotype()
+  prepared <- .fs_prepare(g, NULL, list(), pairs = "all", n_cores = 1L)
+  core <- .fs_reconstruct_core(prepared, g)
+  expect_null(core$relations)
+  expect_null(core$pair_index)
+  index <- .fs_pair_index(nrow(g))
+  explicit <- core
+  explicit$pair_index <- index
+  explicit$relations <- .fs_derive_relations(core$membership, index$i, index$j)
+  for (scope in c("none", "fs", "fs_hs", "all")) {
+    lazy <- .fs_public_result(prepared, core, scope)
+    full <- .fs_public_result(prepared, explicit, scope)
+    expect_true(.fs_test_exact(lazy, full), info = paste("pair mode", scope))
+  }
+})
+
 test_that("nested requests fail before core while serial routes and scope cleanup remain valid", {
   g <- .fs_test_genotype()
   single <- g[1L, , drop = FALSE]

@@ -85,6 +85,15 @@ test_that("refine candidate enumeration skips same-family and duplicate pairs in
     .fs_refine_candidates(fam, ut, 4L, 2L),
     list(c(1L, 2L), c(1L, 3L))
   )
+
+  fam <- c(list(c(1L, 2L)), as.list(3:20))
+  ut <- rbind(
+    matrix(c(1L, 2L), 299L, 2L, byrow = TRUE),
+    c(1L, 3L), c(2L, 3L), c(1L, 4L), c(1L, 2L)
+  )
+  expected <- list(c(1L, 2L), c(1L, 3L))
+  expect_identical(.fs_refine_candidates(fam, ut, 20L, 2L), expected)
+  expect_identical(.fs_refine_candidates(fam, ut, 20L, 2L, start = 300L), expected)
 })
 
 test_that("closure and relocation tie breaking keeps the first eligible candidate", {

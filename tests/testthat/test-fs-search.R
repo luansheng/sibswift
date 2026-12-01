@@ -46,6 +46,53 @@ test_that("set partitions enumerate Bell counts and exact search escapes a merge
   expect_identical(exact, .fs_refine(kern, 1:3, scr, cfg, tab))
 })
 
+test_that("refine caches preserve the accepted result and avoid repeated family likelihoods", {
+  case <- readRDS(test_path("fixtures", "fs-refine-reuse-reference.rds"))
+  withr::local_options(matprod = "default")
+  original <- getFromNamespace(".fs_log_a_family", test_pkg_name())
+  calls <- 0L
+  local_mocked_bindings(
+    .fs_log_a_family = function(...) {
+      calls <<- calls + 1L
+      original(...)
+    },
+    .package = test_pkg_name()
+  )
+  result <- .fs_refine(case$kern, case$members, case$sub_matrix, case$cfg, case$stirling)
+  expect_equal(result, case$golden, tolerance = 1e-10)
+  expect_identical(result$families, case$golden$families)
+  expect_identical(result$steps, case$golden$steps)
+  expect_identical(result$path$kb, case$golden$path$kb)
+  expect_identical(calls, 277L)
+})
+
+test_that("refine hclust builds one tree and reuses nested cut likelihoods", {
+  case <- readRDS(test_path("fixtures", "fs-refine-reuse-reference.rds"))
+  original <- getFromNamespace(".fs_log_a_family", test_pkg_name())
+  original_tree <- getFromNamespace(".fs_hclust_tree", test_pkg_name())
+  calls <- trees <- 0L
+  local_mocked_bindings(
+    .fs_log_a_family = function(...) {
+      calls <<- calls + 1L
+      original(...)
+    },
+    .fs_hclust_tree = function(...) {
+      trees <<- trees + 1L
+      original_tree(...)
+    },
+    .package = test_pkg_name()
+  )
+  cnt1 <- lapply(case$members, function(i) .fs_counts(case$kern$codes, i))
+  bits_of <- function(kb, ll) -ll + .fs_block_bits(case$stirling, 20L, kb)
+  result <- .fs_refine_hclust_stage(
+    case$kern, cnt1, case$sub_matrix, 20L, 7L, bits_of,
+    Inf, list(1:20), 1L, NA_real_, "descent"
+  )
+  expect_identical(result$best_kb, 4L)
+  expect_identical(trees, 1L)
+  expect_identical(calls, 14L)
+})
+
 test_that("signed block and family support rejects selected explanations that lose", {
   cfg <- .fs_config()
   tab <- .fs_stirling_table(14L, 1024L)

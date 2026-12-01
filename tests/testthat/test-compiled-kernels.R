@@ -135,6 +135,47 @@ test_that("compiled parent likelihood supports duo mode", {
   expect_true(all(attr(compiled, "parent_mode") == "duo_sire"))
 })
 
+test_that("compiled parent likelihood keeps no-parent families at NA", {
+  # A family with no genotyped parent has an undefined likelihood. The kernel
+  # reports the empty sum (0); the wrapper must mask it to NA, matching the
+  # pure-R reference, so the no-parent column cannot outrank real families.
+  genotype <- matrix(
+    c(
+      0, 1, 2, 0, 1,  # SIRE
+      1, 2, 0, 1, 2,  # DAM
+      0, 1, 0, 0, 1,  # C1
+      2, 0, 1, 2, 1   # C2
+    ),
+    nrow = 4L, byrow = TRUE,
+    dimnames = list(c("SIRE", "DAM", "C1", "C2"), paste0("M", 1:5))
+  )
+  parents <- list(
+    FAM_TRIO = list(sire_id = "SIRE", dam_id = "DAM"),
+    FAM_NO_PARENT = list()
+  )
+  test_ids <- c("C1", "C2")
+  population_af <- stats::setNames(rep(0.5, ncol(genotype)), colnames(genotype))
+
+  reference <- parentage_log_likelihood(
+    genotype, parents, test_ids,
+    error_rate = 1e-3, population_af = population_af, backend = "R"
+  )
+  compiled <- parentage_log_likelihood(
+    genotype, parents, test_ids,
+    error_rate = 1e-3, population_af = population_af, backend = "cpp"
+  )
+
+  expect_true(all(is.na(reference[, "FAM_NO_PARENT"])))
+  expect_true(all(is.na(compiled[, "FAM_NO_PARENT"])))
+  expect_equal(compiled, reference, tolerance = 1e-12, ignore_attr = TRUE)
+  expect_equal(
+    attr(compiled, "effective_marker_count"),
+    attr(reference, "effective_marker_count"),
+    ignore_attr = TRUE
+  )
+  expect_equal(attr(compiled, "parent_mode"), attr(reference, "parent_mode"))
+})
+
 test_that("compiled reference-sibling IBS similarity matches pure R reference-sibling IBS similarity", {
   sim <- simulate_sibship_data(
     n_families = 3,

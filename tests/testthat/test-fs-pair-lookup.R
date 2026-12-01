@@ -111,6 +111,99 @@ test_that("pair lookup remains native under non-default matprod", {
   })
 })
 
+test_that("pair lookup is bitwise exact across OpenMP thread counts", {
+  fs_test_require_reduction()
+  fs_test_require_pair()
+  force_native_siblings()
+  lanes <- unique(test_lanes(c(1L, 2L, 4L)))
+  set.seed(9301)
+  .fs_fused_scope({
+    for (n in c(1L, 3L, 4L, 5L, 15L, 16L, 17L, 33L)) {
+      codes <- matrix(sample.int(4L, n * 11L, replace = TRUE), n, 11L)
+      kern <- .fs_kernels(rep(.37, 11L), n, .001, .001, 996, codes)
+      reference <- .fs_pair_matrices(kern)
+      for (threads in lanes) {
+        kern$fs_pair_threads <- threads
+        value <- .fs_pair_lookup(kern)
+        expect_true(
+          .fs_pair_test_exact(reference, value),
+          info = paste("threads", threads, "individuals", n)
+        )
+      }
+    }
+  })
+})
+
+test_that("directed pair scoring and large-marker hit counts are thread invariant", {
+  fs_test_require_pair()
+  lanes <- unique(test_lanes(c(1L, 2L, 4L)))
+  set.seed(9302)
+  n <- 7L
+  m <- 11L
+  codes <- matrix(sample.int(4L, n * m, replace = TRUE), n, m)
+  ft <- matrix(stats::runif(16L * m, -12, -.01), 16L, m)
+  ht <- matrix(stats::runif(16L * m, -12, -.01), 16L, m)
+  ff <- matrix(sample(c(TRUE, FALSE), 16L * m, replace = TRUE), 16L, m)
+  hf <- matrix(sample(c(TRUE, FALSE), 16L * m, replace = TRUE), 16L, m)
+  lp <- matrix(stats::runif(4L * m, -12, -.01), 4L, m)
+  native <- function(threads) {
+    .Call("fs_pairs_cpp", codes, ft, ht, ff, hf, lp, FALSE, n, threads, PACKAGE = "sibswift")
+  }
+  serial <- native(1L)
+  for (threads in lanes[-1L]) {
+    expect_true(.fs_pair_test_exact(serial, native(threads)))
+  }
+
+  m <- 100000L
+  codes <- matrix(rep(1:4, length.out = 5L * m), 5L, m)
+  ft <- matrix(0, 16L, m)
+  ht <- matrix(0, 16L, m)
+  ff <- matrix(TRUE, 16L, m)
+  hf <- matrix(TRUE, 16L, m)
+  lp <- matrix(0, 4L, m)
+  for (symmetric in c(TRUE, FALSE)) {
+    for (threads in lanes) {
+      value <- .Call(
+        "fs_pairs_cpp", codes, ft, ht, ff, hf, lp, symmetric, 5L, threads,
+        PACKAGE = "sibswift"
+      )
+      expect_identical(value$floor_hits, c(FS = 2500000L, HS = 2500000L))
+    }
+  }
+
+  n <- 147L
+  codes <- matrix(rep(1:4, length.out = n * m), n, m)
+  expect_null(.Call(
+    "fs_pairs_cpp", codes, ft, ht, ff, hf, lp, TRUE, n, lanes[length(lanes)],
+    PACKAGE = "sibswift"
+  ))
+})
+
+test_that("multithread pair scoring is safe before forked closure dispatch", {
+  skip_if_not(.parallel_can_fork())
+  skip_if_not(isTRUE(.fs_pair_info()$openmp), "OpenMP is unavailable")
+  fs_test_require_reduction()
+  fs_test_require_pair()
+  force_native_siblings()
+  lanes <- test_lanes(2L, tasks = 11L)
+  skip_if(lanes < 2L, "two lanes are unavailable")
+  withr::local_options(sibswift.parallel_backend = "fork")
+  .fs_fused_scope({
+    codes <- matrix(rep(1:4, length.out = 17L * 11L), 17L, 11L)
+    kern <- .fs_kernels(rep(.37, 11L), 17L, .001, .001, 996, codes)
+    kern$fs_pair_threads <- lanes
+    expect_true(.fs_pair_test_exact(.fs_pair_matrices(kern), .fs_pair_lookup(kern)))
+    score <- function(q) {
+      list(
+        q = q, key = as.character(q), dc = if (q %in% c(2L, 7L)) -1 else 0,
+        kb = 2L, mg = list(selected = q)
+      )
+    }
+    reference <- .fs_closure_dispatch(1:11, score, 0, 1L)
+    expect_identical(.fs_closure_dispatch(1:11, score, 0, lanes), reference)
+  })
+})
+
 test_that("linked BLAS probe remains a test-only numerical check", {
   a <- matrix(c(1, -2, 3, 4, 0.5, 1.5, -0.5, 2, 3, 1, -1, 0.25), 3L, 4L)
   b <- matrix(c(0.5, -1, 2, 1.5, 0.25, -2, 3, 0.75, 1, -0.5, 2, 0.5), 4L, 3L)
@@ -154,16 +247,18 @@ test_that("native decline stops without a pure-R retry", {
 
     tab <- .fs_pair_prepare(kern, .fs_pair_layout(kern$n))
     expect_null(.Call("fs_pairs_cpp", kern$codes, tab$fs, tab$hs, tab$ff, tab$hf, tab$lp, NA,
-                      10000L, PACKAGE = "sibswift"))
+                      10000L, 1L, PACKAGE = "sibswift"))
     bad_codes <- kern$codes
     bad_codes[1L] <- 5L
     expect_null(.Call("fs_pairs_cpp", bad_codes, tab$fs, tab$hs, tab$ff, tab$hf, tab$lp,
-                      tab$symmetric, 10000L, PACKAGE = "sibswift"))
+                      tab$symmetric, 10000L, 1L, PACKAGE = "sibswift"))
     bad_table <- tab
     bad_table$fs[1L] <- Inf
     expect_null(.Call("fs_pairs_cpp", kern$codes, bad_table$fs, bad_table$hs, bad_table$ff,
-                      bad_table$hf, bad_table$lp, bad_table$symmetric, 10000L,
+                      bad_table$hf, bad_table$lp, bad_table$symmetric, 10000L, 1L,
                       PACKAGE = "sibswift"))
+    expect_null(.Call("fs_pairs_cpp", kern$codes, tab$fs, tab$hs, tab$ff, tab$hf, tab$lp,
+                      tab$symmetric, 10000L, 0L, PACKAGE = "sibswift"))
   })
   expect_null(.fs_fused_state$pointer)
 })

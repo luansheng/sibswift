@@ -12,6 +12,7 @@
 ^pkgdown$
 ^\.lintr$
 ^\.claude$
+^paper$
 ^references$
 ^study-notes$
 ^tools$

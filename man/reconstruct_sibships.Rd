@@ -111,14 +111,17 @@ counts and individuals without a retained edge are reported in
 
 \item{verbose}{Scalar logical controlling workflow messages.}
 
-\item{n_cores}{Worker request for closure candidates only: any positive
-whole number, with default 2. It does not parallelize the whole function.
-The actual worker count is bounded by available candidates and the selected
+\item{n_cores}{Compute request for native whole-cohort pair scoring and
+closure candidate workers: any positive whole number, with default 2. Pair
+scoring uses up to this many OpenMP threads when supported; non-OpenMP
+builds, the pure-R backend and worker processes use one thread. The actual
+closure worker count is bounded by available candidates and the selected
 parallel backend; with no closure tasks the recorded actual count is 1.
-The \code{"auto"} backend uses fork on Unix except macOS and PSOCK on macOS and
-Windows. Fork is unavailable on macOS because Accelerate can crash in a
-forked child; explicitly requesting it there errors before core work.
-Nested worker requests also error. Each call records its own actual maximum.}
+Other stages remain serial. The \code{"auto"} backend uses fork on Unix except
+macOS and PSOCK on macOS and Windows. Fork is unavailable on macOS because
+Accelerate can crash in a forked child; explicitly requesting it there
+errors before core work. Nested worker requests also error. Each call
+records its own actual maximum.}
 
 \item{x, object}{A \code{sibswift_fs_reconstruction} object.}
 
@@ -161,10 +164,11 @@ does not mean excluded.}
 lengths, screening, search/closure/relocation counts and stop reasons.}
 \item{params}{Frequencies/source, sample and marker mappings, resolved
 controls (\code{exact_max}, \code{split_exact_max}, \code{search}, \code{backend}), model,
-backend, \code{algorithm_version}, \code{hs_support_scope}, \code{n_cores_requested}
-and \code{n_cores}. The last two are the
+backend, \code{algorithm_version}, \code{hs_support_scope}, \code{n_cores_requested},
+\code{n_cores} and \code{fs_pair_threads}. The first two core fields are the closure
 request and this call's actual maximum, respectively; they can differ under
-serial fallback or when no closure work is needed. \code{reduction_backend}
+serial fallback or when no closure work is needed. \code{fs_pair_threads} is the
+resolved native pair-scoring thread count. \code{reduction_backend}
 reports the kernel that actually ran (\code{"cpp_fs_reduction"} or \code{"R"});
 \code{backend_requested} is the resolved control value. \code{native_status} records
 the requested and dispatch backends, the status reason, the certified

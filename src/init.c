@@ -28,7 +28,7 @@ extern SEXP fs_reduction_cpp(SEXP);
 extern SEXP fs_reduction_info_cpp(void);
 extern SEXP fs_split_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP fs_split_info_cpp(void);
-extern SEXP fs_pairs_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP fs_pairs_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP fs_pair_info_cpp(void);
 extern SEXP fs_pair_blas_probe_cpp(SEXP, SEXP);
 extern SEXP sibswift_validate_chunk(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -55,7 +55,7 @@ static const R_CallMethodDef CallEntries[] = {
   {"fs_reduction_info_cpp", (DL_FUNC) &fs_reduction_info_cpp, 0},
   {"fs_split_cpp", (DL_FUNC) &fs_split_cpp, 6},
   {"fs_split_info_cpp", (DL_FUNC) &fs_split_info_cpp, 0},
-  {"fs_pairs_cpp", (DL_FUNC) &fs_pairs_cpp, 8},
+  {"fs_pairs_cpp", (DL_FUNC) &fs_pairs_cpp, 9},
   {"fs_pair_info_cpp", (DL_FUNC) &fs_pair_info_cpp, 0},
   {"fs_pair_blas_probe_cpp", (DL_FUNC) &fs_pair_blas_probe_cpp, 2},
   {"sibswift_validate_chunk", (DL_FUNC) &sibswift_validate_chunk, 9},

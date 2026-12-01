@@ -62,8 +62,8 @@ test_that("stage-1 reuse matches unmodified main and retires stale entries", {
   expect_identical(result$groups, reference$groups)
   expect_identical(result$curve_K, reference$curve_K)
 
-  # 28 calls without reuse; 22 with the accepted active-edge/score cache.
+  # 28 calls without reuse; 17 when the selected merge also reuses newll.
   # A removed cache regresses to 28; a stale/incorrect cache changes the result
-  # above even if the count happens to stay 22.
-  expect_identical(calls, 22L)
+  # above even if the count happens to stay 17.
+  expect_identical(calls, 17L)
 })

@@ -551,6 +551,7 @@
   stirling <- .fs_stirling_table(n, cfg$k_max)
   kern <- .fs_kernels(p, n, cfg$e, cfg$delta, cfg$floor_bits, codes)
   kern$max_individuals <- cfg$max_individuals
+  kern$fs_pair_threads <- if (is.null(cfg$fs_pair_threads)) 1L else cfg$fs_pair_threads
   pm <- .fs_pair_lookup(kern)
   single_ll <- .fs_single_ll(kern)
   pool <- .fs_hs_screen(pm, cfg)
@@ -585,9 +586,7 @@
     .fs_kernels(p, n, cfg$cells$e[i], cfg$cells$delta[i], Inf, codes)
   })
   confirmation <- .fs_confirm_blocks(blocks, c(list(kern), grid), stirling, cfg, n, ids)
-  pi <- .fs_pair_index(n)
   mem <- confirmation$membership
-  relations <- .fs_derive_relations(mem, pi$i, pi$j)
   reasons <- rep("NO_SELECTED_BLOCK", n)
   for (i in seq_along(blocks)) {
     b <- blocks[[i]]
@@ -607,7 +606,7 @@
   }
   coord$blocks <- clo$blocks <- rlp$blocks <- NULL
   list(
-    membership = mem, relations = relations, pair_index = pi, reasons = reasons, blocks = blocks,
+    membership = mem, relations = NULL, pair_index = NULL, reasons = reasons, blocks = blocks,
     confirmation = confirmation, diagnostics = list(
       stage_dl_bits = c(
         stage1 = unname(st1$DL), refinement = unname(after_refine),
@@ -765,21 +764,61 @@
   out
 }
 
+.fs_hs_public_groups <- function(mem) {
+  eligible <- which(
+    mem$hs_status == "HS" & nzchar(mem$hs_group_id) & mem$fs_status != "UNRESOLVED"
+  )
+  labels <- unique(mem$hs_group_id[eligible])
+  members <- split(eligible, factor(mem$hs_group_id[eligible], levels = labels))
+  keep <- vapply(members, function(g) {
+    if (length(g) < 2L) {
+      return(FALSE)
+    }
+    fs_marked <- mem$fs_status[g] == "FS" & nzchar(mem$fs_group_id[g])
+    !(all(fs_marked) && length(unique(mem$fs_group_id[g])) == 1L)
+  }, logical(1))
+  participants <- if (any(keep)) unlist(members[keep], use.names = FALSE) else integer()
+  if (any(keep)) {
+    groups <- structure(
+      list(hs_group_id = names(members)[keep], n_members = unname(lengths(members)[keep])),
+      names = c("hs_group_id", "n_members"), row.names = seq_len(sum(keep)),
+      class = "data.frame"
+    )
+  } else {
+    groups <- data.frame(hs_group_id = character(), n_members = integer(), stringsAsFactors = FALSE)
+  }
+  list(participants = participants, groups = groups)
+}
+
 .fs_public_result <- function(prepared, core, pairs) {
   mem <- core$membership
   public <- data.frame(individual_id = mem$individual_id, fs_group_id = mem$fs_group_id,
     fs_status = ifelse(mem$fs_status %in%
     c("HS", "U"), "NOT_ASSERTED", mem$fs_status), reason = core$reasons, stringsAsFactors = FALSE)
+  relations <- core$relations
+  pair_index <- core$pair_index
+  if (is.null(relations) && identical(pairs, "all")) {
+    pair_index <- .fs_pair_index(nrow(mem))
+    relations <- .fs_derive_relations(mem, pair_index$i, pair_index$j)
+  }
   hs_groups <- data.frame(hs_group_id = character(), n_members = integer(), stringsAsFactors = FALSE)
-  hs_pair <- core$relations == "HS"
-  participants <- unique(c(core$pair_index$i[hs_pair], core$pair_index$j[hs_pair]))
+  if (is.null(relations)) {
+    hs <- .fs_hs_public_groups(mem)
+    participants <- hs$participants
+    hs_groups <- hs$groups
+  } else {
+    hs_pair <- relations == "HS"
+    participants <- unique(c(pair_index$i[hs_pair], pair_index$j[hs_pair]))
+  }
   hs_group_id <- rep("", nrow(mem))
   hs_status <- ifelse(mem$hs_status == "UNRESOLVED", "UNRESOLVED", "NOT_ASSERTED")
   if (length(participants)) {
     hs_group_id[participants] <- mem$hs_group_id[participants]
     hs_status[participants] <- "HS"
-    for (label in unique(hs_group_id[participants])) {
-      hs_groups[nrow(hs_groups) + 1L, ] <- list(label, sum(hs_group_id == label))
+    if (!is.null(relations)) {
+      for (label in unique(hs_group_id[participants])) {
+        hs_groups[nrow(hs_groups) + 1L, ] <- list(label, sum(hs_group_id == label))
+      }
     }
   }
   public$hs_group_id <- hs_group_id
@@ -848,7 +887,7 @@
       capacity, capacity$pair_count, phase = "upfront"
     )
     pair_table <- .fs_all_pair_table(
-      prepared$ids, core$pair_index, core$relations
+      prepared$ids, pair_index, relations
     )
   } else {
     capacity$realized <- .fs_capacity_realized(
@@ -869,6 +908,11 @@
     .fs_fused_state$status$requested
   }
   params$native_status <- .fs_native_public_status(.fs_fused_state$status)
+  params$fs_pair_threads <- if (is.null(prepared$cfg$fs_pair_threads)) {
+    1L
+  } else {
+    prepared$cfg$fs_pair_threads
+  }
   params$capacity <- capacity
   params$k_max <- prepared$cfg$k_max
   params$label_bits <- log2(prepared$cfg$k_max)
@@ -932,6 +976,7 @@
     genotype, population_af, control, pairs = pairs, n_cores = n_cores
   )
   prepared$cfg$closure_workers <- as.integer(n_cores)
+  prepared$cfg$fs_pair_threads <- .fs_pair_thread_count(n_cores)
   if (verbose) {
     cli::cli_inform("Reconstructing sibship groups for {nrow(genotype)} individuals.")
   }
@@ -1034,14 +1079,17 @@
 #'   counts and individuals without a retained edge are reported in
 #'   `diagnostics$closure$pool_state`.
 #' @param verbose Scalar logical controlling workflow messages.
-#' @param n_cores Worker request for closure candidates only: any positive
-#'   whole number, with default 2. It does not parallelize the whole function.
-#'   The actual worker count is bounded by available candidates and the selected
+#' @param n_cores Compute request for native whole-cohort pair scoring and
+#'   closure candidate workers: any positive whole number, with default 2. Pair
+#'   scoring uses up to this many OpenMP threads when supported; non-OpenMP
+#'   builds, the pure-R backend and worker processes use one thread. The actual
+#'   closure worker count is bounded by available candidates and the selected
 #'   parallel backend; with no closure tasks the recorded actual count is 1.
-#'   The `"auto"` backend uses fork on Unix except macOS and PSOCK on macOS and
-#'   Windows. Fork is unavailable on macOS because Accelerate can crash in a
-#'   forked child; explicitly requesting it there errors before core work.
-#'   Nested worker requests also error. Each call records its own actual maximum.
+#'   Other stages remain serial. The `"auto"` backend uses fork on Unix except
+#'   macOS and PSOCK on macOS and Windows. Fork is unavailable on macOS because
+#'   Accelerate can crash in a forked child; explicitly requesting it there
+#'   errors before core work. Nested worker requests also error. Each call
+#'   records its own actual maximum.
 #' @return A `sibswift_fs_reconstruction` object containing:
 #'   \item{schema_version}{Integer output-structure version (`1L`).}
 #'   \item{package_version}{Package version that produced the result.}
@@ -1078,10 +1126,11 @@
 #'     lengths, screening, search/closure/relocation counts and stop reasons.}
 #'   \item{params}{Frequencies/source, sample and marker mappings, resolved
 #'     controls (`exact_max`, `split_exact_max`, `search`, `backend`), model,
-#'     backend, `algorithm_version`, `hs_support_scope`, `n_cores_requested`
-#'     and `n_cores`. The last two are the
+#'     backend, `algorithm_version`, `hs_support_scope`, `n_cores_requested`,
+#'     `n_cores` and `fs_pair_threads`. The first two core fields are the closure
 #'     request and this call's actual maximum, respectively; they can differ under
-#'     serial fallback or when no closure work is needed. `reduction_backend`
+#'     serial fallback or when no closure work is needed. `fs_pair_threads` is the
+#'     resolved native pair-scoring thread count. `reduction_backend`
 #'     reports the kernel that actually ran (`"cpp_fs_reduction"` or `"R"`);
 #'     `backend_requested` is the resolved control value. `native_status` records
 #'     the requested and dispatch backends, the status reason, the certified

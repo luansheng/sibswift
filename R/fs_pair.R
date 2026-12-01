@@ -123,6 +123,17 @@
   ))
 }
 
+.fs_pair_thread_count <- function(requested) {
+  if (.parallel_worker_active() || isFALSE(.fs_fused_state$status$use_cpp)) {
+    return(1L)
+  }
+  info <- .fs_pair_info()
+  if (!isTRUE(info$openmp)) {
+    return(1L)
+  }
+  as.integer(max(1L, min(as.integer(requested), info$num_procs)))
+}
+
 .fs_pair_lookup <- function(kern, idx = NULL) {
   if (!is.null(idx)) {
     return(.fs_pair_fallback(kern, idx, "subset pair lookup"))
@@ -151,9 +162,14 @@
     return(.fs_pair_fallback(kern, idx, "invalid pair input fields"))
   }
   tab <- .fs_pair_prepare(kern, layout)
+  threads <- if (.parallel_worker_active() || is.null(kern$fs_pair_threads)) {
+    1L
+  } else {
+    as.integer(kern$fs_pair_threads)
+  }
   .fs_count_call("pair")
   value <- .Call("fs_pairs_cpp", codes, tab$fs, tab$hs, tab$ff, tab$hf, tab$lp, tab$symmetric,
-                 as.integer(max_individuals), PACKAGE = "sibswift")
+                 as.integer(max_individuals), threads, PACKAGE = "sibswift")
   if (is.null(value)) {
     cli::cli_abort(c(
       "Native pair scoring returned no result after native dispatch.",

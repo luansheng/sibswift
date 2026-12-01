@@ -18,7 +18,7 @@ knitr::opts_chunk$set(
 
 ## Installation
 
-The current version is `0.5.0`; no stable release tarball is published. Install it from a source checkout:
+The current version is the development version `0.5.0.9000`; no stable release tarball is published. Install it from a source checkout:
 
 ```{r installation, eval = FALSE}
 # Run from the package source directory.
