@@ -98,9 +98,9 @@ decision_cols <- c(
 
 ## Top-level scoring routes
 
-`backend` selects the top-level posterior-predictive scoring route. `"auto"`
-requires the compiled whole-matrix route, `"cpp"` requests it explicitly, and
-`"R"` selects the R workflow. Independently selected inner kernels and check
+`backend` selects the top-level posterior-predictive scoring route. `"cpp"`
+(the default) requires the compiled whole-matrix route, and `"R"` selects the
+R workflow. Independently selected inner kernels and check
 optimisations have their own controls, so `backend = "R"` does not by itself
 guarantee a fully uncompiled call. For a fully uncompiled comparison, set the
 component options together:
@@ -151,7 +151,7 @@ max(
 
 The decision table is identical, and the score matrices agree to numerical
 tolerance. These timings compare the two `backend` settings, not a fully
-uncompiled R run with an entirely compiled workflow. Use `backend = "auto"`
+uncompiled R run with an entirely compiled workflow. Use `backend = "cpp"`
 in production; it requires the compiled route and stops with toolchain
 guidance if the kernel is unavailable. Keep `backend = "R"` for checks of the
 top-level R scoring workflow; independently selected kernels still follow
@@ -170,8 +170,8 @@ Ordinary scoring does not run numerical probes, inspect the shared library,
 read floating-point control state, read `matprod` or BLAS state, or consult
 an install record. Numerical agreement with the pure R reference is verified
 in the test suite. `options(sibswift.candidate_kernel = "R")` requests the
-pure R path; `"auto"` and `"cpp"` require the native kernel and stop with the
-failed reason and toolchain guidance when the symbol or safe build is
+pure R path; `"cpp"` (the default) requires the native kernel and stops with
+the failed reason and toolchain guidance when the symbol or safe build is
 unavailable. The call counters are runtime diagnostics. In
 `params$native_status` they carry `counts_scope = "run"` and
 count only that `assign_families()` call, so repeating the same call
@@ -196,10 +196,9 @@ None of these diagnostics changes `assignment`, `topk`, thresholds, or the
 explicit `"r"` result.
 
 Reconstruction has its own diagnostic record. `control$backend` selects
-`"auto"`, `"cpp"` or `"R"`. `"auto"` requires the reduction, pair and split
+`"cpp"` or `"R"`. `"cpp"` (the default) requires the reduction, pair and split
 kernels; a missing symbol or unsafe build stops the call and names every
-unavailable component. `"cpp"` has the same required-native contract, and
-`"R"` is the explicit pure-R reference. `params$native_status` reports the
+unavailable component. `"R"` is the explicit pure-R reference. `params$native_status` reports the
 requested and dispatch backends, admission reason, certified-profile result,
 the legacy `warning` field (NULL under the required-native contract), explicit
 `OPENBLAS_CORETYPE`, the reproduction profile, and the reduction/pair/split
@@ -446,7 +445,7 @@ catalog_args <- list(
     cluster_self_only = FALSE,
     single_parent_cluster_check = FALSE
   ),
-  backend = "auto"
+  backend = "cpp"
 )
 
 bounded_args <- catalog_args
@@ -528,7 +527,7 @@ catalog is supplied again.
 omission <- tryCatch(
   assign_families(genotype = sim$genotype, parents = parents_reg, ref_sibs = ref_sibs_reg,
   test_ids = test_ids, reference_check = check_catalog, error_rate = error_fit_catalog$
-    marker_error, backend = "auto", control = list(cluster_self_only = FALSE,
+    marker_error, backend = "cpp", control = list(cluster_self_only = FALSE,
     single_parent_cluster_check = FALSE)),
   error = function(e) conditionMessage(e)
 )

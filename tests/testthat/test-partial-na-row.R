@@ -237,7 +237,7 @@ test_that("the pure-R and compiled backends agree when a test row is all NA", {
     ))$assignment
   }
   r_backend <- run("R")
-  cpp_backend <- run("auto")
+  cpp_backend <- run("cpp")
 
   expect_identical(names(r_backend), names(cpp_backend))
   expect_identical(r_backend$individual_id, cpp_backend$individual_id)

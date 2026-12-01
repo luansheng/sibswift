@@ -14,7 +14,7 @@
 # It also pins the scope the design writes down (section 10.5.3): the split sits
 # on the pure-R scoring arm only. The whole-matrix compiled arm returns from
 # `.family_predictive_scores()` without ever entering `.score_tests()`,
-# so on a default installation (`backend = "auto"`, kernel compiled) the lane
+# so on a default installation (`backend = "cpp"`, kernel compiled) the lane
 # count does not reach this stage at all -- asserted here rather than left to
 # the documentation.
 #
@@ -51,7 +51,7 @@
 }
 
 # The pure-R arm is the one this stage lives on (design section 10.5.3), so the
-# fixture drives it explicitly rather than relying on what "auto" resolves to.
+# fixture drives it explicitly rather than relying on what the default resolves to.
 .score_fixture <- function(fx, n_cores = 1L, backend = "R", inner = "R", ...) {
   old <- options(sibswift.score_backend = inner)
   on.exit(options(old), add = TRUE)
@@ -546,8 +546,8 @@ test_that("the compiled arm never reaches the split, whatever the lanes", {
       stop("the compiled arm must not enter .score_tests()")
     }
   )
-  one <- .score_fixture(fx, 1L, backend = "auto")
-  four <- .score_fixture(fx, 4L, backend = "auto")
+  one <- .score_fixture(fx, 1L, backend = "cpp")
+  four <- .score_fixture(fx, 4L, backend = "cpp")
   expect_identical(one$backend_used, "cpp")
   # Same call, same values: the lane count is a request this arm has no stage to
   # spend, and asking for it is not an error there (design section 10.5.3).

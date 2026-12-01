@@ -903,7 +903,7 @@
                         confirmation_band_bits = prepared$cfg$band_bits)
   params$reduction_backend <- if (is.null(.fs_fused_state$pointer)) "R" else "cpp_fs_reduction"
   params$backend_requested <- if (is.null(.fs_fused_state$status$requested)) {
-    "auto"
+    "cpp"
   } else {
     .fs_fused_state$status$requested
   }
@@ -976,7 +976,7 @@
     genotype, population_af, control, pairs = pairs, n_cores = n_cores
   )
   prepared$cfg$closure_workers <- as.integer(n_cores)
-  prepared$cfg$fs_pair_threads <- .fs_pair_thread_count(n_cores)
+  prepared$cfg$fs_pair_threads <- .fs_pair_thread_count(n_cores) # nolint: object_usage_linter.
   if (verbose) {
     cli::cli_inform("Reconstructing sibship groups for {nrow(genotype)} individuals.")
   }
@@ -991,7 +991,7 @@
 #' shared-parent groups from same-generation offspring genotypes without
 #' registered parents or reference families. The R reference likelihood and
 #' minimum description length
-#' search are unchanged. The default `"auto"` backend requires the native
+#' search are unchanged. The default `"cpp"` backend requires the native
 #' reduction, whole-cohort pair lookup and exact split kernels; a missing
 #' symbol or unsafe build stops the call with toolchain guidance. The explicit
 #' `"R"` backend selects the pure-R reference path.
@@ -1027,21 +1027,26 @@
 #'   positive whole-number user cap; default none), `working_bytes` (optional
 #'   `Inf` or positive whole number of bytes; default `Inf`, no fixed budget),
 #'   `search` (`"unscreened"` or `"screened"`), and
-#'   `backend` (`"auto"`, `"cpp"` or `"R"`, default `"auto"`).
-#'   `backend = "auto"` requires the native reduction, pair and split kernels.
+#'   `backend` (`"cpp"` or `"R"`, default `"cpp"`).
+#'   `backend = "cpp"` requires the native reduction, pair and split kernels.
 #'   When any symbol is unavailable or the compile-time floating-point safety
 #'   check fails, the call stops and names every unavailable component; it does
-#'   not substitute the pure-R reference. `backend = "cpp"` has the same
-#'   required-native contract and gives the same toolchain-oriented error.
+#'   not substitute the pure-R reference.
 #'   `backend = "R"` selects the pure-R reference for small inputs, portability
 #'   and numerical comparison. After a native computation error no late
 #'   duplicate R computation is attempted, including for a working-memory
 #'   refusal or hit-count overflow. The component admission is the same for
 #'   every `pairs` mode; even `pairs = "none"` requires the reduction, pair and
-#'   split kernels under `"auto"` and `"cpp"`, because the internal
-#'   pair-scoring contract is unchanged. A documented input-contract fallback
-#'   may still use R for that component after native admission; this is not a
-#'   missing-symbol or unsafe-build fallback.
+#'   split kernels under `"cpp"`, because the internal pair-scoring contract is
+#'   unchanged. Admission cannot see the real input size, so the compiled pair
+#'   and split kernels also enforce an input contract: at most 100000 markers,
+#'   the default error grid and floor, and (pair) an individual count within
+#'   the native layout. A whole-cohort input outside it is not aborted: that
+#'   component runs the pure-R reference, which can take orders of magnitude
+#'   longer on large cohorts. The call warns once per component and records
+#'   the reason in `params$native_status$components`; this is not a
+#'   missing-symbol or unsafe-build fallback. Use `backend = "R"` to select the
+#'   pure-R path explicitly.
 #'   `max_individuals` is an optional user ceiling, not evidence that the
 #'   ceiling has been validated; when omitted, only the R matrix and native
 #'   integer layout limits apply. `working_bytes` optionally bounds the
@@ -1085,8 +1090,9 @@
 #'   builds, the pure-R backend and worker processes use one thread. The actual
 #'   closure worker count is bounded by available candidates and the selected
 #'   parallel backend; with no closure tasks the recorded actual count is 1.
-#'   Other stages remain serial. The `"auto"` backend uses fork on Unix except
-#'   macOS and PSOCK on macOS and Windows. Fork is unavailable on macOS because
+#'   Other stages remain serial. `options(sibswift.parallel_backend = "auto")`
+#'   (the default) uses fork on Unix except macOS and PSOCK on macOS and
+#'   Windows. Fork is unavailable on macOS because
 #'   Accelerate can crash in a forked child; explicitly requesting it there
 #'   errors before core work. Nested worker requests also error. Each call
 #'   records its own actual maximum.
@@ -1137,7 +1143,9 @@
 #'     reproduction-profile result (diagnostic only), the legacy `warning`
 #'     field (NULL under the required-native contract), the compile-time
 #'     floating-point safety flag, each component's eligibility,
-#'     reason and dispatch, and the actual call counts. It does not expose
+#'     reason, dispatch (`"R"` when the component fell back to R without a
+#'     native call), the actual call counts and the first input-contract
+#'     `fallback` reason (`NA` when none occurred). It does not expose
 #'     runtime numerical-probe verdicts. `capacity` records the
 #'     requested individuals/markers/output mode, effective individual bound
 #'     (the R integer maximum when no user cap is supplied), optional byte

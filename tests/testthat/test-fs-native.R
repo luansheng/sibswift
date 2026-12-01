@@ -21,7 +21,7 @@
   same_bytes(x, y)
 }
 
-test_that("standalone reductions remain R and missing symbols stop auto", {
+test_that("standalone reductions remain R and missing symbols stop the default backend", {
   x <- matrix(c(0, -53, -53), 1L)
   expect_null(.fs_fused_state$pointer)
   expect_true(.fs_native_exact(.fs_logsumexp2(x), .fs_logsumexp2_r(x)))

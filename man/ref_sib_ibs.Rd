@@ -10,7 +10,7 @@ ref_sib_ibs(
   test_ids,
   method = "ibs",
   top_r = 3L,
-  backend = c("auto", "R", "cpp")
+  backend = c("cpp", "R")
 )
 }
 \arguments{
@@ -27,12 +27,11 @@ non-missing and unique.}
 family. Defaults to 3 and is automatically capped at the number of
 available reference siblings.}
 
-\item{backend}{Computation backend. \code{"auto"} (the default) requires the
-compiled kernel; \code{"cpp"} explicitly requests the same kernel; and \code{"R"}
-selects the pure-R numerical reference. If the required symbol is not
-loaded, the package was compiled with relaxed floating-point settings
-(for example \code{-ffast-math}), or the native build is otherwise unavailable,
-both \code{"auto"} and \code{"cpp"} stop with a toolchain-oriented error.}
+\item{backend}{Computation backend. \code{"cpp"} (the default) requires the
+compiled kernel and stops with a toolchain-oriented error when the required
+symbol is not loaded, the package was compiled with relaxed floating-point
+settings (for example \code{-ffast-math}), or the native build is otherwise
+unavailable. \code{"R"} selects the pure-R numerical reference.}
 }
 \value{
 A numeric matrix (n_test x n_families) of IBS similarities in

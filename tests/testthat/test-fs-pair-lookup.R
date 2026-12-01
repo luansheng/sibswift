@@ -68,9 +68,14 @@ test_that("pair lookup uses the genuine R reference outside the admitted envelop
   make <- function(n = 24L) {
     .fs_kernels(c(.13, .77, .5), n, .001, .001, 996, matrix(rep(1:4, length.out = n * 3L), n, 3L))
   }
-  expect_reference <- function(kern, idx = NULL) {
+  expect_reference <- function(kern, idx = NULL, reason = NULL) {
     route <- .fs_pair_test_route()
-    value <- route$score(kern, idx)
+    if (is.null(reason)) {
+      expect_no_warning(value <- route$score(kern, idx))
+    } else {
+      expect_warning(value <- route$score(kern, idx), "pure-R pair scoring")
+      expect_match(.fs_fused_state$fallbacks$pair, reason, fixed = TRUE)
+    }
     expect_true(.fs_pair_test_exact(.fs_pair_matrices(kern, idx), value))
     expect_identical(route$calls(), 0L)
   }
@@ -78,18 +83,63 @@ test_that("pair lookup uses the genuine R reference outside the admitted envelop
   fs_test_require_reduction()
   fs_test_require_pair()
   force_native_siblings()
-  .fs_fused_scope({
-    expect_reference(kern, c(24L, 2L, 1L))
-    grid <- kern
-    grid$floor_bits <- Inf
-    expect_reference(grid)
-    expect_reference(.fs_kernels(kern$p, kern$n, .002, .001, 996, kern$codes))
-  })
+  # A subset lookup is pure R by design and must not warn; every refused
+  # whole-cohort request warns once per scope, so each case gets its own scope.
+  .fs_fused_scope(expect_reference(kern, c(24L, 2L, 1L)))
+  grid <- kern
+  grid$floor_bits <- Inf
+  .fs_fused_scope(expect_reference(grid, reason = "error grid or floor"))
+  .fs_fused_scope(expect_reference(
+    .fs_kernels(kern$p, kern$n, .002, .001, 996, kern$codes),
+    reason = "error grid or floor"
+  ))
   expect_reference(kern)
   oversized <- make(1025L)
   oversized$max_individuals <- 1024L
-  .fs_fused_scope(expect_reference(oversized))
+  .fs_fused_scope(expect_reference(oversized, reason = "individual count"))
   expect_null(.fs_fused_state$pointer)
+})
+
+test_that("a whole-cohort pair request beyond the native marker limit warns once", {
+  fs_test_require_reduction()
+  fs_test_require_pair()
+  m <- .fs_native_max_markers + 1L
+  n <- 8L
+  codes <- matrix(rep(1:4, length.out = n * m), n, m)
+  kern <- .fs_kernels(rep(.3, m), n, .001, .001, 996, codes)
+  # The pure-R reference loops over every marker; a sentinel keeps this test
+  # about the dispatch and its reporting rather than the reference's run time.
+  sentinel <- list(llU = numeric(n))
+  local_mocked_bindings(
+    .fs_pair_matrices = function(kern, idx = NULL) sentinel,
+    .package = "sibswift"
+  )
+  route <- .fs_pair_test_route()
+  .fs_fused_scope({
+    expect_true(.fs_pair_admitted())
+    expect_warning(value <- route$score(kern), "pure-R pair scoring")
+    expect_identical(value, sentinel)
+    expect_no_warning(route$score(kern))
+    expect_identical(route$calls(), 0L)
+    status <- .fs_native_public_status(.fs_fused_state$status)
+    expect_identical(status$components$pair$dispatch, "R")
+    expect_identical(status$components$pair$calls, 0L)
+    expect_match(status$components$pair$fallback, "exceeds the native limit")
+    expect_true(is.na(status$components$split$fallback))
+  })
+  expect_identical(.fs_fused_state$fallbacks, list())
+})
+
+test_that("an explicit R scope runs pair scoring in R without a fallback warning", {
+  kern <- .fs_kernels(
+    c(.13, .77, .5), 24L, .001, .001, 996,
+    matrix(rep(1:4, length.out = 24L * 3L), 24L, 3L)
+  )
+  .fs_fused_scope({
+    expect_no_warning(value <- .fs_pair_lookup(kern))
+    expect_true(.fs_pair_test_exact(.fs_pair_matrices(kern), value))
+    expect_identical(.fs_fused_state$fallbacks, list())
+  }, backend = "R")
 })
 
 test_that("pair lookup remains native under non-default matprod", {

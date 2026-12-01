@@ -54,7 +54,7 @@ test_that("the unified public API preserves science across pair choices", {
   expect_false(any(c("schema_version", "package_version") %in% names(results[[1]]$params)))
   expect_identical(
     results[[1]]$params$control,
-    list(exact_max = 7L, split_exact_max = 16L, search = "unscreened", backend = "auto")
+    list(exact_max = 7L, split_exact_max = 16L, search = "unscreened", backend = "cpp")
   )
   expect_identical(results[[1]]$params$model$closure_policy, "exhaustive")
   expect_identical(results[[1]]$params$n_cores_requested, 2L)
@@ -140,7 +140,7 @@ test_that("frequency alignment and realized model controls are explicit", {
   expect_equal(nrow(a$params$model$cells), 7L)
   expect_identical(
     reconstruct_sibships(g, control = list(exact_max = 0), verbose = FALSE)$params$control,
-    list(exact_max = 0L, split_exact_max = 16L, search = "unscreened", backend = "auto")
+    list(exact_max = 0L, split_exact_max = 16L, search = "unscreened", backend = "cpp")
   )
   expect_identical(reconstruct_sibships(g[1, , drop = FALSE],
     control = list(exact_max = 9), verbose = FALSE
@@ -534,16 +534,16 @@ test_that("reconstruction records its reduction backend and realizes the stage-1
   g <- .fs_test_genotype()
   x <- suppressWarnings(reconstruct_sibships(g, verbose = FALSE))
   expect_true(x$params$reduction_backend %in% c("R", "cpp_fs_reduction"))
-  expect_identical(x$params$backend_requested, "auto")
-  expect_identical(x$params$native_status$requested, "auto")
+  expect_identical(x$params$backend_requested, "cpp")
+  expect_identical(x$params$native_status$requested, "cpp")
   expect_identical(x$params$native_status$dispatch, x$params$reduction_backend)
   expect_named(
     x$params$native_status$components$pair,
-    c("eligible", "reason", "dispatch", "calls")
+    c("eligible", "reason", "dispatch", "calls", "fallback")
   )
   expect_named(
     x$params$native_status$components$split,
-    c("eligible", "reason", "dispatch", "calls")
+    c("eligible", "reason", "dispatch", "calls", "fallback")
   )
   expect_named(x$params$native_status$calls,
                c("reduction", "pair", "split"))

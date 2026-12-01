@@ -1002,7 +1002,7 @@ test_that("compiled assign_families is exact across block sizes with priors", {
   )
   withr::local_options(sibswift.score_backend = "cpp")
   scenario <- .chunk_scenario()
-  whole <- .chunk_assign(scenario, Inf, backend = "auto")
+  whole <- .chunk_assign(scenario, Inf, backend = "cpp")
   expect_identical(whole$params$n_mating_candidates_examined, 28L)
   expect_identical(nrow(whole$params$cross_blocks), 1L)
   expect_identical(whole$params$cross_block_bytes, Inf)
@@ -1021,7 +1021,7 @@ test_that("compiled assign_families is exact across block sizes with priors", {
       columns, length(scenario$test_ids), ncol(scenario$genotype),
       backend = "cpp"
     )
-    blocked <- .chunk_assign(scenario, budget, backend = "auto")
+    blocked <- .chunk_assign(scenario, budget, backend = "cpp")
     for (field in fields) {
       expect_true(
         .chunk_same(whole[[field]], blocked[[field]]),

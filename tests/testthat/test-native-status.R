@@ -15,7 +15,7 @@ test_that("reconstruction records native status without changing results", {
     "requested", "dispatch", "reason", "certified", "warning",
     "compile_fp_safe", "components", "calls"
   ))
-  expect_true(status$requested %in% c("auto", "cpp", "R"))
+  expect_true(status$requested %in% c("cpp", "R"))
   expect_true(status$dispatch %in% c("R", "cpp_fs_reduction"))
   expect_type(status$certified, "logical")
   expect_type(status$compile_fp_safe, "logical")
@@ -24,7 +24,7 @@ test_that("reconstruction records native status without changing results", {
   expect_named(status$calls, c("reduction", "pair", "split"))
   expect_named(
     status$components$reduction,
-    c("eligible", "reason", "dispatch", "calls")
+    c("eligible", "reason", "dispatch", "calls", "fallback")
   )
 })
 
@@ -46,7 +46,7 @@ test_that("assignment records candidate and H3 native status", {
     "counts_scope", "cpp_calls", "batch_calls"
   ))
   expect_identical(status$candidate$counts_scope, "run")
-  expect_identical(status$candidate$requested, "auto")
+  expect_identical(status$candidate$requested, "cpp")
   expect_true(status$candidate$dispatch %in% c("cpp_candidate", "R"))
   expect_true(is.logical(status$candidate$eligible))
   expect_true(is.character(status$candidate$reason) &&

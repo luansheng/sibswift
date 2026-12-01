@@ -56,7 +56,7 @@
     identical(kern$floor_bits, 996),
     is.matrix(kern$lh), typeof(kern$lh) == "double",
     identical(dim(kern$lh), c(as.integer(kern$m), 3L)),
-    kern$m >= 1L, kern$m <= 100000L, all(is.finite(kern$lh)),
+    kern$m >= 1L, kern$m <= .fs_native_max_markers, all(is.finite(kern$lh)), # nolint: object_usage_linter.
     identical(dim(kern$lTE), c(4L, 3L, 3L)),
     all(is.finite(kern$lTE))
   ))
@@ -106,22 +106,9 @@
 }
 
 .fs_best_binary_split <- function(kern, f, other_fams, cnt1, stirling, nb, max_size = 16L) {
-  cpp_required <- .fs_cpp_required()
   pointer <- tryCatch(.fs_split_pointer(), error = function(e) NULL)
-  if (is.null(pointer) && cpp_required) {
-    cli::cli_abort(c(
-      "Native split scoring is required by `control$backend = \"cpp\"` but was not admitted.",
-      "i" = "Use `control$backend = \"R\"` for the pure-R reference path."
-    ))
-  }
   if (!is.null(pointer)) {
     input <- tryCatch(.fs_split_inputs(kern, f, other_fams, cnt1, stirling, nb, max_size), error = function(e) NULL)
-    if (is.null(input) && cpp_required) {
-      cli::cli_abort(c(
-        "The split candidate is outside the native split input contract.",
-        "i" = "No pure-R retry is performed when `control$backend = \"cpp\"`."
-      ))
-    }
     if (!is.null(input)) {
       .fs_count_call("split")
       # Registered string entry, not a raw pointer: the pointer is still used
@@ -145,6 +132,14 @@
       selected <- bitwAnd(result$mask, 2^(seq_along(rest) - 1L)) > 0L
       return(list(g1 = sort(c(f[1L], rest[selected])), g2 = rest[!selected], ll = result$ll,
         bits = -result$ll + input$price))
+    }
+    # The R scorer returns NULL at once for a family outside the enumerable size
+    # range, so only a real scoring request refused by the input contract is
+    # reported.
+    if (length(f) >= 4L && length(f) <= max_size) {
+      .fs_note_fallback( # nolint: object_usage_linter.
+        "split", .fs_fallback_reason(kern, "input outside the native split contract") # nolint: object_usage_linter.
+      )
     }
   }
   .fs_best_binary_split_r(kern, f, other_fams, cnt1, stirling, nb, max_size)

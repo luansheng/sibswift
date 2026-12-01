@@ -76,23 +76,39 @@ test_that("canonical tied masks and registered native shape guards are preserved
 })
 
 test_that("unsupported model and count inputs execute the actual R scorer", {
+  fs_test_require_reduction()
+  fs_test_require_split()
   original <- .fs_best_binary_split_r
   calls <- 0L
   local_mocked_bindings(.fs_best_binary_split_r = function(...) {
     calls <<- calls + 1L
     original(...)
   }, .package = "sibswift")
-  .fs_fused_scope({
-    for (mode in c("small", "large", "unfloored", "error", "counts", "nonfinite")) {
-      input <- .fs_split_fixture(if (mode == "small") 3L else if (mode == "large") 17L else 4L)
-      if (mode == "unfloored") input$kern$floor_bits <- Inf
-      if (mode == "error") input$kern$e <- .002
-      if (mode == "counts") input$cnt1[[1L]][, 1L] <- c(1, 1, 0, 0)
-      if (mode == "nonfinite") input$kern$lh[1L, ] <- -Inf
-      expect_true(.fs_split_same(do.call(.fs_best_binary_split, input), do.call(original, input)))
-    }
-  })
-  expect_identical(calls, 6L)
+  # A family outside the enumerable size range is not a scoring request, so it
+  # stays silent; the other modes are refused by the native input contract and
+  # warn once per scope.
+  for (mode in c("small", "large", "unfloored", "error", "counts", "nonfinite")) {
+    input <- .fs_split_fixture(if (mode == "small") 3L else if (mode == "large") 17L else 4L)
+    if (mode == "unfloored") input$kern$floor_bits <- Inf
+    if (mode == "error") input$kern$e <- .002
+    if (mode == "counts") input$cnt1[[1L]][, 1L] <- c(1, 1, 0, 0)
+    if (mode == "nonfinite") input$kern$lh[1L, ] <- -Inf
+    .fs_fused_scope({
+      if (mode %in% c("small", "large")) {
+        expect_no_warning(value <- do.call(.fs_best_binary_split, input))
+        expect_null(.fs_fused_state$fallbacks$split)
+      } else {
+        expect_warning(
+          value <- do.call(.fs_best_binary_split, input),
+          "pure-R split scoring"
+        )
+        expect_true(nzchar(.fs_fused_state$fallbacks$split))
+        expect_no_warning(do.call(.fs_best_binary_split, input))
+      }
+    })
+    expect_true(.fs_split_same(value, do.call(original, input)), info = mode)
+  }
+  expect_identical(calls, 10L)
 })
 
 test_that("split status follows symbol availability and build safety", {

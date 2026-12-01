@@ -18,14 +18,14 @@ knitr::opts_chunk$set(
 
 ## Installation
 
-The current version is the development version `0.5.0.9000`; no stable release tarball is published. Install it from a source checkout:
+The current version is `0.6.0`; no stable release tarball is published. Install it from a source checkout:
 
 ```{r installation, eval = FALSE}
 # Run from the package source directory.
 install.packages(".", repos = NULL, type = "source")
 ```
 
-The development version on the default branch may change without a release. A source install compiles the C++ sources, so it needs a C++ compiler, GNU make, and a BLAS and LAPACK implementation; R supplies a BLAS and LAPACK. The rest of this tutorial assumes that the package is installed.
+The version on the default branch may change without a release. A source install compiles the C++ sources, so it needs a C++ compiler, GNU make, and a BLAS and LAPACK implementation; R supplies a BLAS and LAPACK. The rest of this tutorial assumes that the package is installed.
 
 ```{r}
 suppressPackageStartupMessages(library(sibswift))
@@ -172,7 +172,7 @@ returns either an accepted family or an explicit rejection.
 ```{r assign}
 fit <- assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
          ref_sibs, test_ids = test_ids, reference_check = check, error_rate = error_fit$
-         marker_error, top_k = 5L, backend = "auto", control = list(
+         marker_error, top_k = 5L, backend = "cpp", control = list(
          min_effective_markers = 20L, cluster_self_only = FALSE,
          single_parent_cluster_check = FALSE))
 

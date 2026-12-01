@@ -99,7 +99,7 @@ fit <- discover_parent_pairs(
   tau_relation_bf = log(10),
   max_conflict = NULL,
   min_effective_markers = 20L,
-  backend = "auto",
+  backend = "cpp",
   n_cores = 1L,
   store_full_matrices = FALSE,
   cross_multiplicity_correction = "log_n"
@@ -167,8 +167,8 @@ rate is zero. Use a positive rate, or marker-specific estimates from
 `estimate_marker_error()`, when finite diagnostic gaps are required.
 
 **Computation and storage.** `backend` chooses the R or compiled scoring route;
-`"auto"` requires the compiled route and stops with toolchain guidance if it is
-unavailable. `"R"` selects the pure-R reference. `n_cores` controls parallel
+`"cpp"` (the default) requires the compiled route and stops with toolchain
+guidance if it is unavailable. `"R"` selects the pure-R reference. `n_cores` controls parallel
 scoring and defaults to one. `store_full_matrices = FALSE` keeps the decisions,
 candidate table, and top-k tables but does not retain the full per-test
 candidate matrices. `store_full_matrices = TRUE` retains them for diagnostics.

@@ -1,4 +1,4 @@
-# Compile-FP false dispatch: auto requires C++; explicit R remains available.
+# Compile-FP false dispatch: the default backend requires C++; explicit R remains available.
 
 .fp_dispatch_fixture <- function(seed = 20261122L, n_snps = 40L) {
   sim <- suppressMessages(simulate_sibship_data(
@@ -38,7 +38,7 @@ test_that("unsafe builds stop public scoring routes while explicit R remains", {
   expect_true(is.matrix(reference))
   expect_error(
     mendelian_conflict(
-      fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "auto"
+      fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "cpp"
     ),
     "relaxed floating-point"
   )
@@ -55,7 +55,7 @@ test_that("unsafe builds stop public scoring routes while explicit R remains", {
   expect_true(is.matrix(reference))
   expect_error(
     ref_sib_ibs(
-      fixture$sim$genotype, fixture$ref_sibs, fixture$test_ids, backend = "auto"
+      fixture$sim$genotype, fixture$ref_sibs, fixture$test_ids, backend = "cpp"
     ),
     "relaxed floating-point"
   )
@@ -72,7 +72,7 @@ test_that("unsafe builds stop public scoring routes while explicit R remains", {
   expect_true(is.matrix(reference))
   expect_error(
     parentage_log_likelihood(
-      fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "auto"
+      fixture$sim$genotype, fixture$parents, fixture$test_ids, backend = "cpp"
     ),
     "relaxed floating-point"
   )
@@ -103,7 +103,7 @@ test_that("posterior-predictive dispatch follows the required-native contract", 
       parents = fixture$parents,
       test_ids = fixture$test_ids,
       error_rate = 0,
-      backend = "auto"
+      backend = "cpp"
     ),
     "relaxed floating-point"
   )
@@ -119,11 +119,11 @@ test_that("posterior-predictive dispatch follows the required-native contract", 
   )
 })
 
-test_that("score option and top-k dispatch require C++ under auto", {
+test_that("score option and top-k dispatch require C++ under the default backend", {
   .fp_dispatch_off()
   score_backend <- getFromNamespace(".score_backend", test_pkg_name())
 
-  withr::local_options(sibswift.score_backend = "auto")
+  withr::local_options(sibswift.score_backend = "cpp")
   expect_error(
     score_backend("score_tests_block_cpp"),
     "relaxed floating-point"
@@ -153,7 +153,7 @@ test_that("score option and top-k dispatch require C++ under auto", {
     nrow = 2L,
     dimnames = list(c("T1", "T2"), c("F1", "F2"))
   )
-  withr::local_options(sibswift.score_backend = "auto")
+  withr::local_options(sibswift.score_backend = "cpp")
   expect_error(
     assignment_diagnostics(scores, background = 0),
     "relaxed floating-point"
@@ -162,7 +162,7 @@ test_that("score option and top-k dispatch require C++ under auto", {
   expect_no_error(assignment_diagnostics(scores, background = 0))
 })
 
-test_that("assignment auto stops before scoring; explicit R needs the R component", {
+test_that("assignment default backend stops before scoring; explicit R needs the R component", {
   .fp_dispatch_off()
   testthat::local_mocked_bindings(
     .predictive_scores_cpp = function(...) stop("NATIVE_PREDICTIVE_CALLED"),
@@ -172,21 +172,21 @@ test_that("assignment auto stops before scoring; explicit R needs the R componen
   )
   fixture <- .fp_dispatch_fixture()
 
-  auto_error <- tryCatch(
+  cpp_error <- tryCatch(
     assign_families(
       fixture$sim$genotype,
       fixture$sim$parents,
       fixture$sim$ref_sibs,
-      backend = "auto",
+      backend = "cpp",
       n_cores = 1L
     ),
     error = function(e) conditionMessage(e)
   )
-  expect_match(auto_error, "relaxed floating-point")
-  expect_match(auto_error, "backend = \"R\"")
-  expect_match(auto_error, "sibswift\\.candidate_kernel")
-  expect_match(auto_error, "sibswift\\.score_backend")
-  expect_match(auto_error, "sibswift\\.h3_family_model")
+  expect_match(cpp_error, "relaxed floating-point")
+  expect_match(cpp_error, "backend = \"R\"")
+  expect_match(cpp_error, "sibswift\\.candidate_kernel")
+  expect_match(cpp_error, "sibswift\\.score_backend")
+  expect_match(cpp_error, "sibswift\\.h3_family_model")
   explicit_error <- tryCatch(
     assign_families(
       fixture$sim$genotype,
@@ -224,7 +224,7 @@ test_that("assignment auto stops before scoring; explicit R needs the R componen
   )
 })
 
-test_that("parent-pair discovery auto stops; explicit R uses the R components", {
+test_that("parent-pair discovery default backend stops; explicit R uses the R components", {
   .fp_dispatch_off()
   fixture <- .fp_dispatch_fixture()
   parent_ids <- c(fixture$sim$parents$sire_id, fixture$sim$parents$dam_id)
@@ -244,15 +244,15 @@ test_that("parent-pair discovery auto stops; explicit R uses the R components", 
     population_af = rep(0.5, ncol(fixture$sim$genotype)),
     min_effective_markers = 10L
   )
-  auto_error <- tryCatch(
-    do.call(discover_parent_pairs, c(args, list(backend = "auto"))),
+  cpp_error <- tryCatch(
+    do.call(discover_parent_pairs, c(args, list(backend = "cpp"))),
     error = function(e) conditionMessage(e)
   )
-  expect_match(auto_error, "relaxed floating-point")
-  expect_match(auto_error, "backend = \"R\"")
-  expect_match(auto_error, "sibswift\\.candidate_kernel")
-  expect_match(auto_error, "sibswift\\.score_backend")
-  expect_match(auto_error, "sibswift\\.h3_family_model")
+  expect_match(cpp_error, "relaxed floating-point")
+  expect_match(cpp_error, "backend = \"R\"")
+  expect_match(cpp_error, "sibswift\\.candidate_kernel")
+  expect_match(cpp_error, "sibswift\\.score_backend")
+  expect_match(cpp_error, "sibswift\\.h3_family_model")
   explicit_error <- tryCatch(
     do.call(discover_parent_pairs, c(args, list(backend = "R"))),
     error = function(e) conditionMessage(e)
@@ -274,12 +274,13 @@ test_that("parent-pair discovery auto stops; explicit R uses the R components", 
   )
 })
 
-test_that("internal scan dispatch requires C++ under auto", {
+test_that("internal scan dispatch requires C++ under the default backend", {
   .fp_dispatch_off()
   scan_backend <- getFromNamespace(".x_scan_backend", test_pkg_name())
-  expect_error(scan_backend("auto"), "relaxed floating-point")
-  expect_identical(scan_backend("R"), "R")
   expect_error(scan_backend("cpp"), "relaxed floating-point")
+  expect_identical(scan_backend("R"), "R")
+  expect_error(scan_backend(), "relaxed floating-point")
+  expect_error(scan_backend("auto"), "should be one of")
 })
 
 test_that("direct wrappers and the H3 proof entry share the gate", {

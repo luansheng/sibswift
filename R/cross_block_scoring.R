@@ -582,7 +582,7 @@
                                    callback = NULL,
                                    n_cores = 1L,
                                    genotype_checked = FALSE) {
-  backend <- match.arg(backend, c("auto", "R", "cpp"))
+  backend <- match.arg(backend, c("cpp", "R"))
   layout <- match.arg(layout)
   # The request is checked before any input is read: inside a worker a second
   # round of processes is refused even when the scan would turn out to have a
@@ -609,16 +609,10 @@
   }
   family_ids <- as.character(candidates$proposed_family_id)
   n_candidates <- nrow(candidates)
-  compiled_available <- .native_kernel_available(
+  .native_kernel_available(
     "family_predictive_scores_cpp", backend, "registered-cross scoring"
   )
-  if (backend == "cpp" && !compiled_available) {
-    cli::cli_abort(
-      "The compiled registered-cross backend is not available in this installation."
-    )
-  }
-  use_cpp <- backend == "cpp" || (backend == "auto" && compiled_available)
-  backend_used <- if (use_cpp) {
+  backend_used <- if (backend == "cpp") {
     "cpp"
   } else {
     "R"
@@ -810,7 +804,7 @@
 
 .score_registered_crosses <- function(genotype, candidates, test_ids,
                                            error_rate, population_af,
-                                           backend = c("auto", "R", "cpp"),
+                                           backend = c("cpp", "R"),
                                            cross_block_bytes = NULL,
                                            n_cores = 1L) {
   backend <- match.arg(backend)

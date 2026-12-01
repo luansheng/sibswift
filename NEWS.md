@@ -1,4 +1,28 @@
-# Changes in version 0.5.0.9000 (development version)
+# Changes in version 0.6.0
+
+## Breaking changes
+
+1. **Backend values**: The numerical `backend` argument, the
+   `reconstruct_sibships()` `control$backend` entry, and the
+   `sibswift.score_backend` and `sibswift.candidate_kernel` options now accept
+   only `"cpp"` and `"R"`; the default is `"cpp"`. The previous `"auto"` value
+   was removed, and passing `"auto"` (for example
+   `control = list(backend = "auto")`) now stops with an error. Replace it with
+   `"cpp"`, which requires the compiled kernel exactly as `"auto"` did.
+   `"R"` remains the pure-R numerical reference.
+   `sibswift.parallel_backend` and `sibswift.h3_family_model` keep their own
+   `"auto"` values, which select a platform backend or the default native stage.
+
+2. **FS input-contract fallback**: `"cpp"` keeps the former `"auto"` behavior
+   for `reconstruct_sibships()`. The compiled pair and split kernels accept at
+   most 100000 markers, the default error grid and floor, and an individual
+   count within the native layout. An input outside that contract no longer
+   aborts under an explicit `control$backend = "cpp"`: the affected component
+   runs the pure-R reference, which can take orders of magnitude longer on
+   larger panels, and the call warns once per component. The reason is recorded
+   in `params$native_status$components`, whose `dispatch` is `"R"` when the
+   component made no native call. Use `control = list(backend = "R")` to select
+   the pure-R path deliberately.
 
 ## Improvements
 

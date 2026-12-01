@@ -130,7 +130,7 @@ registered table, but its true parents remain in the candidate catalog.
 ```{r x-assign}
 fit_x <- assign_families(genotype = sim$genotype, parents = parents_reg, ref_sibs = ref_sibs_reg,
          test_ids = test_ids, candidate_parents = catalog, reference_check = check_x,
-         error_rate = error_fit_x$marker_error, backend = "auto", control = list(
+         error_rate = error_fit_x$marker_error, backend = "cpp", control = list(
            min_effective_markers = 20L, cluster_self_only = FALSE,
            single_parent_cluster_check = FALSE))
 
@@ -246,7 +246,7 @@ parent slot; `DAM004` is deliberately absent from this roster.
 ```{r l-assign}
 fit_l <- assign_families(genotype = sim$genotype, parents = parents_l, ref_sibs = sim$
            ref_sibs, test_ids = test_ids, candidate_parents = catalog_l,
-         reference_check = check_l, error_rate = error_fit_l$marker_error, backend = "auto",
+         reference_check = check_l, error_rate = error_fit_l$marker_error, backend = "cpp",
          control = list(min_effective_markers = 20L, cluster_self_only = FALSE,
            single_parent_cluster_check = FALSE))
 
@@ -341,7 +341,7 @@ cluster-self-only route is requested explicitly:
 ```{r cso-assign}
 fit_cso <- assign_families(genotype = sim_cso$genotype, parents = parents_cso, ref_sibs = ref_sibs_cso,
            test_ids = test_ids_cso, reference_check = check_cso, error_rate = error_fit_cso$
-             marker_error, backend = "auto", control = list(min_effective_markers = 20L,
+             marker_error, backend = "cpp", control = list(min_effective_markers = 20L,
              cluster_self_only = TRUE, single_parent_cluster_check = FALSE))
 
 subset(
@@ -406,7 +406,7 @@ check_1p1o$families[, c(
 ```{r 1p1o-assign}
 fit_1p1o <- assign_families(genotype = sim_cso$genotype, parents = parents_1p1o, ref_sibs = ref_sibs_1p1o,
             test_ids = test_ids_cso, reference_check = check_1p1o, error_rate = error_fit_1p1o$
-              marker_error, backend = "auto", control = list(min_effective_markers = 20L,
+              marker_error, backend = "cpp", control = list(min_effective_markers = 20L,
               cluster_self_only = FALSE, single_parent_cluster_check = TRUE,
               cluster_min_tests = 3L))
 

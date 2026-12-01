@@ -26,9 +26,9 @@ Higher input scores must indicate better support.
 }
 \details{
 Top-k ranking follows \code{options(sibswift.score_backend = )}.
-\code{"auto"} and \code{"cpp"} require the compiled top-k kernel; \code{"R"} selects the
-pure-R ranking. A missing symbol or unsafe build stops under the required
-settings instead of falling back to R.
+\code{"cpp"} (the default) requires the compiled top-k kernel; \code{"R"} selects the
+pure-R ranking. A missing symbol or unsafe build stops instead of falling
+back to R.
 }
 \examples{
 scores <- matrix(

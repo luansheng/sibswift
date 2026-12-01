@@ -19,7 +19,7 @@ assign_families(
   unknown_prior = NULL,
   top_k = 5,
   control = list(),
-  backend = c("auto", "R", "cpp"),
+  backend = c("cpp", "R"),
   n_cores = 1L
 )
 }
@@ -155,12 +155,11 @@ new-cross and latent-parent matrix columns. It changes storage, not any
 decision.
 }}
 
-\item{backend}{Computation backend. \code{"auto"} (the default) requires the
-compiled kernel; \code{"cpp"} explicitly requests the same kernel; and \code{"R"}
-selects the pure-R numerical reference. If the required symbol is not
-loaded, the package was compiled with relaxed floating-point settings
-(for example \code{-ffast-math}), or the native build is otherwise unavailable,
-both \code{"auto"} and \code{"cpp"} stop with a toolchain-oriented error. Component
+\item{backend}{Computation backend. \code{"cpp"} (the default) requires the
+compiled kernel and stops with a toolchain-oriented error when the required
+symbol is not loaded, the package was compiled with relaxed floating-point
+settings (for example \code{-ffast-math}), or the native build is otherwise
+unavailable. \code{"R"} selects the pure-R numerical reference. Component
 kernels such as the candidate and H3 options retain their own controls;
 for a fully pure-R comparison, set them together:
 \code{options(sibswift.candidate_kernel = "R", sibswift.score_backend = "R", sibswift.h3_family_model = "r")}.}

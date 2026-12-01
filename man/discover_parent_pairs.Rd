@@ -16,7 +16,7 @@ discover_parent_pairs(
   tau_relation_bf = log(10),
   max_conflict = NULL,
   min_effective_markers = 20L,
-  backend = c("auto", "R", "cpp"),
+  backend = c("cpp", "R"),
   n_cores = 1L,
   store_full_matrices = FALSE,
   cross_multiplicity_correction = c("log_n", "none"),
@@ -77,12 +77,11 @@ discovery check, not a calibrated false-positive probability.}
 \item{min_effective_markers}{Minimum number of informative markers required
 for a clean candidate.}
 
-\item{backend}{Computation backend. \code{"auto"} (the default) requires the
-compiled kernel; \code{"cpp"} explicitly requests the same kernel; and \code{"R"}
-selects the pure-R numerical reference. If the required symbol is not
-loaded, the package was compiled with relaxed floating-point settings
-(for example \code{-ffast-math}), or the native build is otherwise unavailable,
-both \code{"auto"} and \code{"cpp"} stop with a toolchain-oriented error. The
+\item{backend}{Computation backend. \code{"cpp"} (the default) requires the
+compiled kernel and stops with a toolchain-oriented error when the required
+symbol is not loaded, the package was compiled with relaxed floating-point
+settings (for example \code{-ffast-math}), or the native build is otherwise
+unavailable. \code{"R"} selects the pure-R numerical reference. The
 candidate-parent kernel and score options retain their own controls; for
 a fully pure-R comparison, set them together:
 \code{options(sibswift.candidate_kernel = "R", sibswift.score_backend = "R", sibswift.h3_family_model = "r")}.}

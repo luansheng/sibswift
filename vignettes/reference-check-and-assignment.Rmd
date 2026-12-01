@@ -221,7 +221,7 @@ test_ids <- c(
 
 fit <- assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
          ref_sibs, test_ids = test_ids, reference_check = check, error_rate = error_fit$
-         marker_error, backend = "auto", control = list(min_effective_markers = 20L,
+         marker_error, backend = "cpp", control = list(min_effective_markers = 20L,
          cluster_self_only = FALSE, single_parent_cluster_check = FALSE))
 
 table(fit$assignment$status)
@@ -297,7 +297,7 @@ check6 <- check_reference_records(
 
 fit6 <- assign_families(genotype = sim6$genotype, parents = sim6$parents, ref_sibs = sim6$
           ref_sibs, test_ids = test_ids6, reference_check = check6, error_rate = error_fit6$
-          marker_error, backend = "auto", control = list(min_effective_markers = 20L,
+          marker_error, backend = "cpp", control = list(min_effective_markers = 20L,
           cluster_self_only = FALSE, single_parent_cluster_check = FALSE))
 
 fit6$error_consistency$overall[, c(

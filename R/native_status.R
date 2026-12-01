@@ -29,7 +29,7 @@
     .cand_kernel_assess(),
     error = function(e) {
       list(
-        requested = getOption(.pkg_opt("candidate_kernel"), "auto"),
+        requested = getOption(.pkg_opt("candidate_kernel"), "cpp"),
         valid_option = FALSE,
         explicit_r = FALSE,
         eligible = FALSE,

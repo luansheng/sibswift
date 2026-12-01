@@ -17,8 +17,8 @@
 # This gate does not add -ffp-contract=off or any other flag, and the numerical
 # paths remain unchanged.
 #
-# `"auto"` is the default C++ route: when the required symbol or safe build is
-# unavailable, the call stops with a toolchain-oriented error instead of
+# `"cpp"` is the default compiled route: when the required symbol or safe build
+# is unavailable, the call stops with a toolchain-oriented error instead of
 # running the pure-R implementation. `"R"` is the explicit pure-R reference for
 # numerical comparison, debugging and user choice. A strict build keeps the
 # previous behaviour: the gate answers TRUE and the existing `is.loaded()`
@@ -110,8 +110,8 @@
 }
 
 # Admission for a public/internal dispatch site. `"R"` is the explicit
-# pure-R route. `"auto"` and `"cpp"` both require the safe native build; when
-# it is unavailable they stop with the reason and repair instructions.
+# pure-R route. `"cpp"` requires the safe native build; when it is unavailable
+# the call stops with the reason and repair instructions.
 .native_fp_admit <- function(backend, component,
                              pure_r = "`backend = \"R\"`") {
   if (.native_compile_fp_safe()) {
@@ -131,7 +131,7 @@
 }
 
 # The single replacement for `is.loaded()` at numerical dispatch sites.
-.native_kernel_available <- function(kernel, backend = "auto",
+.native_kernel_available <- function(kernel, backend = "cpp",
                                      component = kernel,
                                      pure_r = "`backend = \"R\"`") {
   if (identical(backend, "R")) {
@@ -173,15 +173,15 @@
 .native_fp_admit_score_option <- function(
     component,
     pure_r = "`options(sibswift.score_backend = \"R\")`") {
-  backend <- getOption(.pkg_opt("score_backend"), "auto")
+  backend <- getOption(.pkg_opt("score_backend"), "cpp")
   if (!is.character(backend) || length(backend) != 1L ||
-      is.na(backend) || !backend %in% c("auto", "R", "cpp")) {
+      is.na(backend) || !backend %in% c("cpp", "R")) {
     cli::cli_abort(c(
-      "`sibswift.score_backend` must be one of \"auto\", \"R\" or \"cpp\".",
+      "`sibswift.score_backend` must be one of \"cpp\" or \"R\".",
       "x" = "It is {.val {backend}}."
     ))
   }
-  if (identical(backend, "R")) {
+  if (isTRUE(backend == "R")) {
     return(invisible(TRUE))
   }
   .native_fp_admit(

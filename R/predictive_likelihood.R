@@ -6,26 +6,23 @@
 # section 10.5.3). `n_cores` reaches the row split of `.score_tests()` on
 # the pure-R arm only; the whole-matrix compiled arm computes every row in one
 # C++ call and does not enter that function at all, so on an installation with
-# the compiled kernel and the default `backend = "auto"` this stage runs in one
+# the compiled kernel and the default `backend = "cpp"` this stage runs in one
 # lane no matter what `n_cores` says. Passing the argument is still accepted on
 # that arm -- it is a stage that does not split, not an error.
 .family_predictive_scores <- function(genotype, parents = NULL, ref_sibs = NULL,
                                            test_ids, error_rate = 0.001,
                                            population_af = NULL,
                                            ref_sib_contamination = 0.01,
-                                           backend = c("auto", "R", "cpp"),
+                                           backend = c("cpp", "R"),
                                            return_model = FALSE,
                                            n_cores = 1L,
                                            request_conflict_probability = FALSE) {
   backend <- match.arg(backend)
   .native_fp_admit(backend, "posterior-predictive")
-  compiled_available <- .native_kernel_available(
+  .native_kernel_available(
     "family_predictive_scores_cpp", backend, "posterior-predictive"
   )
-  if (backend == "cpp" && !compiled_available) {
-    cli::cli_abort("The compiled posterior-predictive backend is not available in this installation.")
-  }
-  if (backend == "cpp" || (backend == "auto" && compiled_available)) {
+  if (backend == "cpp") {
     return(.predictive_scores_cpp(
       genotype = genotype,
       parents = parents,

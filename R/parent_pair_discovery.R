@@ -70,12 +70,11 @@
 #'   discovery check, not a calibrated false-positive probability.
 #' @param min_effective_markers Minimum number of informative markers required
 #'   for a clean candidate.
-#' @param backend Computation backend. `"auto"` (the default) requires the
-#'   compiled kernel; `"cpp"` explicitly requests the same kernel; and `"R"`
-#'   selects the pure-R numerical reference. If the required symbol is not
-#'   loaded, the package was compiled with relaxed floating-point settings
-#'   (for example `-ffast-math`), or the native build is otherwise unavailable,
-#'   both `"auto"` and `"cpp"` stop with a toolchain-oriented error. The
+#' @param backend Computation backend. `"cpp"` (the default) requires the
+#'   compiled kernel and stops with a toolchain-oriented error when the required
+#'   symbol is not loaded, the package was compiled with relaxed floating-point
+#'   settings (for example `-ffast-math`), or the native build is otherwise
+#'   unavailable. `"R"` selects the pure-R numerical reference. The
 #'   candidate-parent kernel and score options retain their own controls; for
 #'   a fully pure-R comparison, set them together:
 #'   `options(sibswift.candidate_kernel = "R",
@@ -153,7 +152,7 @@ discover_parent_pairs <- function(
     population_af = NULL, error_rate = 0.001, top_k = 5L,
     tau_known_bf = log(100), tau_gap_bf = log(10),
     tau_relation_bf = log(10), max_conflict = NULL,
-    min_effective_markers = 20L, backend = c("auto", "R", "cpp"),
+    min_effective_markers = 20L, backend = c("cpp", "R"),
     n_cores = 1L, store_full_matrices = FALSE,
     cross_multiplicity_correction = c("log_n", "none"),
     cross_block_bytes = NULL) {

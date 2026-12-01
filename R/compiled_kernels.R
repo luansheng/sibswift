@@ -463,11 +463,11 @@
 }
 
 # Availability of the compiled kernels and the user's choice. Consistent with
-# the `backend` convention of `.family_predictive_scores()`: `"auto"` is the
-# required C++ route and `"cpp"` is an explicit request; both stop with a
-# toolchain-oriented error when the kernel is not compiled. `"R"` is the
-# explicit pure-R numerical reference. `sibswift.score_backend` also controls
-# the relative-parent likelihood kernel through the same dispatch.
+# the `backend` convention of `.family_predictive_scores()`: `"cpp"` is the
+# required compiled route and stops with a toolchain-oriented error when the
+# kernel is not compiled. `"R"` is the explicit pure-R numerical reference.
+# `sibswift.score_backend` also controls the relative-parent likelihood kernel
+# through the same dispatch.
 #
 # On the parallel path this choice is made by the main process and sent to
 # the worker with the dispatch (`.parallel_state$score_backend`, see
@@ -479,18 +479,18 @@
 .score_backend <- function(kernel) {
   frozen <- .parallel_state$score_backend
   backend <- if (is.null(frozen)) {
-    getOption(.pkg_opt("score_backend"), "auto")
+    getOption(.pkg_opt("score_backend"), "cpp")
   } else {
     frozen
   }
   if (!is.character(backend) || length(backend) != 1L ||
-      is.na(backend) || !backend %in% c("auto", "R", "cpp")) {
+      is.na(backend) || !backend %in% c("cpp", "R")) {
     cli::cli_abort(c(
-      "`sibswift.score_backend` must be one of \"auto\", \"R\" or \"cpp\".",
+      "`sibswift.score_backend` must be one of \"cpp\" or \"R\".",
       "x" = "It is {.val {backend}}."
     ))
   }
-  if (identical(backend, "R")) {
+  if (isTRUE(backend == "R")) {
     return("R")
   }
   if (!.native_compile_fp_safe()) {

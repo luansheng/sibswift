@@ -44,6 +44,7 @@
 .fs_fused_state$pair_status <- NULL
 .fs_fused_state$split_status <- NULL
 .fs_fused_state$calls <- list(reduction = 0L, pair = 0L, split = 0L)
+.fs_fused_state$fallbacks <- list()
 
 .fs_count_call <- function(component) {
   calls <- .fs_fused_state$calls
@@ -52,7 +53,42 @@
   invisible(NULL)
 }
 
-.fs_native_backends <- c("auto", "cpp", "R")
+# Largest marker count the compiled pair and split kernels accept; it mirrors
+# the literal bound in src/fs_pair.cpp and src/fs_split.cpp.
+.fs_native_max_markers <- 100000L
+
+# Native admission is decided on a small probe, so a component that was
+# admitted can still meet an input outside its contract (for example more
+# markers than the kernel accepts). The pure-R result is kept, but the switch
+# is never silent: warn once per reconstruction scope and keep the first reason
+# for the published status.
+.fs_note_fallback <- function(component, reason) {
+  fallbacks <- .fs_fused_state$fallbacks
+  if (!is.null(fallbacks[[component]])) return(invisible(NULL))
+  fallbacks[[component]] <- reason
+  .fs_fused_state$fallbacks <- fallbacks
+  if (!.parallel_worker_active()) {
+    cli::cli_warn(c(
+      "Native {component} scoring cannot take this input; pure-R {component} scoring is used instead.",
+      "x" = "Reason: {reason}.",
+      "i" = "The pure-R path can be orders of magnitude slower on large inputs.",
+      "i" = "Use `control$backend = \"R\"` to select the pure-R path explicitly."
+    ))
+  }
+  invisible(NULL)
+}
+
+.fs_fallback_reason <- function(kern, default) {
+  if (isTRUE(kern$m > .fs_native_max_markers)) {
+    return(paste0(
+      "the marker count ", format(kern$m, scientific = FALSE, trim = TRUE),
+      " exceeds the native limit of ", .fs_native_max_markers
+    ))
+  }
+  default
+}
+
+.fs_native_backends <- c("cpp", "R")
 
 # The exact environment is the certified reproduction profile, recorded only
 # for diagnostics. General C++ use is decided by symbol availability and the
@@ -70,20 +106,18 @@
 
 .fs_backend_request <- function(control) {
   if (!is.list(control) || is.object(control) || !"backend" %in% names(control)) {
-    return("auto")
+    return("cpp")
   }
   backend <- control$backend
   if (!is.character(backend) || length(backend) != 1L || is.na(backend) ||
       !backend %in% .fs_native_backends) {
     cli::cli_abort(c(
-      "`control$backend` must be one of \"auto\", \"cpp\" or \"R\".",
+      "`control$backend` must be one of \"cpp\" or \"R\".",
       "x" = "It is {.val {backend}}."
     ))
   }
   backend
 }
-
-.fs_cpp_required <- function() identical(.fs_fused_state$status$requested, "cpp")
 
 .fs_capability_check <- function(info) {
   fail <- function(reason) list(eligible = FALSE, reason = reason, info = info)
@@ -153,7 +187,7 @@
   )
 }
 
-.fs_native_admission <- function(backend = "auto") {
+.fs_native_admission <- function(backend = "cpp") {
   backend <- match.arg(backend, .fs_native_backends)
   profile <- .fs_reproduction_profile()
   if (identical(backend, "R")) {
@@ -205,7 +239,7 @@
 # native pointer. Resolve the same component selection the master used, once
 # per worker process, so closure scoring can use the C++ kernels where the
 # master did. Fork workers inherit a non-NULL status and skip this step.
-.fs_worker_native_begin <- function(backend = "auto") {
+.fs_worker_native_begin <- function(backend = "cpp") {
   if (!is.null(.fs_fused_state$status)) return(invisible(NULL))
   status <- .fs_native_admission(backend)
   .fs_fused_state$status <- status
@@ -217,31 +251,43 @@
   .fs_fused_state$pair_status <- status$pair
   .fs_fused_state$split_status <- status$split
   .fs_fused_state$calls <- list(reduction = 0L, pair = 0L, split = 0L)
+  .fs_fused_state$fallbacks <- list()
   invisible(status)
 }
 
 .fs_native_public_status <- function(status) {
   calls <- .fs_fused_state$calls
+  fallbacks <- .fs_fused_state$fallbacks
+  # `dispatch` names the kernel only while it can still be the one that ran: a
+  # component that fell back to R without any native call is reported as R.
   component <- function(value, dispatch) {
+    name <- sub("^cpp_fs_", "", dispatch)
+    fallback <- fallbacks[[name]]
+    ran_native <- isTRUE(value$eligible) &&
+      (is.null(fallback) || calls[[name]] > 0L)
     list(
       eligible = isTRUE(value$eligible),
       reason = if (is.null(value$reason)) "not_evaluated" else value$reason,
-      dispatch = if (isTRUE(value$eligible)) dispatch else "R",
-      calls = calls[[sub("^cpp_fs_", "", dispatch)]]
+      dispatch = if (ran_native) dispatch else "R",
+      calls = calls[[name]],
+      fallback = if (is.null(fallback)) NA_character_ else fallback
     )
   }
   if (is.null(status)) {
     return(list(
-      requested = "auto", dispatch = "R", reason = "no_native_scope",
+      requested = "cpp", dispatch = "R", reason = "no_native_scope",
       certified = FALSE, warning = NULL,
       compile_fp_safe = .sibswift_compile_fp_safe(),
       components = list(
         reduction = list(eligible = FALSE, reason = "no_native_scope",
-                         dispatch = "R", calls = calls$reduction),
+                         dispatch = "R", calls = calls$reduction,
+                         fallback = NA_character_),
         pair = list(eligible = FALSE, reason = "no_native_scope",
-                    dispatch = "R", calls = calls$pair),
+                    dispatch = "R", calls = calls$pair,
+                    fallback = NA_character_),
         split = list(eligible = FALSE, reason = "no_native_scope",
-                     dispatch = "R", calls = calls$split)
+                     dispatch = "R", calls = calls$split,
+                     fallback = NA_character_)
       ),
       calls = calls
     ))
@@ -262,25 +308,28 @@
   )
 }
 
-.fs_fused_scope <- function(code, backend = "auto") {
+.fs_fused_scope <- function(code, backend = "cpp") {
   backend <- match.arg(backend, .fs_native_backends)
   previous_pointer <- .fs_fused_state$pointer
   previous_status <- .fs_fused_state$status
   previous_pair <- .fs_fused_state$pair_status
   previous_split <- .fs_fused_state$split_status
   previous_calls <- .fs_fused_state$calls
+  previous_fallbacks <- .fs_fused_state$fallbacks
   on.exit({
     .fs_fused_state$pointer <- previous_pointer
     .fs_fused_state$status <- previous_status
     .fs_fused_state$pair_status <- previous_pair
     .fs_fused_state$split_status <- previous_split
     .fs_fused_state$calls <- previous_calls
+    .fs_fused_state$fallbacks <- previous_fallbacks
   })
   .fs_fused_state$pointer <- NULL
   .fs_fused_state$status <- NULL
   .fs_fused_state$pair_status <- NULL
   .fs_fused_state$split_status <- NULL
   .fs_fused_state$calls <- list(reduction = 0L, pair = 0L, split = 0L)
+  .fs_fused_state$fallbacks <- list()
   status <- .fs_native_admission(backend)
   .fs_fused_state$status <- status
   if (isTRUE(status$use_cpp)) .fs_fused_state$pointer <- status$reduction$pointer
@@ -1815,7 +1864,7 @@
   invisible(NULL)
 }
 
-.fs_closure_worker <- function(job, eval_q, dtop, native_backend = "auto") {
+.fs_closure_worker <- function(job, eval_q, dtop, native_backend = "cpp") {
   tryCatch({
     if (.parallel_worker_active()) .fs_worker_native_begin(native_backend)
     scores <- vector("list", length(job))
@@ -1882,7 +1931,7 @@
   # choice; PSOCK workers resolve their own symbols in .fs_worker_native_begin().
   cores <- .resolve_cores(cores)
   native_backend <- .fs_fused_state$status$requested
-  if (is.null(native_backend)) native_backend <- "auto"
+  if (is.null(native_backend)) native_backend <- "cpp"
   jobs <- split(ch, rep_len(seq_len(cores), length(ch)))
   worker <- function(job) .fs_closure_worker(job, eval_q, dtop, native_backend)
   gathered <- tryCatch(.parallel_map_blocks(jobs, worker, cores), error = function(e) {

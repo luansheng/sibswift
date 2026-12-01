@@ -150,7 +150,7 @@
 # The value travels with the dispatch and the worker reads it back through
 # `.score_backend()`; nothing is decided worker-side.
 .parallel_score_backend <- function() {
-  getOption(.pkg_opt("score_backend"), "auto")
+  getOption(.pkg_opt("score_backend"), "cpp")
 }
 
 # The candidate-scoring kernel's switches, read in the master for the same
@@ -165,7 +165,7 @@
 # the worker is left with no record option rather than with one of its own.
 .parallel_candidate <- function() {
   list(
-    kernel = getOption(.pkg_opt("candidate_kernel"), "auto"),
+    kernel = getOption(.pkg_opt("candidate_kernel"), "cpp"),
     record = getOption(.pkg_opt("candidate_kernel_record"), NULL)
   )
 }

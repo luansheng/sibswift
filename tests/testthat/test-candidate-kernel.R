@@ -111,10 +111,10 @@
 # Puts the backend and batch switches the tests rely on in the calling test
 # frame. The batch option defaults to TRUE in the package, but a test of the
 # batch entry must not silently follow a changed default.
-.cand_kernel_local_auto <- function(env = parent.frame()) {
+.cand_kernel_local_cpp <- function(env = parent.frame()) {
   withr::local_options(
     list(
-      sibswift.candidate_kernel = "auto",
+      sibswift.candidate_kernel = "cpp",
       sibswift.candidate_batch = TRUE
     ),
     .local_envir = env
@@ -706,7 +706,7 @@
 # ---------------------------------------------------------------------------
 
 test_that("the compiled reduction matches R on special values", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
 
@@ -740,7 +740,7 @@ test_that("the compiled reduction matches R on special values", {
 })
 
 test_that("the compiled reduction matches R on randomized special values", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
 
@@ -774,7 +774,7 @@ test_that("the compiled reduction matches R on randomized special values", {
 })
 
 test_that("the fixed grid covers markers, states and all 16 parent observations", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   reduce <- .cand_kernel_call("cand_kernel_reduce")
@@ -815,7 +815,7 @@ test_that("the fixed grid covers markers, states and all 16 parent observations"
 })
 
 test_that("the trusted reduction matches the full entry on the same arrays", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
 
@@ -891,7 +891,7 @@ test_that("the trusted reduction still rejects a malformed cache", {
 })
 
 test_that("the 2054 proof constructions replay through the production entry", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
 
@@ -913,7 +913,7 @@ test_that("the 2054 proof constructions replay through the production entry", {
       production(cache, spec, sire, dam, state_background = state_background)
     )
     kernel <- withr::with_options(
-      list(sibswift.candidate_kernel = "auto"),
+      list(sibswift.candidate_kernel = "cpp"),
       production(cache, spec, sire, dam, state_background = state_background)
     )
     verdict <- .cand_kernel_full_compare(reference, kernel)
@@ -939,7 +939,7 @@ test_that("the 2054 proof constructions replay through the production entry", {
 })
 
 test_that("a long marker axis stays bitwise equal", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   n_marker <- 10000L
@@ -961,7 +961,7 @@ test_that("a long marker axis stays bitwise equal", {
 })
 
 test_that("empty marker and state axes keep their shapes", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   reduce <- .cand_kernel_call("cand_kernel_reduce")
@@ -982,7 +982,7 @@ test_that("empty marker and state axes keep their shapes", {
 })
 
 test_that("a wide state axis stays bitwise equal", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   n_marker <- 3L
@@ -1001,7 +1001,7 @@ test_that("a wide state axis stays bitwise equal", {
 })
 
 test_that("malformed inputs stay on the pure R path", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   reduce <- .cand_kernel_call("cand_kernel_reduce")
@@ -1065,7 +1065,7 @@ test_that("the K1 range judgement keeps 16M and 16MS inside the bound", {
 # ---------------------------------------------------------------------------
 
 test_that("the candidate function agrees between the kernel and pure R", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   candidate <- .cand_kernel_call("candidate_from_cache")
@@ -1103,7 +1103,7 @@ test_that("the candidate function agrees between the kernel and pure R", {
   for (state_background in list(NULL, background)) {
     reference <- run("R", state_background)
     .cand_kernel_reset()
-    compiled <- run("auto", state_background)
+    compiled <- run("cpp", state_background)
     label <- if (is.null(state_background)) "NULL background" else "explicit"
     expect_identical(compiled, reference, info = label)
     expect_identical(
@@ -1147,7 +1147,7 @@ test_that("the candidate function agrees between the kernel and pure R", {
 }
 
 test_that("serial and family-level parallel checks agree bitwise", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   skip_without_fork()
@@ -1199,7 +1199,7 @@ test_that("serial and family-level parallel checks agree bitwise", {
 # ---------------------------------------------------------------------------
 
 test_that("the candidate kernel switches travel with the dispatch", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   record <- NULL
   withr::local_options(sibswift.candidate_kernel = "R")
 
@@ -1231,7 +1231,7 @@ test_that("the candidate kernel switches travel with the dispatch", {
 
 test_that("a worker applies the master's switches before its first task", {
   record <- .cand_kernel_test_record()
-  withr::local_options(sibswift.candidate_kernel = "auto")
+  withr::local_options(sibswift.candidate_kernel = "cpp")
   worker <- .cand_kernel_call("parallel_worker")
   # The worker writes into the package's process-wide state; a test that calls
   # it directly has to put that state back, or a later parallel test would find
@@ -1248,7 +1248,7 @@ test_that("a worker applies the master's switches before its first task", {
 
   seen <- function(i) {
     list(
-      kernel = getOption("sibswift.candidate_kernel", "auto"),
+      kernel = getOption("sibswift.candidate_kernel", "cpp"),
       record = getOption("sibswift.candidate_kernel_record", NULL)
     )
   }
@@ -1261,7 +1261,7 @@ test_that("a worker applies the master's switches before its first task", {
   # this session happened to carry: the two paths have to make the same choice.
   result <- worker(
     job, function(i) getOption("sibswift.candidate_kernel_record"), jit, NULL, FALSE,
-    list(kernel = "auto", record = NULL)
+    list(kernel = "cpp", record = NULL)
   )
   expect_null(result$value[[1L]])
 })
@@ -1269,7 +1269,7 @@ test_that("a worker applies the master's switches before its first task", {
 test_that("a worker runs its first reduction in the kernel", {
   record <- .cand_kernel_test_record()
   withr::local_options(list(
-    sibswift.candidate_kernel = "auto",
+    sibswift.candidate_kernel = "cpp",
     sibswift.candidate_kernel_record = record
   ))
   .cand_kernel_reset()
@@ -1295,7 +1295,7 @@ test_that("a worker runs its first reduction in the kernel", {
   }
   job <- list(block = 1L, values = list(1L))
   result <- worker(
-    job, reduce_once, jit, NULL, FALSE, list(kernel = "auto", record = record)
+    job, reduce_once, jit, NULL, FALSE, list(kernel = "cpp", record = record)
   )
   # The child-process entry does not merely write the two switches back: it
   # really sends the reduction into the kernel under those switches.
@@ -1303,7 +1303,7 @@ test_that("a worker runs its first reduction in the kernel", {
 })
 
 test_that("fork workers run the reduction in the kernel", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   skip_without_fork()
@@ -1354,7 +1354,7 @@ test_that("the whole public ref_check agrees between the kernel and pure R", {
     nzchar(clean) && dir.exists(clean),
     "set AAPA_CANDIDATE_KERNEL_REALDATA_CLEAN to run the real-data comparison"
   )
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
 
@@ -1393,7 +1393,7 @@ test_that("the whole public ref_check agrees between the kernel and pure R", {
   }
   reference <- ref_check("R")
   .cand_kernel_reset()
-  compiled <- ref_check("auto")
+  compiled <- ref_check("cpp")
   expect_gt(.cand_kernel_cpp_calls(), 0L)
   expect_identical(compiled, reference)
   expect_identical(serialize(compiled, NULL), serialize(reference, NULL))
@@ -1545,7 +1545,7 @@ test_that("the whole public ref_check agrees between the kernel and pure R", {
 }
 
 test_that("a bounded batch reproduces every per-candidate result byte for byte", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   fixture <- .cb_fixture(9L, 3L, 7L)
@@ -1564,7 +1564,7 @@ test_that("a bounded batch reproduces every per-candidate result byte for byte",
 })
 
 test_that("a batch split at any width keeps the original candidate order", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   fixture <- .cb_fixture(11L, 2L, 13L)
@@ -1670,7 +1670,7 @@ test_that("the batch request keeps the K1 range judgement in the entry", {
 })
 
 test_that("a batch runs at one candidate and refuses one past the width", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   entry <- .cb_entry()
@@ -1714,7 +1714,7 @@ test_that("a batch runs at one candidate and refuses one past the width", {
 })
 
 test_that("empty marker axes and single markers keep their shapes", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   entry <- .cb_entry()
@@ -1739,7 +1739,7 @@ test_that("empty marker axes and single markers keep their shapes", {
 })
 
 test_that("the batch reduction covers small, odd and large state axes", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   entry <- .cb_entry()
@@ -1765,7 +1765,7 @@ test_that("the batch reduction covers small, odd and large state axes", {
 })
 
 test_that("special values keep their exact bits through a batch", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   entry <- .cb_entry()
@@ -1820,7 +1820,7 @@ test_that("special values keep their exact bits through a batch", {
 })
 
 test_that("the batch counts effective markers with the same NA rule", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   entry <- .cb_entry()
@@ -1842,7 +1842,7 @@ test_that("the batch counts effective markers with the same NA rule", {
 })
 
 test_that("the batch entry refuses malformed input without counting a call", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   fixture <- .cb_fixture(4L, 2L, 3L)
@@ -1900,7 +1900,7 @@ test_that("the batch entry refuses malformed input without counting a call", {
 })
 
 test_that("the batch kernel refuses malformed input before writing a result", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   kernel <- .cb_batch_cpp()
@@ -1982,13 +1982,13 @@ test_that("the batch kernel refuses malformed input before writing a result", {
 })
 
 test_that("a batch is discarded when the options move under it", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   fixture <- .cb_fixture(3L, 2L, 2L)
   entry <- .cb_entry()
   real <- .cand_kernel_call("cand_batch_cpp")
-  withr::local_options(sibswift.candidate_kernel = "auto")
+  withr::local_options(sibswift.candidate_kernel = "cpp")
   testthat::local_mocked_bindings(
     .cand_batch_cpp = function(...) {
       out <- real(...)
@@ -2007,7 +2007,7 @@ test_that("a batch is discarded when the options move under it", {
 })
 
 test_that("the batch entry falls back to per-candidate calls on every refusal", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   fixture <- .cb_fixture(5L, 2L, 3L)
@@ -2071,8 +2071,8 @@ test_that("the batch entry falls back to per-candidate calls on every refusal", 
   messages
 }
 
-test_that("auto stops for both batch and single candidate on an unsafe build", {
-  .cand_kernel_local_auto()
+test_that("the default kernel stops for both batch and single candidate on an unsafe build", {
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   fixture <- .cb_fixture(5L, 2L, 3L)
@@ -2112,7 +2112,7 @@ test_that("auto stops for both batch and single candidate on an unsafe build", {
 })
 
 test_that("explicit pure R never calls the kernel", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   withr::local_options(sibswift.candidate_kernel = "R")
   .cand_kernel_reset()
   fixture <- .cb_fixture(4L, 2L, 2L)
@@ -2140,7 +2140,7 @@ test_that("explicit pure R never calls the kernel", {
 })
 
 test_that("explicit cpp stops when the build is unsafe, and unknown values error", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   withr::local_options(sibswift.candidate_kernel = "cpp")
   .cand_kernel_reset()
   fixture <- .cb_fixture(4L, 2L, 2L)
@@ -2168,9 +2168,23 @@ test_that("explicit cpp stops when the build is unsafe, and unknown values error
   .cand_kernel_reset()
 })
 
+test_that("a named option value is validated and dispatched like its plain value", {
+  assess <- .cand_kernel_call("cand_kernel_assess")
+  admit <- .cand_kernel_call("cand_kernel_admit")
+  withr::local_options(sibswift.candidate_kernel = c(backend = "R"))
+  assessed <- assess()
+  expect_true(assessed$valid_option)
+  expect_true(assessed$explicit_r)
+  expect_null(admit())
+  withr::local_options(sibswift.candidate_kernel = "auto")
+  expect_false(assess()$valid_option)
+  expect_error(admit(), "must be one of")
+  .cand_kernel_reset()
+})
+
 test_that("the batch entry is enabled by default", {
   withr::local_options(list(
-    sibswift.candidate_kernel = "auto",
+    sibswift.candidate_kernel = "cpp",
     sibswift.candidate_batch = NULL
   ))
   .cand_kernel_reset()
@@ -2183,7 +2197,7 @@ test_that("the batch entry is enabled by default", {
   expect_identical(.cb_batch_calls(), 1L)
 })
 
-test_that("default auto uses the compiled kernel on this platform", {
+test_that("the default kernel uses the compiled kernel on this platform", {
   # Do not write the option here: this test is about the package default, so a
   # changed default must be able to fail it.
   withr::local_options(list(
@@ -2200,7 +2214,7 @@ test_that("default auto uses the compiled kernel on this platform", {
   )
   expect_gt(.cand_kernel_cpp_calls(), 0L)
   status <- .candidate_native_status()
-  expect_identical(status$requested, "auto")
+  expect_identical(status$requested, "cpp")
   expect_true(status$eligible)
   expect_true(status$batch_eligible)
   expect_identical(status$dispatch, "cpp_candidate")
@@ -2229,7 +2243,7 @@ test_that("assignment, top-k and rejection outcomes agree between kernel and R",
   .cand_kernel_reset()
   reference <- run("R")
   .cand_kernel_reset()
-  compiled <- run("auto")
+  compiled <- run("cpp")
   expect_gt(.cand_kernel_cpp_calls(), 0L)
   expect_identical(compiled$assignment, reference$assignment)
   expect_identical(compiled$topk, reference$topk)
@@ -2238,7 +2252,7 @@ test_that("assignment, top-k and rejection outcomes agree between kernel and R",
 })
 
 test_that("only a published batch is counted, once per row and once per batch", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   fixture <- .cb_fixture(3L, 2L, 4L)
@@ -2280,7 +2294,7 @@ test_that("only a published batch is counted, once per row and once per batch", 
 })
 
 test_that("a failed kernel call adds nothing to either counter", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   fixture <- .cb_fixture(3L, 2L, 2L)
@@ -2331,7 +2345,7 @@ test_that("the comparison notices one differing bit or one moved row", {
   ))
   # Axis misalignment: row `i` of a batch is candidate `i`, not state `i`.
   fixture <- .cb_fixture(4L, 1L, 2L, seed = 31337L)
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_reset()
   .cand_kernel_require()
   observed <- .cb_entry()(
@@ -2351,7 +2365,7 @@ test_that("the comparison notices one differing bit or one moved row", {
 })
 
 test_that("the whole ref_check agrees between the batch and per-candidate paths", {
-  .cand_kernel_local_auto()
+  .cand_kernel_local_cpp()
   .cand_kernel_require()
   fixture <- .cand_kernel_check_fixture()
   # One family with no registered parents also exercises the 0P search, whose
@@ -2389,7 +2403,7 @@ test_that("the whole ref_check agrees between the batch and per-candidate paths"
 # test after it. Read this one for the wrapper, not for PSOCK.
 test_that("the worker entry point runs its first batch in the kernel in this process", {
   withr::local_options(list(
-    sibswift.candidate_kernel = "auto",
+    sibswift.candidate_kernel = "cpp",
     sibswift.candidate_kernel_record = NULL,
     sibswift.candidate_batch = TRUE
   ))
@@ -2418,14 +2432,14 @@ test_that("the worker entry point runs its first batch in the kernel in this pro
   }
   job <- list(block = 1L, values = list(1L))
   result <- worker(
-    job, batch_once, jit, NULL, FALSE, list(kernel = "auto", record = NULL)
+    job, batch_once, jit, NULL, FALSE, list(kernel = "cpp", record = NULL)
   )
   expect_identical(result$value[[1L]],
                    list(rows = 2L, cpp = 2L, batch = 1L))
 })
 
 # At small scale and with real processes: two socket workers, each a separate
-# R session with its own PID. Worker one keeps the default `auto` and must run
+# R session with its own PID. Worker one keeps the default `cpp` and must run
 # the batch kernel. Worker two is explicitly set to `R` and must run no kernel
 # at all, with the same numbers. Neither worker can borrow a verdict from the
 # master or from the other: each makes its own decision in its own session.
@@ -2441,7 +2455,7 @@ test_that("two socket workers decide separately, one compiled and one pure R", {
   )
   withr::local_options(list(
     sibswift.parallel_backend = "psock",
-    sibswift.candidate_kernel = "auto",
+    sibswift.candidate_kernel = "cpp",
     sibswift.candidate_kernel_record = NULL,
     sibswift.candidate_batch = TRUE
   ))
@@ -2521,7 +2535,7 @@ test_that("two socket workers decide separately, one compiled and one pure R", {
   }
   environment(worker) <- baseenv()
   index <- list(
-    list(kernel = "auto"),
+    list(kernel = "cpp"),
     list(kernel = "R")
   )
   index <- lapply(index, function(job) {

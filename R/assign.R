@@ -165,12 +165,11 @@
 #'     new-cross and latent-parent matrix columns. It changes storage, not any
 #'     decision.
 #'
-#' @param backend Computation backend. `"auto"` (the default) requires the
-#'   compiled kernel; `"cpp"` explicitly requests the same kernel; and `"R"`
-#'   selects the pure-R numerical reference. If the required symbol is not
-#'   loaded, the package was compiled with relaxed floating-point settings
-#'   (for example `-ffast-math`), or the native build is otherwise unavailable,
-#'   both `"auto"` and `"cpp"` stop with a toolchain-oriented error. Component
+#' @param backend Computation backend. `"cpp"` (the default) requires the
+#'   compiled kernel and stops with a toolchain-oriented error when the required
+#'   symbol is not loaded, the package was compiled with relaxed floating-point
+#'   settings (for example `-ffast-math`), or the native build is otherwise
+#'   unavailable. `"R"` selects the pure-R numerical reference. Component
 #'   kernels such as the candidate and H3 options retain their own controls;
 #'   for a fully pure-R comparison, set them together:
 #'   `options(sibswift.candidate_kernel = "R",
@@ -279,7 +278,7 @@ assign_families <- function(genotype, parents = NULL, ref_sibs = NULL,
                             unknown_prior = NULL,
                             top_k = 5,
                             control = list(),
-                            backend = c("auto", "R", "cpp"),
+                            backend = c("cpp", "R"),
                             n_cores = 1L) {
   backend <- match.arg(backend)
   # Error messages from every component inside this call name the full pure-R

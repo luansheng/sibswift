@@ -2,11 +2,11 @@
 # Candidate-scoring C++ reduction dispatch
 #
 # The compiled entry points are ordinary R package native routines. The
-# default `"auto"` and explicit `"cpp"` paths require the symbol, a build
-# without relaxed floating-point settings, and the input contract; otherwise
-# they stop with a toolchain-oriented error. `"R"` is the explicit pure-R
-# reference. Ordinary scoring does not run numerical probes, inspect the shared
-# library path or metadata, or read floating-point control state.
+# default `"cpp"` path requires the symbol, a build without relaxed
+# floating-point settings, and the input contract; otherwise it stops with a
+# toolchain-oriented error. `"R"` is the explicit pure-R reference. Ordinary
+# scoring does not run numerical probes, inspect the shared library path or
+# metadata, or read floating-point control state.
 #
 # Numerical equivalence with the pure-R `colSums()` reference is verified in
 # testthat. Input shape, index range, address range, native symbol and native
@@ -45,9 +45,9 @@
 # option, the two native symbols, and the compile-time floating-point flag.
 # It never emits a message, touches the file system, or changes call counts.
 .cand_kernel_assess <- function() {
-  requested <- getOption(.pkg_opt("candidate_kernel"), "auto")
+  requested <- getOption(.pkg_opt("candidate_kernel"), "cpp")
   valid <- is.character(requested) && length(requested) == 1L &&
-    !is.na(requested) && requested %in% c("auto", "cpp", "R")
+    !is.na(requested) && requested %in% c("cpp", "R")
   if (!valid) {
     return(list(
       requested = requested,
@@ -64,7 +64,7 @@
   symbol_available <- .cand_kernel_symbol_loaded(FALSE)
   batch_symbol_available <- .cand_kernel_symbol_loaded(TRUE)
   compile_fp_safe <- .sibswift_compile_fp_safe()
-  if (identical(requested, "R")) {
+  if (isTRUE(requested == "R")) {
     return(list(
       requested = requested,
       valid_option = TRUE,
@@ -119,15 +119,15 @@
   )
 }
 
-# Dispatch decision. `"auto"` requires the safe native kernel; `"R"` is the
-# explicit pure-R reference; both `"auto"` and `"cpp"` stop with the concrete
-# reason when the symbol or safe build is unavailable.
+# Dispatch decision. `"cpp"` requires the safe native kernel and stops with the
+# concrete reason when the symbol or safe build is unavailable; `"R"` is the
+# explicit pure-R reference.
 .cand_kernel_admit <- function(batch = FALSE) {
   assessed <- .cand_kernel_assess()
   if (!isTRUE(assessed$valid_option)) {
     .cand_kernel_state$qualified <- FALSE
     cli::cli_abort(c(
-      "`sibswift.candidate_kernel` must be one of \"auto\", \"cpp\" or \"R\".",
+      "`sibswift.candidate_kernel` must be one of \"cpp\" or \"R\".",
       "x" = "It is {.val {assessed$requested}}."
     ))
   }
@@ -469,7 +469,7 @@
 .cand_batch_publish_ok <- function(out, n_batch, n_state, admitted) {
   if (is.null(out) || !is.list(out)) return(FALSE)
   if (!identical(
-    getOption(.pkg_opt("candidate_kernel"), "auto"), admitted$backend
+    getOption(.pkg_opt("candidate_kernel"), "cpp"), admitted$backend
   )) {
     return(FALSE)
   }

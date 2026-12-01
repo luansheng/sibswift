@@ -14,7 +14,7 @@ insufficient. A rejection is not evidence that an individual is unrelated.
 
 ## Installation
 
-The current version is the development version `0.5.0.9000`. Install it from
+The current version is `0.6.0`. Install it from
 GitHub, or replace the repository address with `"."` in a source checkout:
 
 ```r
@@ -271,11 +271,11 @@ semicolon-separated column in the CSV export.
 
 ## Practical guidance
 
-- Use `backend = "auto"` for ordinary analyses. Assignment and discovery take a
-  top-level `backend`; reconstruction uses `control$backend`. `"auto"` requires
-  the compiled native backend and stops with toolchain guidance when it is
-  unavailable; `"cpp"` makes the same request explicitly. Use `"R"` for the
-  pure-R numerical reference and for controlled comparisons. Component
+- Use `backend = "cpp"` (the default) for ordinary analyses. Assignment and
+  discovery take a top-level `backend`; reconstruction uses `control$backend`.
+  `"cpp"` requires the compiled native backend and stops with toolchain
+  guidance when it is unavailable. Use `"R"` for the pure-R numerical reference
+  and for controlled comparisons. Component
   kernels such as the candidate and H3 options retain their own R settings;
   for a fully uncompiled comparison, set them together:
   `options(sibswift.candidate_kernel = "R", sibswift.score_backend = "R",

@@ -174,8 +174,9 @@ table(fs$pairs$relation_status)
 `n_cores = 1L` is used in this vignette so the document builds serially. The
 function default is `n_cores = 2L`; any positive whole-number request is
 accepted. The actual number of workers is bounded by the closure tasks and the
-selected backend, and is 1 when there are no closure tasks. The `"auto"`
-backend uses fork on Unix except macOS and PSOCK on macOS and Windows; fork is
+selected backend, and is 1 when there are no closure tasks. With
+`options(sibswift.parallel_backend = "auto")` (the default), workers use fork
+on Unix except macOS and PSOCK on macOS and Windows; fork is
 unavailable on macOS because Accelerate can crash in a forked R child. The
 request and the actual number of worker processes are recorded separately in
 `params$n_cores_requested` and
@@ -313,17 +314,25 @@ family.
 
 ## Backend selection
 
-`control$backend` chooses the reconstruction kernels. `"auto"` (default)
+`control$backend` chooses the reconstruction kernels. `"cpp"` (the default)
 requires the native reduction, pair and split components, with their symbols
 loaded and the compile-time floating-point safety check passed. R/C++
 numerical parity is exercised in the package tests rather than by runtime
 admission probes. If any component is unavailable, the call stops and names
-every unavailable component; it does not substitute the pure-R reference.
-`"cpp"` has the same required-native contract. The component admission is the
-same for every `pairs` mode; even `pairs = "none"` requires the reduction, pair
-and split kernels under `"auto"` and `"cpp"`. `"R"` selects the pure-R reference
-for small inputs, portability and numerical comparison. A native computation
-error is reported without a late duplicate R computation.
+every unavailable component; it does not substitute the pure-R reference. The
+component admission is the same for every `pairs` mode; even `pairs = "none"`
+requires the reduction, pair and split kernels under `"cpp"`. `"R"` selects the
+pure-R reference for small inputs, portability and numerical comparison. A
+native computation error is reported without a late duplicate R computation.
+
+The compiled pair and split kernels also have an input contract that admission
+cannot check: at most 100000 markers, the default error grid and floor, and an
+individual count within the native pair layout. A whole-cohort input outside it
+does not abort. The affected component runs the pure-R reference, which can
+take orders of magnitude longer on panels beyond 100000 markers. The call warns
+once per component and records the reason in
+`params$native_status$components`, where that component's `dispatch` is `"R"`.
+Use `control = list(backend = "R")` to choose the pure-R path deliberately.
 
 The exact R 4.5.3/svn 89597 + GCC 13.3 + glibc 2.39 profile is the certified
 reproduction profile for formal benchmarks and is diagnostic only. An explicit
@@ -354,7 +363,8 @@ pre-cap, retained, added and uncovered counts.
 candidates. Pair scoring uses up to this many OpenMP threads when supported;
 non-OpenMP builds, the pure-R backend and worker processes use one thread.
 `params$fs_pair_threads` records the resolved pair-scoring count. Other stages
-remain serial. The `"auto"` backend uses fork on Unix except macOS and PSOCK on
+remain serial. `options(sibswift.parallel_backend = "auto")` (the default) uses
+fork on Unix except macOS and PSOCK on
 macOS and Windows. An explicit fork request on macOS errors before core work
 because Accelerate can crash in a forked R child. A nested worker request also
 errors before core work. Any positive whole-number request is accepted; the

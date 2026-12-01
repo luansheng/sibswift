@@ -57,21 +57,26 @@ membership, family tables, diagnostics or internal pair scoring.}
 positive whole-number user cap; default none), \code{working_bytes} (optional
 \code{Inf} or positive whole number of bytes; default \code{Inf}, no fixed budget),
 \code{search} (\code{"unscreened"} or \code{"screened"}), and
-\code{backend} (\code{"auto"}, \code{"cpp"} or \code{"R"}, default \code{"auto"}).
-\code{backend = "auto"} requires the native reduction, pair and split kernels.
+\code{backend} (\code{"cpp"} or \code{"R"}, default \code{"cpp"}).
+\code{backend = "cpp"} requires the native reduction, pair and split kernels.
 When any symbol is unavailable or the compile-time floating-point safety
 check fails, the call stops and names every unavailable component; it does
-not substitute the pure-R reference. \code{backend = "cpp"} has the same
-required-native contract and gives the same toolchain-oriented error.
+not substitute the pure-R reference.
 \code{backend = "R"} selects the pure-R reference for small inputs, portability
 and numerical comparison. After a native computation error no late
 duplicate R computation is attempted, including for a working-memory
 refusal or hit-count overflow. The component admission is the same for
 every \code{pairs} mode; even \code{pairs = "none"} requires the reduction, pair and
-split kernels under \code{"auto"} and \code{"cpp"}, because the internal
-pair-scoring contract is unchanged. A documented input-contract fallback
-may still use R for that component after native admission; this is not a
-missing-symbol or unsafe-build fallback.
+split kernels under \code{"cpp"}, because the internal pair-scoring contract is
+unchanged. Admission cannot see the real input size, so the compiled pair
+and split kernels also enforce an input contract: at most 100000 markers,
+the default error grid and floor, and (pair) an individual count within
+the native layout. A whole-cohort input outside it is not aborted: that
+component runs the pure-R reference, which can take orders of magnitude
+longer on large cohorts. The call warns once per component and records
+the reason in \code{params$native_status$components}; this is not a
+missing-symbol or unsafe-build fallback. Use \code{backend = "R"} to select the
+pure-R path explicitly.
 \code{max_individuals} is an optional user ceiling, not evidence that the
 ceiling has been validated; when omitted, only the R matrix and native
 integer layout limits apply. \code{working_bytes} optionally bounds the
@@ -117,8 +122,9 @@ scoring uses up to this many OpenMP threads when supported; non-OpenMP
 builds, the pure-R backend and worker processes use one thread. The actual
 closure worker count is bounded by available candidates and the selected
 parallel backend; with no closure tasks the recorded actual count is 1.
-Other stages remain serial. The \code{"auto"} backend uses fork on Unix except
-macOS and PSOCK on macOS and Windows. Fork is unavailable on macOS because
+Other stages remain serial. \code{options(sibswift.parallel_backend = "auto")}
+(the default) uses fork on Unix except macOS and PSOCK on macOS and
+Windows. Fork is unavailable on macOS because
 Accelerate can crash in a forked child; explicitly requesting it there
 errors before core work. Nested worker requests also error. Each call
 records its own actual maximum.}
@@ -175,7 +181,9 @@ the requested and dispatch backends, the status reason, the certified
 reproduction-profile result (diagnostic only), the legacy \code{warning}
 field (NULL under the required-native contract), the compile-time
 floating-point safety flag, each component's eligibility,
-reason and dispatch, and the actual call counts. It does not expose
+reason, dispatch (\code{"R"} when the component fell back to R without a
+native call), the actual call counts and the first input-contract
+\code{fallback} reason (\code{NA} when none occurred). It does not expose
 runtime numerical-probe verdicts. \code{capacity} records the
 requested individuals/markers/output mode, effective individual bound
 (the R integer maximum when no user cap is supplied), optional byte
@@ -200,7 +208,7 @@ Infer anonymous full-sib families and block-inferred, direction-independent
 shared-parent groups from same-generation offspring genotypes without
 registered parents or reference families. The R reference likelihood and
 minimum description length
-search are unchanged. The default \code{"auto"} backend requires the native
+search are unchanged. The default \code{"cpp"} backend requires the native
 reduction, whole-cohort pair lookup and exact split kernels; a missing
 symbol or unsafe build stops the call with toolchain guidance. The explicit
 \code{"R"} backend selects the pure-R reference path.

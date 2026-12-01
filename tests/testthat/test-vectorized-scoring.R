@@ -462,10 +462,10 @@ test_that("paternal scoring backend R and cpp agree bit for bit (and the compari
   expect_identical(is.na(res_cpp), is.na(res_r))
 })
 
-test_that("auto and cpp error when the kernel is unavailable; R remains", {
-  # The three branches of `.score_backend()`. Use a kernel name that
-  # certainly does not exist, so the test does not depend on whether this
-  # installation compiled the kernel.
+test_that("cpp errors when the kernel is unavailable; R remains", {
+  # Both branches of `.score_backend()`. Use a kernel name that certainly
+  # does not exist, so the test does not depend on whether this installation
+  # compiled the kernel.
   backend_of <- getFromNamespace(".score_backend", test_pkg_name())
   missing_kernel <- "missing_kernel_cpp"
 
@@ -473,8 +473,22 @@ test_that("auto and cpp error when the kernel is unavailable; R remains", {
   on.exit(options(old), add = TRUE)
   expect_error(backend_of(missing_kernel), "symbol is not loaded")
 
-  options(sibswift.score_backend = "auto")
-  expect_error(backend_of(missing_kernel), "symbol is not loaded")
   options(sibswift.score_backend = "R")
   expect_identical(backend_of(missing_kernel), "R")
+})
+
+test_that("score backend rejects auto and treats a named R request as R", {
+  backend_of <- getFromNamespace(".score_backend", test_pkg_name())
+  admit_option <- getFromNamespace(
+    ".native_fp_admit_score_option", test_pkg_name()
+  )
+  missing_kernel <- "missing_kernel_cpp"
+
+  withr::local_options(sibswift.score_backend = "auto")
+  expect_error(backend_of(missing_kernel), "must be one of")
+  expect_error(admit_option("scoring"), "must be one of")
+
+  withr::local_options(sibswift.score_backend = c(backend = "R"))
+  expect_identical(backend_of(missing_kernel), "R")
+  expect_true(admit_option("scoring"))
 })

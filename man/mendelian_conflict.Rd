@@ -4,12 +4,7 @@
 \alias{mendelian_conflict}
 \title{Compute Mendelian conflict rate}
 \usage{
-mendelian_conflict(
-  genotype,
-  parents,
-  test_ids = NULL,
-  backend = c("auto", "R", "cpp")
-)
+mendelian_conflict(genotype, parents, test_ids = NULL, backend = c("cpp", "R"))
 }
 \arguments{
 \item{genotype}{Numeric matrix (individuals x SNPs), dosage 0/1/2/NA.}
@@ -21,12 +16,11 @@ a named list of families with \code{sire_geno} and \code{dam_geno}).}
 all non-parent individuals in genotype are used. Supplied IDs must be
 non-missing and unique.}
 
-\item{backend}{Computation backend. \code{"auto"} (the default) requires the
-compiled kernel; \code{"cpp"} explicitly requests the same kernel; and \code{"R"}
-selects the pure-R numerical reference. If the required symbol is not
-loaded, the package was compiled with relaxed floating-point settings
-(for example \code{-ffast-math}), or the native build is otherwise unavailable,
-both \code{"auto"} and \code{"cpp"} stop with a toolchain-oriented error.}
+\item{backend}{Computation backend. \code{"cpp"} (the default) requires the
+compiled kernel and stops with a toolchain-oriented error when the required
+symbol is not loaded, the package was compiled with relaxed floating-point
+settings (for example \code{-ffast-math}), or the native build is otherwise
+unavailable. \code{"R"} selects the pure-R numerical reference.}
 }
 \value{
 A numeric matrix of dimension (n_test x n_families) with

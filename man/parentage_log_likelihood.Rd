@@ -10,7 +10,7 @@ parentage_log_likelihood(
   test_ids = NULL,
   error_rate = 0.001,
   population_af = NULL,
-  backend = c("auto", "R", "cpp")
+  backend = c("cpp", "R")
 )
 }
 \arguments{
@@ -36,12 +36,11 @@ the call stops and requires \code{population_af}. Supplying \code{population_af}
 preferred when the reference sample is small or related. After QC, subset
 by retained marker names.}
 
-\item{backend}{Computation backend. \code{"auto"} (the default) requires the
-compiled kernel; \code{"cpp"} explicitly requests the same kernel; and \code{"R"}
-selects the pure-R numerical reference. If the required symbol is not
-loaded, the package was compiled with relaxed floating-point settings
-(for example \code{-ffast-math}), or the native build is otherwise unavailable,
-both \code{"auto"} and \code{"cpp"} stop with a toolchain-oriented error.}
+\item{backend}{Computation backend. \code{"cpp"} (the default) requires the
+compiled kernel and stops with a toolchain-oriented error when the required
+symbol is not loaded, the package was compiled with relaxed floating-point
+settings (for example \code{-ffast-math}), or the native build is otherwise
+unavailable. \code{"R"} selects the pure-R numerical reference.}
 }
 \value{
 A numeric matrix of log-likelihoods. Attributes

@@ -414,10 +414,10 @@ test_that("the scoring backend is decided in this session and read back in the w
       resolved = getFromNamespace(".score_backend", pkg)(
         "score_tests_block_cpp"
       ),
-      local = as.character(getOption("sibswift.score_backend", "auto"))
+      local = as.character(getOption("sibswift.score_backend", "cpp"))
     )
   }
-  for (choice in c("R", "cpp", "auto")) {
+  for (choice in c("R", "cpp")) {
     withr::local_options(sibswift.score_backend = choice)
     got <- .parallel_map(1:2, read_back, lanes)
     expect_identical(
@@ -429,7 +429,7 @@ test_that("the scoring backend is decided in this session and read back in the w
     # dispatch, which is the line this test is about.
     expect_identical(
       vapply(got, function(x) x[["local"]], character(1)),
-      rep("auto", 2L)
+      rep("cpp", 2L)
     )
   }
   withr::local_options(sibswift.score_backend = "R")
@@ -457,7 +457,7 @@ test_that("the pure-R scoring path crosses a socket with its missing values inta
 
   # What keeps this call on the per-individual path is the argument below, not
   # `sibswift.score_backend`: that option picks the kernel *inside* a piece, and
-  # with the compiled kernel installed the "auto" default would take the whole
+  # with the compiled kernel installed the "cpp" default would take the whole
   # matrix down the other road and never enter `.score_tests()` -- the
   # stage under test. Standing in for the compiled entry makes that reroute
   # loud instead of leaving a test that passes without covering what it names.

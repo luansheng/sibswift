@@ -102,7 +102,7 @@
 
 .parent_po_matrix <- function(genotype, sire_ids, dam_ids, test_ids,
                                    error_rate, population_af,
-                                   backend = c("auto", "R", "cpp"),
+                                   backend = c("cpp", "R"),
                                    n_cores = 1L,
                                    reserved = character()) {
   backend <- match.arg(backend)
@@ -311,7 +311,7 @@
 # source (the same one the formal kernel uses).
 .x_screen <- function(genotype, sire_ids, dam_ids, test_ids,
                            error_rate, population_af,
-                           backend = c("auto", "R", "cpp"),
+                           backend = c("cpp", "R"),
                            n_cores = 1L,
                            settings = .x_screen_settings(),
                            reserved = character()) {
@@ -595,18 +595,13 @@
   )
 }
 
-.x_scan_backend <- function(backend = c("auto", "R", "cpp")) {
+.x_scan_backend <- function(backend = c("cpp", "R")) {
   backend <- match.arg(backend)
   .native_fp_admit(backend, "registered-cross scan")
-  available <- .native_kernel_available(
+  .native_kernel_available(
     "family_predictive_scores_cpp", backend, "registered-cross scan"
   )
-  if (backend == "cpp" && !available) {
-    cli::cli_abort(
-      "The compiled registered-cross backend is not available in this installation."
-    )
-  }
-  if (backend == "cpp" || (backend == "auto" && available)) "cpp" else "R"
+  if (backend == "cpp") "cpp" else "R"
 }
 
 # Score every task with the frozen formal kernel. Each test individual is
@@ -614,7 +609,7 @@
 # that test's own pair list by the block budget. No cell outside the task table
 # is computed, so the cost is sum_i |Gamma_i| rather than N_t x |union Gamma_i|.
 .x_score_tasks <- function(genotype, tasks, error_rate, population_af,
-                                backend = c("auto", "R", "cpp"),
+                                backend = c("cpp", "R"),
                                 cross_block_bytes = NULL,
                                 skip_conflict = FALSE,
                                 n_cores = 1L) {
@@ -1411,7 +1406,7 @@
 # certified.
 .x_sparse_scan <- function(genotype, sire_ids, dam_ids, test_ids,
                                 error_rate, population_af,
-                                backend = c("auto", "R", "cpp"),
+                                backend = c("cpp", "R"),
                                 n_cores = 1L,
                                 settings = .x_screen_settings(),
                                 verify_settings = .x_verify_settings(),

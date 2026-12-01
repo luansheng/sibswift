@@ -98,12 +98,11 @@ classify_assignment_mode <- function(genotype = NULL, parents = NULL, ref_sibs =
 #'   the call stops and requires `population_af`. Supplying `population_af` is
 #'   preferred when the reference sample is small or related. After QC, subset
 #'   by retained marker names.
-#' @param backend Computation backend. `"auto"` (the default) requires the
-#'   compiled kernel; `"cpp"` explicitly requests the same kernel; and `"R"`
-#'   selects the pure-R numerical reference. If the required symbol is not
-#'   loaded, the package was compiled with relaxed floating-point settings
-#'   (for example `-ffast-math`), or the native build is otherwise unavailable,
-#'   both `"auto"` and `"cpp"` stop with a toolchain-oriented error.
+#' @param backend Computation backend. `"cpp"` (the default) requires the
+#'   compiled kernel and stops with a toolchain-oriented error when the required
+#'   symbol is not loaded, the package was compiled with relaxed floating-point
+#'   settings (for example `-ffast-math`), or the native build is otherwise
+#'   unavailable. `"R"` selects the pure-R numerical reference.
 #' @return A numeric matrix of log-likelihoods. Attributes
 #'   `effective_marker_count` and `parent_mode` store the number of markers used
 #'   and the family-level mode.
@@ -116,7 +115,7 @@ classify_assignment_mode <- function(genotype = NULL, parents = NULL, ref_sibs =
 parentage_log_likelihood <- function(genotype, parents, test_ids = NULL,
                                    error_rate = 0.001,
                                    population_af = NULL,
-                                   backend = c("auto", "R", "cpp")) {
+                                   backend = c("cpp", "R")) {
   backend <- match.arg(backend)
   .native_fp_admit(backend, "parent likelihood")
   .validate_genotype_matrix(genotype)
@@ -158,13 +157,8 @@ parentage_log_likelihood <- function(genotype, parents, test_ids = NULL,
   population_af <- .prepare_background(genotype, test_ids, population_af)$population_af
 
   family_ids <- names(parent_entries)
-  compiled_available <- .native_kernel_available(
-    "parent_likelihood_cpp", backend, "parent likelihood"
-  )
-  if (backend == "cpp" && !compiled_available) {
-    cli::cli_abort("The compiled parent-likelihood backend is not available in this installation.")
-  }
-  if (backend == "cpp" || (backend == "auto" && compiled_available)) {
+  .native_kernel_available("parent_likelihood_cpp", backend, "parent likelihood")
+  if (backend == "cpp") {
     return(.parent_likelihood_cpp(
       genotype,
       parent_entries,
@@ -226,9 +220,9 @@ parentage_log_likelihood <- function(genotype, parents, test_ids = NULL,
 #' @return Data frame with top-1/top-2 families, score gap, background score,
 #'   and known-vs-unknown log-likelihood ratio.
 #' @details Top-k ranking follows `options(sibswift.score_backend = )`.
-#'   `"auto"` and `"cpp"` require the compiled top-k kernel; `"R"` selects the
-#'   pure-R ranking. A missing symbol or unsafe build stops under the required
-#'   settings instead of falling back to R.
+#'   `"cpp"` (the default) requires the compiled top-k kernel; `"R"` selects the
+#'   pure-R ranking. A missing symbol or unsafe build stops instead of falling
+#'   back to R.
 #' @family assignment
 #' @examples
 #' scores <- matrix(

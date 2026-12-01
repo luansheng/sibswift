@@ -86,13 +86,10 @@
 }
 
 .fs_pair_fallback <- function(kern, idx, reason) {
-  if (.fs_cpp_required()) {
-    cli::cli_abort(c(
-      "Native pair scoring is required by `control$backend = \"cpp\"` but this call cannot use it.",
-      "x" = paste0("Reason: ", reason, "."),
-      "i" = "Use `control$backend = \"R\"` for the pure-R reference path."
-    ))
-  }
+  # A subset lookup is pure R by design, and a scope that did not admit the
+  # pair kernel (`"R"`) never asked for it. Only a whole-cohort request that
+  # native admission accepted but the input contract refused is reported.
+  if (is.null(idx) && .fs_pair_admitted()) .fs_note_fallback("pair", reason) # nolint: object_usage_linter.
   .fs_pair_matrices(kern, idx)
 }
 
@@ -105,7 +102,7 @@
   }
   all(c(
     identical(dim(codes), c(as.integer(n), as.integer(m))),
-    m >= 1L, m <= 100000L, isFALSE(anyNA(codes)),
+    m >= 1L, m <= .fs_native_max_markers, isFALSE(anyNA(codes)), # nolint: object_usage_linter.
     all(codes >= 1L & codes <= 4L)
   ))
 }
@@ -154,12 +151,16 @@
   }
   layout <- .fs_pair_layout(n, max_individuals)
   if (is.null(layout)) {
-    return(.fs_pair_fallback(kern, idx, "individual count outside the native pair layout"))
+    return(.fs_pair_fallback(
+      kern, idx, "individual count outside the native pair layout"
+    ))
   }
   valid <- .fs_pair_codes_valid(codes, n, m) &&
     .fs_pair_kern_valid(kern, m)
   if (!isTRUE(valid)) {
-    return(.fs_pair_fallback(kern, idx, "invalid pair input fields"))
+    return(.fs_pair_fallback(
+      kern, idx, .fs_fallback_reason(kern, "invalid pair input fields") # nolint: object_usage_linter.
+    ))
   }
   tab <- .fs_pair_prepare(kern, layout)
   threads <- if (.parallel_worker_active() || is.null(kern$fs_pair_threads)) {

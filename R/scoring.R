@@ -14,12 +14,11 @@
 #' @param test_ids Character vector of individual IDs to test. If NULL,
 #'   all non-parent individuals in genotype are used. Supplied IDs must be
 #'   non-missing and unique.
-#' @param backend Computation backend. `"auto"` (the default) requires the
-#'   compiled kernel; `"cpp"` explicitly requests the same kernel; and `"R"`
-#'   selects the pure-R numerical reference. If the required symbol is not
-#'   loaded, the package was compiled with relaxed floating-point settings
-#'   (for example `-ffast-math`), or the native build is otherwise unavailable,
-#'   both `"auto"` and `"cpp"` stop with a toolchain-oriented error.
+#' @param backend Computation backend. `"cpp"` (the default) requires the
+#'   compiled kernel and stops with a toolchain-oriented error when the required
+#'   symbol is not loaded, the package was compiled with relaxed floating-point
+#'   settings (for example `-ffast-math`), or the native build is otherwise
+#'   unavailable. `"R"` selects the pure-R numerical reference.
 #' @return A numeric matrix of dimension (n_test x n_families) with
 #'   Mendelian conflict rates in \code{[0, 1]}. Attribute
 #'   `effective_marker_count` records the number of comparable trio markers.
@@ -33,7 +32,7 @@
 #' unlink(tmp)
 #' @export
 mendelian_conflict <- function(genotype, parents, test_ids = NULL,
-                               backend = c("auto", "R", "cpp")) {
+                               backend = c("cpp", "R")) {
   backend <- match.arg(backend)
   .native_fp_admit(backend, "Mendelian-conflict")
   .validate_genotype_matrix(genotype)
@@ -52,7 +51,7 @@ mendelian_conflict <- function(genotype, parents, test_ids = NULL,
 # alignment checked the same fields twice.
 .conflict_prepared <- function(
     genotype, parents, test_ids = NULL,
-    backend = c("auto", "R", "cpp")) {
+    backend = c("cpp", "R")) {
   checkmate::assert_character(
     test_ids,
     any.missing = FALSE,
@@ -81,13 +80,8 @@ mendelian_conflict <- function(genotype, parents, test_ids = NULL,
   test_geno <- genotype[test_ids, , drop = FALSE]
   n_test <- nrow(test_geno)
   n_fam <- length(parents)
-  compiled_available <- .native_kernel_available(
-    "mendelian_conflict_cpp", backend, "Mendelian-conflict"
-  )
-  if (backend == "cpp" && !compiled_available) {
-    cli::cli_abort("The compiled Mendelian-conflict backend is not available in this installation.")
-  }
-  if (backend == "cpp" || (backend == "auto" && compiled_available)) {
+  .native_kernel_available("mendelian_conflict_cpp", backend, "Mendelian-conflict")
+  if (backend == "cpp") {
     observed <- .mendelian_conflict_cpp(
       test_geno,
       .parent_matrix(parents, "sire_geno", genotype),
@@ -216,12 +210,11 @@ mendelian_conflict <- function(genotype, parents, test_ids = NULL,
 #' @param top_r Number of best-matching reference siblings to aggregate per
 #'   family. Defaults to 3 and is automatically capped at the number of
 #'   available reference siblings.
-#' @param backend Computation backend. `"auto"` (the default) requires the
-#'   compiled kernel; `"cpp"` explicitly requests the same kernel; and `"R"`
-#'   selects the pure-R numerical reference. If the required symbol is not
-#'   loaded, the package was compiled with relaxed floating-point settings
-#'   (for example `-ffast-math`), or the native build is otherwise unavailable,
-#'   both `"auto"` and `"cpp"` stop with a toolchain-oriented error.
+#' @param backend Computation backend. `"cpp"` (the default) requires the
+#'   compiled kernel and stops with a toolchain-oriented error when the required
+#'   symbol is not loaded, the package was compiled with relaxed floating-point
+#'   settings (for example `-ffast-math`), or the native build is otherwise
+#'   unavailable. `"R"` selects the pure-R numerical reference.
 #' @return A numeric matrix (n_test x n_families) of IBS similarities in
 #'   `[0, 1]`. Rows are named by `test_ids`; columns by family ID.
 #' @family scoring
@@ -242,7 +235,7 @@ mendelian_conflict <- function(genotype, parents, test_ids = NULL,
 ref_sib_ibs <- function(genotype, ref_sibs, test_ids,
                         method = "ibs",
                         top_r = 3L,
-                        backend = c("auto", "R", "cpp")) {
+                        backend = c("cpp", "R")) {
   backend <- match.arg(backend)
   .native_fp_admit(backend, "reference-sibling IBS")
   .validate_genotype_matrix(genotype)
@@ -266,13 +259,8 @@ ref_sib_ibs <- function(genotype, ref_sibs, test_ids,
       "x" = "Missing: {.val {utils::head(missing_test, 5)}}"
     ))
   }
-  compiled_available <- .native_kernel_available(
-    "ref_sib_ibs_cpp", backend, "reference-sibling IBS"
-  )
-  if (backend == "cpp" && !compiled_available) {
-    cli::cli_abort("The compiled reference-sibling IBS backend is not available in this installation.")
-  }
-  if (backend == "cpp" || (backend == "auto" && compiled_available)) {
+  .native_kernel_available("ref_sib_ibs_cpp", backend, "reference-sibling IBS")
+  if (backend == "cpp") {
     return(.ref_sib_ibs_cpp(genotype, ref_sibs, test_ids, top_r))
   }
 
