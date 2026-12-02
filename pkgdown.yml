@@ -1,0 +1,15 @@
+pandoc: 3.8.3
+pkgdown: 2.2.1
+pkgdown_sha: ~
+articles:
+  candidate-parents-and-sparse-families: candidate-parents-and-sparse-families.html
+  getting-started: getting-started.html
+  offspring-only-reconstruction: offspring-only-reconstruction.html
+  parent-pair-discovery: parent-pair-discovery.html
+  pedigree-export: pedigree-export.html
+  performance-and-reuse: performance-and-reuse.html
+  reference-check-and-assignment: reference-check-and-assignment.html
+last_built: 2026-12-02T23:04Z
+urls:
+  reference: https://luansheng.github.io/sibswift/reference
+  article: https://luansheng.github.io/sibswift/articles
