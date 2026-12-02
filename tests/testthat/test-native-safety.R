@@ -320,6 +320,10 @@ test_that("block scoring rejects inconsistent direct dimensions", {
 }
 
 test_that("native kernels service genuine interrupts in subprocesses", {
+  # The fork/SIGINT probes kill a child while covr's tracer is writing its
+  # counter file, leaving a corrupt trace that breaks the coverage merge.
+  # The probe still runs in full under R CMD check and normal test runs.
+  skip_on_covr()
   skip_if(.Platform$OS.type != "unix", "fork-based probes need a Unix-alike")
   withr::local_envvar(
     OPENBLAS_NUM_THREADS = "1", OMP_NUM_THREADS = "1",
