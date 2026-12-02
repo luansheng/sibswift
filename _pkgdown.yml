@@ -17,6 +17,8 @@ reference:
       - assign_families
       - classify_assignment_mode
       - discover_parent_pairs
+      - print.sibswift_parent_pair_discovery
+      - summary.sibswift_parent_pair_discovery
       - print.sibswift_preflight
       - print.sibswift_reference_check
       - print.sibswift_result
