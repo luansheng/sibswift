@@ -383,6 +383,17 @@ pair ordering and status columns before the result leaves the fitting call.
 `write_result_tables()` writes the public tables to UTF-8 CSV with overwrite
 protection and empty-table headers.
 
+`as_pedigree(fit)` converts accepted FS groups to an individual-level table with
+short deterministic anonymous parent slots such as `P000001` and `P000002`.
+IDs use a six-digit sequence and never exceed 15 characters. When combining
+separate analyses, give each batch a different short `prefix`, such as `"A"` or
+`"B"`; this optional argument is not needed for a single analysis. HS group IDs
+and statuses are retained as source fields, but HS blocks are not expanded into
+shared parents. Anonymous parent roles are `UNKNOWN`, so these role-neutral
+slots must not be passed directly to software that infers sex from Sire and Dam
+columns. See `vignette("pedigree-export", package = "sibswift")` for the common
+contract and missing-parent encoding.
+
 ## Computational limits and batching
 
 The function has no fixed cohort cap beyond R's matrix and native integer
@@ -423,8 +434,11 @@ package does not provide a cross-batch group-merge function.
 
 ## What this analysis does not provide
 
-- Registered family IDs or a pedigree.
+- Registered family IDs, observed parent identities or a confirmed pedigree.
+  `as_pedigree()` supplies only an anonymous FS core-pedigree view.
 - Sire or dam identities, or a parent direction for a shared-parent group.
+- An expanded shared-parent pedigree from HS blocks; HS remains source-group
+  evidence in the individual pedigree table.
 - An independently confirmed half-sib pair: HS rows are inferred from accepted
   blocks and can be transitive or unsupported at pair level.
 - A complete half-sib network for many-to-many crossing, or a guarantee that

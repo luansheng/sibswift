@@ -8,8 +8,9 @@
 #' @return A data frame with columns `result_class`, `table`, `column`, `type`,
 #'   `description` and `na_meaning`.
 #' @details The dictionary covers assignment (`sibswift_result`),
-#'   offspring-only reconstruction (`sibswift_fs_reconstruction`) and candidate
-#'   parent-pair discovery (`sibswift_parent_pair_discovery`) tables. It does
+#'   offspring-only reconstruction (`sibswift_fs_reconstruction`), candidate
+#'   parent-pair discovery (`sibswift_parent_pair_discovery`) and individual
+#'   pedigree (`sibswift_pedigree`) tables. It does
 #'   not list columns removed from the public contract, such as the duplicate
 #'   conditional log Bayes-factor columns. Log Bayes factors, ranking scores,
 #'   log prior odds and log likelihoods are in natural-log units (nats);
@@ -199,9 +200,96 @@ result_dictionary <- function() {
         "n_cores_requested", "n_cores"
       ),
       .discovery_run_descriptions()
+    ),
+    .dictionary_rows(
+      "sibswift_pedigree", "individual_pedigree",
+      c(
+        .pedigree_core_columns, # nolint: object_usage_linter. # Shared pedigree contract.
+        .pedigree_recon_columns, # nolint: object_usage_linter. # Shared pedigree contract.
+        .pedigree_reference_columns # nolint: object_usage_linter. # Shared pedigree contract.
+      ),
+      .pedigree_dict_text()
     )
   )
   do.call(rbind, rows)
+}
+
+.pedigree_dict_text <- function() {
+  c(
+    individual_id = "Individual identifier in source-result order; unique within the pedigree object.",
+    parent1_id = paste0(
+      "First parent ID. For typed parents this is the sire; for reconstruction it is a role-neutral ",
+      "anonymous slot. NA means no supported parent, not an unobserved parent inferred by the model."
+    ),
+    parent2_id = paste0(
+      "Second parent ID. For typed parents this is the dam; for reconstruction it is a role-neutral ",
+      "anonymous slot. NA means no supported parent, not an unobserved parent inferred by the model."
+    ),
+    parent1_role = "Role of parent1: SIRE, DAM or UNKNOWN; NA exactly when parent1_id is missing.",
+    parent2_role = "Role of parent2: SIRE, DAM or UNKNOWN; NA exactly when parent2_id is missing.",
+    source_group_id = paste0(
+      "Source-native group key: an FS group, candidate-pair key or registered family ID according to ",
+      "pedigree_source. It is not a universal registered family ID."
+    ),
+    pedigree_source = paste0(
+      "Relationship source: RECONSTRUCTED for anonymous FS parents, CANDIDATE for explicitly exported ",
+      "discovery candidates, or REGISTERED for original reference records."
+    ),
+    evidence_status = paste0(
+      "Source-native evidence category: FS/NOT_ASSERTED/UNRESOLVED for reconstruction, ",
+      "CANDIDATE/UNCERTAIN for discovery, or ORIGINAL_RECORD for registered relationships."
+    ),
+    fs_status = "Original model-accepted full-sib membership status; FS is not pedigree confirmation.",
+    hs_status = "Original block-inferred shared-parent status; HS is not expanded into pedigree parent links.",
+    source_hs_group_id = paste0(
+      "Original block-inferred shared-parent group ID. This preserves HS provenance without claiming a ",
+      "unique shared-parent pedigree."
+    ),
+    audit_scope = paste0(
+      "ORIGINAL_AUDIT when audit fields describe the original map; ORIGINAL_RELATIONSHIPS_ONLY after ",
+      "permutation, when effective-map conclusions are withheld."
+    ),
+    ref_sib_status = paste0(
+      "Reference-sibling audit status for the original individual and family; NA when the effective-map ",
+      "audit cannot describe the original relationship."
+    ),
+    parent_record_status = paste0(
+      "Registered-parent audit status for the original family; NA when the effective-map audit cannot ",
+      "describe the original relationship. It is not proof of parentage or non-parentage."
+    ),
+    family_check_status = paste0(
+      "Registered-family check status for the original family; NA when the effective-map audit cannot ",
+      "describe the original relationship."
+    ),
+    assignment_ready = paste0(
+      "Original-map eligibility to carry an assignment label, not genetic confirmation; NA after ",
+      "permutation because the effective-map verdict is not attached to original relationships."
+    )
+  )
+}
+
+.pedigree_dictionary_na <- function(column) {
+  if (column %in% c("parent1_id", "parent2_id")) {
+    return(paste0(
+      "NA in the R object and 0 in the parent columns of individual_pedigree.csv. It means no supported ",
+      "parent link, not an inferred unobserved parent or proof of a founder."
+    ))
+  }
+  if (column %in% c("parent1_role", "parent2_role")) {
+    return("NA exactly when the corresponding parent ID is missing; UNKNOWN is used for an anonymous parent slot.")
+  }
+  if (column %in% c("source_group_id", "source_hs_group_id")) {
+    return("NA when the individual has no source group of this kind; an empty string is not a group identifier.")
+  }
+  if (column %in% c(
+    "ref_sib_status", "parent_record_status", "family_check_status", "assignment_ready"
+  )) {
+    return(paste0(
+      "NA when no original-map audit conclusion is available, including the original-relationships-only ",
+      "view after permutation."
+    ))
+  }
+  NULL
 }
 
 .dictionary_rows <- function(result_class, table, columns, descriptions) {
@@ -392,6 +480,12 @@ result_dictionary <- function() {
     background_model_id = "character", calibration_id = "character",
     route_used = "character", route_fallback = "logical",
     candidate_id = "character", sire_id = "character", dam_id = "character",
+    parent1_id = "character", parent2_id = "character",
+    parent1_role = "character", parent2_role = "character",
+    source_group_id = "character", source_hs_group_id = "character",
+    pedigree_source = "character", evidence_status = "character",
+    audit_scope = "character", ref_sib_status = "character",
+    parent_record_status = "character", family_check_status = "character",
     candidate_reference_class = "character",
     discovery_status = "character", clean_new_mating_candidate = "logical",
     search_status = "character", conflict_rate = "numeric",
@@ -459,6 +553,10 @@ result_dictionary <- function() {
 }
 
 .dictionary_na <- function(column) {
+  pedigree_na <- .pedigree_dictionary_na(column)
+  if (!is.null(pedigree_na)) {
+    return(pedigree_na)
+  }
   discovery_na <- .discovery_dictionary_na(column)
   if (!is.null(discovery_na)) {
     return(discovery_na)

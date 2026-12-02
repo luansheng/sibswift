@@ -1,11 +1,12 @@
 #' Write sibswift results to CSV
 #'
 #' Write the public tables of an assignment result, an offspring-only
-#' reconstruction result or a candidate parent-pair discovery result to a
-#' directory of CSV files. The result is validated before any file is written.
+#' reconstruction result, a candidate parent-pair discovery result or an
+#' individual pedigree to a directory of CSV files. The result is validated
+#' before any file is written.
 #'
-#' @param x A `sibswift_result`, `sibswift_fs_reconstruction` or
-#'   `sibswift_parent_pair_discovery` object.
+#' @param x A `sibswift_result`, `sibswift_fs_reconstruction`,
+#'   `sibswift_parent_pair_discovery` or `sibswift_pedigree` object.
 #' @param directory A new or existing directory. The directory is created when
 #'   it does not exist; its parent must exist.
 #' @param overwrite Logical. If `FALSE` (default), any existing target file
@@ -22,12 +23,16 @@
 #'   results write `discovery.csv`, `top_candidates.csv`, `candidate_pairs.csv`,
 #'   `rejection_reasons.csv` and `run_summary.csv`; the candidate-pair export
 #'   flattens `supporting_individual_ids` from the result object's list column
-#'   to a semicolon-separated character column. All export tables are checked
-#'   for a common flat-table contract before any file is written; a table-level
-#'   failure therefore leaves no earlier CSV behind. Empty tables are written
-#'   with their header so a script can read every expected file. Matrices and
-#'   nested diagnostics stay in the R object; they are not expanded into wide
-#'   CSV tables.
+#'   to a semicolon-separated character column. Pedigree results write only
+#'   `individual_pedigree.csv`. Their two parent ID columns use `0` for missing
+#'   parents in CSV, while other missing fields keep the standard empty CSV
+#'   representation. The R pedigree object continues to use `NA`. This export
+#'   does not add founder rows, reorder individuals or infer parental sex.
+#'   All export tables are checked for a common flat-table contract before any
+#'   file is written; a table-level failure therefore leaves no earlier CSV
+#'   behind. Empty tables are written with their header so a script can read
+#'   every expected file. Matrices and nested diagnostics stay in the R object;
+#'   they are not expanded into wide CSV tables.
 #' @family result-contract
 #' @examples
 #' sim <- simulate_sibship_data(
@@ -52,8 +57,11 @@ write_result_tables <- function(x, directory, overwrite = FALSE) {
   }
   is_reconstruction <- inherits(x, "sibswift_fs_reconstruction")
   is_discovery <- inherits(x, "sibswift_parent_pair_discovery")
+  is_pedigree <- inherits(x, "sibswift_pedigree")
   pair_path <- if (is_reconstruction) file.path(directory, "pairs.csv") else NULL
-  tables <- if (inherits(x, "sibswift_result")) {
+  tables <- if (is_pedigree) {
+    .pedigree_export_tables(x) # nolint: object_usage_linter. # Defined in pedigree_export.R.
+  } else if (inherits(x, "sibswift_result")) {
     .assignment_export_tables(x)
   } else if (is_discovery) {
     .discovery_export_tables(x)

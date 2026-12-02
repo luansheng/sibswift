@@ -8,7 +8,7 @@ validate_result_object(x)
 }
 \arguments{
 \item{x}{An object returned by \code{\link[=assign_families]{assign_families()}},
-\code{\link[=reconstruct_sibships]{reconstruct_sibships()}} or \code{\link[=discover_parent_pairs]{discover_parent_pairs()}}.}
+\code{\link[=reconstruct_sibships]{reconstruct_sibships()}}, \code{\link[=discover_parent_pairs]{discover_parent_pairs()}} or \code{\link[=as_pedigree]{as_pedigree()}}.}
 }
 \value{
 \code{x}, invisibly, when the result is valid. An invalid result stops
@@ -16,9 +16,9 @@ with an error that names the failed component.
 }
 \description{
 Check the structure, identifiers, dimensions and status columns of an
-assignment result, an offspring-only reconstruction result or a candidate
-parent-pair discovery result. \code{\link[=assign_families]{assign_families()}} and
-\code{\link[=reconstruct_sibships]{reconstruct_sibships()}} call this validator before returning, so an
+assignment result, an offspring-only reconstruction result, a candidate
+parent-pair discovery result or an individual pedigree. \code{\link[=assign_families]{assign_families()}}
+and \code{\link[=reconstruct_sibships]{reconstruct_sibships()}} call this validator before returning, so an
 inconsistent assignment or reconstruction result is reported at the source.
 \code{\link[=discover_parent_pairs]{discover_parent_pairs()}} does not call it automatically; validate a
 discovery result by calling \code{validate_result_object()} explicitly.
@@ -33,7 +33,10 @@ FS/HS status and group IDs used by the public relation table. For a
 discovery result, clean-candidate status is cross-checked against the
 candidate catalog and the top-k tables must name the same test individuals
 in the same order. \code{CANDIDATE} is not an assignment or pedigree
-confirmation, and \code{UNCERTAIN} is not proof that the pair is absent.
+confirmation, and \code{UNCERTAIN} is not proof that the pair is absent. For an
+individual pedigree, the validator also checks parent roles, reserved
+missing-parent encodings, self-parenting, duplicate parent slots and the
+source-specific evidence contract.
 }
 \examples{
 sim <- simulate_sibship_data(
@@ -48,6 +51,7 @@ validate_result_object(fit)
 }
 \seealso{
 Other result-contract: 
+\code{\link{as_pedigree}()},
 \code{\link{result_dictionary}()},
 \code{\link{write_result_tables}()}
 }

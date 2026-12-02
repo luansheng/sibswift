@@ -14,7 +14,7 @@ insufficient. A rejection is not evidence that an individual is unrelated.
 
 ## Installation
 
-The current version is `0.6.0`. Install it from
+The current version is `0.7.0`. Install it from
 GitHub, or replace the repository address with `"."` in a source checkout:
 
 ```r

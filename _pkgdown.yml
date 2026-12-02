@@ -37,6 +37,7 @@ reference:
   - title: "Result Export and Validation"
     desc: "Validate result objects, inspect the output dictionary, and export public tables"
     contents:
+      - as_pedigree
       - validate_result_object
       - result_dictionary
       - write_result_tables
@@ -78,3 +79,4 @@ articles:
       - parent-pair-discovery
       - performance-and-reuse
       - offspring-only-reconstruction
+      - pedigree-export

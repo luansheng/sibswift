@@ -7,7 +7,7 @@
 
 test_that("the public API exports the finalized function names", {
   expected <- c(
-    "assign_families", "assignment_diagnostics", "assignment_preflight",
+    "as_pedigree", "assign_families", "assignment_diagnostics", "assignment_preflight",
     "check_reference_records", "classify_assignment_mode",
     "discover_parent_pairs", "estimate_marker_error", "mendelian_conflict",
     "parent_repair_candidates", "parentage_log_likelihood",

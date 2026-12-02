@@ -18,8 +18,9 @@ statistical model.
 }
 \details{
 The dictionary covers assignment (\code{sibswift_result}),
-offspring-only reconstruction (\code{sibswift_fs_reconstruction}) and candidate
-parent-pair discovery (\code{sibswift_parent_pair_discovery}) tables. It does
+offspring-only reconstruction (\code{sibswift_fs_reconstruction}), candidate
+parent-pair discovery (\code{sibswift_parent_pair_discovery}) and individual
+pedigree (\code{sibswift_pedigree}) tables. It does
 not list columns removed from the public contract, such as the duplicate
 conditional log Bayes-factor columns. Log Bayes factors, ranking scores,
 log prior odds and log likelihoods are in natural-log units (nats);
@@ -39,6 +40,7 @@ subset(dict, table == "assignments", select = c(column, description))
 }
 \seealso{
 Other result-contract: 
+\code{\link{as_pedigree}()},
 \code{\link{validate_result_object}()},
 \code{\link{write_result_tables}()}
 }

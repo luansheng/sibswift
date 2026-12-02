@@ -1,15 +1,15 @@
 #' Validate a sibswift result
 #'
 #' Check the structure, identifiers, dimensions and status columns of an
-#' assignment result, an offspring-only reconstruction result or a candidate
-#' parent-pair discovery result. [assign_families()] and
-#' [reconstruct_sibships()] call this validator before returning, so an
+#' assignment result, an offspring-only reconstruction result, a candidate
+#' parent-pair discovery result or an individual pedigree. [assign_families()]
+#' and [reconstruct_sibships()] call this validator before returning, so an
 #' inconsistent assignment or reconstruction result is reported at the source.
 #' [discover_parent_pairs()] does not call it automatically; validate a
 #' discovery result by calling `validate_result_object()` explicitly.
 #'
 #' @param x An object returned by [assign_families()],
-#'   [reconstruct_sibships()] or [discover_parent_pairs()].
+#'   [reconstruct_sibships()], [discover_parent_pairs()] or [as_pedigree()].
 #' @return `x`, invisibly, when the result is valid. An invalid result stops
 #'   with an error that names the failed component.
 #' @details The validator checks the output contract, not the genetic model.
@@ -21,7 +21,10 @@
 #'   discovery result, clean-candidate status is cross-checked against the
 #'   candidate catalog and the top-k tables must name the same test individuals
 #'   in the same order. `CANDIDATE` is not an assignment or pedigree
-#'   confirmation, and `UNCERTAIN` is not proof that the pair is absent.
+#'   confirmation, and `UNCERTAIN` is not proof that the pair is absent. For an
+#'   individual pedigree, the validator also checks parent roles, reserved
+#'   missing-parent encodings, self-parenting, duplicate parent slots and the
+#'   source-specific evidence contract.
 #' @family result-contract
 #' @examples
 #' sim <- simulate_sibship_data(
@@ -38,7 +41,8 @@ validate_result_object <- function(x) {
   result_classes <- c(
     "sibswift_result",
     "sibswift_fs_reconstruction",
-    "sibswift_parent_pair_discovery"
+    "sibswift_parent_pair_discovery",
+    "sibswift_pedigree"
   )
   # Use the repository's checkmate assertion, then preserve the established
   # cli error text for this public entry point.
@@ -48,13 +52,15 @@ validate_result_object <- function(x) {
       cli::cli_abort(c(
         "`x` is not a sibswift result.",
         "x" = paste0(
-          "Expected class `sibswift_result`, `sibswift_fs_reconstruction` ",
-          "or `sibswift_parent_pair_discovery`."
+          "Expected class `sibswift_result`, `sibswift_fs_reconstruction`, ",
+          "`sibswift_parent_pair_discovery` or `sibswift_pedigree`."
         )
       ))
     }
   )
-  if (inherits(x, "sibswift_result")) {
+  if (inherits(x, "sibswift_pedigree")) {
+    .validate_pedigree_result(x) # nolint: object_usage_linter. # Defined in pedigree_export.R.
+  } else if (inherits(x, "sibswift_result")) {
     .validate_assignment_result(x)
   } else if (inherits(x, "sibswift_fs_reconstruction")) {
     .validate_recon_result(x)

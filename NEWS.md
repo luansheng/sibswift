@@ -1,3 +1,17 @@
+# Changes in version 0.7.0
+
+## Improvements
+
+1. **Individual pedigree export**: `as_pedigree()` converts reconstruction,
+   candidate-discovery and reference-check results to a common individual-parent
+   table while retaining their distinct evidence levels. Reconstruction exports
+   deterministic short anonymous FS parents such as `P000001`, with an optional
+   short batch prefix; typed parent IDs are never rewritten. Discovery requires
+   explicit provisional export; reference checks retain original registered
+   relationships without misattributing permuted audits.
+   `write_result_tables()` writes `individual_pedigree.csv`, using `0` for
+   missing parent IDs in CSV while the R object continues to use `NA`.
+
 # Changes in version 0.6.0
 
 ## Breaking changes

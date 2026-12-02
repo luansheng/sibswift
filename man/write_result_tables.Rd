@@ -7,8 +7,8 @@
 write_result_tables(x, directory, overwrite = FALSE)
 }
 \arguments{
-\item{x}{A \code{sibswift_result}, \code{sibswift_fs_reconstruction} or
-\code{sibswift_parent_pair_discovery} object.}
+\item{x}{A \code{sibswift_result}, \code{sibswift_fs_reconstruction},
+\code{sibswift_parent_pair_discovery} or \code{sibswift_pedigree} object.}
 
 \item{directory}{A new or existing directory. The directory is created when
 it does not exist; its parent must exist.}
@@ -22,8 +22,9 @@ the CSV file names.
 }
 \description{
 Write the public tables of an assignment result, an offspring-only
-reconstruction result or a candidate parent-pair discovery result to a
-directory of CSV files. The result is validated before any file is written.
+reconstruction result, a candidate parent-pair discovery result or an
+individual pedigree to a directory of CSV files. The result is validated
+before any file is written.
 }
 \details{
 Assignment results write \code{assignments.csv}, \code{top_candidates.csv},
@@ -36,12 +37,16 @@ when \code{overwrite = FALSE} and removed when \code{overwrite = TRUE}. Discover
 results write \code{discovery.csv}, \code{top_candidates.csv}, \code{candidate_pairs.csv},
 \code{rejection_reasons.csv} and \code{run_summary.csv}; the candidate-pair export
 flattens \code{supporting_individual_ids} from the result object's list column
-to a semicolon-separated character column. All export tables are checked
-for a common flat-table contract before any file is written; a table-level
-failure therefore leaves no earlier CSV behind. Empty tables are written
-with their header so a script can read every expected file. Matrices and
-nested diagnostics stay in the R object; they are not expanded into wide
-CSV tables.
+to a semicolon-separated character column. Pedigree results write only
+\code{individual_pedigree.csv}. Their two parent ID columns use \code{0} for missing
+parents in CSV, while other missing fields keep the standard empty CSV
+representation. The R pedigree object continues to use \code{NA}. This export
+does not add founder rows, reorder individuals or infer parental sex.
+All export tables are checked for a common flat-table contract before any
+file is written; a table-level failure therefore leaves no earlier CSV
+behind. Empty tables are written with their header so a script can read
+every expected file. Matrices and nested diagnostics stay in the R object;
+they are not expanded into wide CSV tables.
 }
 \examples{
 sim <- simulate_sibship_data(
@@ -59,6 +64,7 @@ unlink(out, recursive = TRUE)
 }
 \seealso{
 Other result-contract: 
+\code{\link{as_pedigree}()},
 \code{\link{result_dictionary}()},
 \code{\link{validate_result_object}()}
 }
