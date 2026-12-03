@@ -1,14 +1,15 @@
 Package: sibswift
-Title: Sibship Reconstruction and Parentage Assignment from SNP Data
+Title: Fast Sibship Reconstruction and Parentage Assignment from SNP Data
 Version: 0.7.0
 Authors@R:
     person("Sheng", "Luan", email = "luansheng@foxmail.com",
            role = c("aut", "cre"))
 Author: Sheng Luan [aut, cre]
 Maintainer: Sheng Luan <luansheng@foxmail.com>
-Description: Provides sibship reconstruction and parentage assignment from SNP
-    data for breeding, conservation-genetics, and quantitative-genetics
-    workflows. Assigns genotyped individuals to registered full-sib families
+Description: Provides fast sibship reconstruction and parentage assignment
+    from SNP data for breeding, conservation-genetics, and
+    quantitative-genetics workflows. Assigns genotyped individuals to
+    registered full-sib families
     using checked parent records and reference siblings, compares full-sib
     assignments against paternal half-sib, maternal half-sib, and
     unsampled-family alternatives, and returns explicit non-assignments when
