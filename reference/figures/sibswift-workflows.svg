@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1120" viewBox="0 0 1440 1120" role="img" aria-labelledby="title desc">
+<title id="title">Three workflows for SNP-based pedigree inference with sibswift</title>
+<desc id="desc">Three parallel workflows follow input, inference, and output. Family assignment uses registered families with parental genotypes and/or trusted reference siblings to assign test individuals to existing family IDs. Parent-pair discovery uses genotyped candidate sires, dams, and offspring without predefined crosses to rank candidate parent pairs; candidates are not registered crosses. Parent-free sibship reconstruction uses same-generation offspring without parents or family records to infer anonymous full-sib families and block-inferred, undirected shared-parent groups. Shared-parent groups do not identify a parent or independently confirm every half-sib pair. Squares denote sires, circles dams, and diamonds individuals of unspecified sex. Illustrations are schematic, not analysis results.</desc>
+<rect x="0" y="0" width="1440" height="1120" rx="0" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0" />
+<text x="40" y="51" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700" fill="#172B40" text-anchor="start" >Three workflows for SNP-based pedigree inference</text>
+<text x="40" y="88" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#526477" text-anchor="start" >Different family information. A common framework for genetic evidence.</text>
+<rect x="36" y="122" width="432" height="872" rx="12" fill="#FFFFFF" stroke="#D7E0E8" stroke-width="1.5" />
+<rect x="36" y="122" width="432" height="106" rx="12" fill="#EDF4FC" stroke="#EDF4FC" stroke-width="0" />
+<rect x="36" y="213" width="432" height="15" rx="0" fill="#EDF4FC" stroke="#EDF4FC" stroke-width="0" />
+<path d="M37 124H467" stroke="#245E9B" stroke-width="4" fill="none" />
+<text x="58" y="166" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#245E9B" text-anchor="start" >A</text>
+<text x="98" y="165" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#172B40" text-anchor="start" >Family assignment</text>
+<text x="58" y="204" font-family="Consolas, Menlo, monospace" font-size="21" font-weight="400" fill="#245E9B" text-anchor="start" >assign_families()</text>
+<text x="58" y="267" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#245E9B" text-anchor="start" >1</text>
+<text x="89" y="267" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#526477" text-anchor="start" letter-spacing="1.6">INPUT</text>
+<text x="58" y="720" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#245E9B" text-anchor="start" >3</text>
+<text x="89" y="720" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#526477" text-anchor="start" letter-spacing="1.6">OUTPUT</text>
+<path d="M252 493L252 515" stroke="#245E9B" stroke-width="2" fill="none" />
+<path d="M246 509L252 521L258 509" fill="none" stroke="#245E9B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="56" y="540" width="392" height="113" rx="10" fill="#EDF4FC" stroke="#EDF4FC" stroke-width="0" />
+<text x="72" y="569" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#245E9B" text-anchor="start" >2</text>
+<text x="103" y="569" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#526477" text-anchor="start" letter-spacing="1.6">INFERENCE</text>
+<path d="M252 670L252 689" stroke="#245E9B" stroke-width="2" fill="none" />
+<path d="M246 683L252 695L258 683" fill="none" stroke="#245E9B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="504" y="122" width="432" height="872" rx="12" fill="#FFFFFF" stroke="#D7E0E8" stroke-width="1.5" />
+<rect x="504" y="122" width="432" height="106" rx="12" fill="#FBF4E9" stroke="#FBF4E9" stroke-width="0" />
+<rect x="504" y="213" width="432" height="15" rx="0" fill="#FBF4E9" stroke="#FBF4E9" stroke-width="0" />
+<path d="M505 124H935" stroke="#986014" stroke-width="4" fill="none" />
+<text x="526" y="166" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#986014" text-anchor="start" >B</text>
+<text x="566" y="165" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#172B40" text-anchor="start" >Parent-pair discovery</text>
+<text x="526" y="204" font-family="Consolas, Menlo, monospace" font-size="21" font-weight="400" fill="#986014" text-anchor="start" >discover_parent_pairs()</text>
+<text x="526" y="267" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#986014" text-anchor="start" >1</text>
+<text x="557" y="267" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#526477" text-anchor="start" letter-spacing="1.6">INPUT</text>
+<text x="526" y="720" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#986014" text-anchor="start" >3</text>
+<text x="557" y="720" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#526477" text-anchor="start" letter-spacing="1.6">OUTPUT</text>
+<path d="M720 493L720 515" stroke="#986014" stroke-width="2" fill="none" />
+<path d="M714 509L720 521L726 509" fill="none" stroke="#986014" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="524" y="540" width="392" height="113" rx="10" fill="#FBF4E9" stroke="#FBF4E9" stroke-width="0" />
+<text x="540" y="569" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#986014" text-anchor="start" >2</text>
+<text x="571" y="569" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#526477" text-anchor="start" letter-spacing="1.6">INFERENCE</text>
+<path d="M720 670L720 689" stroke="#986014" stroke-width="2" fill="none" />
+<path d="M714 683L720 695L726 683" fill="none" stroke="#986014" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="972" y="122" width="432" height="872" rx="12" fill="#FFFFFF" stroke="#D7E0E8" stroke-width="1.5" />
+<rect x="972" y="122" width="432" height="106" rx="12" fill="#EDF7F4" stroke="#EDF7F4" stroke-width="0" />
+<rect x="972" y="213" width="432" height="15" rx="0" fill="#EDF7F4" stroke="#EDF7F4" stroke-width="0" />
+<path d="M973 124H1403" stroke="#14776E" stroke-width="4" fill="none" />
+<text x="994" y="166" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#14776E" text-anchor="start" >C</text>
+<text x="1034" y="165" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#172B40" text-anchor="start" >Sibship reconstruction</text>
+<text x="994" y="204" font-family="Consolas, Menlo, monospace" font-size="21" font-weight="400" fill="#14776E" text-anchor="start" >reconstruct_sibships()</text>
+<text x="994" y="267" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#14776E" text-anchor="start" >1</text>
+<text x="1025" y="267" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#526477" text-anchor="start" letter-spacing="1.6">INPUT</text>
+<text x="994" y="720" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#14776E" text-anchor="start" >3</text>
+<text x="1025" y="720" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#526477" text-anchor="start" letter-spacing="1.6">OUTPUT</text>
+<path d="M1188 493L1188 515" stroke="#14776E" stroke-width="2" fill="none" />
+<path d="M1182 509L1188 521L1194 509" fill="none" stroke="#14776E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="992" y="540" width="392" height="113" rx="10" fill="#EDF7F4" stroke="#EDF7F4" stroke-width="0" />
+<text x="1008" y="569" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#14776E" text-anchor="start" >2</text>
+<text x="1039" y="569" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="#526477" text-anchor="start" letter-spacing="1.6">INFERENCE</text>
+<path d="M1188 670L1188 689" stroke="#14776E" stroke-width="2" fill="none" />
+<path d="M1182 683L1188 695L1194 683" fill="none" stroke="#14776E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="302" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#172B40" text-anchor="start" >Parents and/or reference siblings</text>
+<text x="58" y="333" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#526477" text-anchor="start" >with trusted family IDs</text>
+<rect x="64" y="350" width="172" height="106" rx="8" fill="#F8FAFD" stroke="#D7E0E8" stroke-width="1.5" />
+<text x="150" y="375" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#245E9B" text-anchor="middle" >F01</text>
+<rect x="268" y="350" width="172" height="106" rx="8" fill="#F8FAFD" stroke="#D7E0E8" stroke-width="1.5" />
+<text x="354" y="375" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#245E9B" text-anchor="middle" >F02</text>
+<rect x="104" y="390" width="20" height="20" rx="0" fill="white" stroke="#245E9B" stroke-width="2" />
+<circle cx="186" cy="400" r="10" fill="white" stroke="#245E9B" stroke-width="2"/>
+<path d="M124 400H176" stroke="#245E9B" stroke-width="1.8" fill="none" />
+<path d="M150 400L150 419" stroke="#245E9B" stroke-width="1.8" fill="none" />
+<path d="M127 419H173" stroke="#245E9B" stroke-width="1.8" fill="none" />
+<path d="M127 419L127 427" stroke="#245E9B" stroke-width="1.8" fill="none" />
+<path d="M127 427L137 437L127 447L117 437Z" fill="white" stroke="#245E9B" stroke-width="2"/>
+<path d="M173 419L173 427" stroke="#245E9B" stroke-width="1.8" fill="none" />
+<path d="M173 427L183 437L173 447L163 437Z" fill="white" stroke="#245E9B" stroke-width="2"/>
+<path d="M307 397L317 407L307 417L297 407Z" fill="white" stroke="#245E9B" stroke-width="2"/>
+<path d="M354 397L364 407L354 417L344 407Z" fill="white" stroke="#245E9B" stroke-width="2"/>
+<path d="M401 397L411 407L401 417L391 407Z" fill="white" stroke="#245E9B" stroke-width="2"/>
+<text x="354" y="442" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" fill="#526477" text-anchor="middle" >Reference siblings</text>
+<text x="252" y="482" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#526477" text-anchor="middle" >+ test individuals to assign</text>
+<text x="72" y="603" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#172B40" text-anchor="start" >Compare test genotypes</text>
+<text x="72" y="634" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#172B40" text-anchor="start" >with registered family evidence</text>
+<rect x="64" y="747" width="172" height="109" rx="8" fill="#EDF4FC" stroke="#A9C2DD" stroke-width="1.5" />
+<text x="150" y="781" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" fill="#245E9B" text-anchor="middle" >F01</text>
+<path d="M103 811L115 823L103 835L91 823Z" fill="white" stroke="#245E9B" stroke-width="2"/>
+<path d="M150 811L162 823L150 835L138 823Z" fill="white" stroke="#245E9B" stroke-width="2"/>
+<path d="M197 811L209 823L197 835L185 823Z" fill="white" stroke="#245E9B" stroke-width="2"/>
+<rect x="268" y="747" width="172" height="109" rx="8" fill="#EDF4FC" stroke="#A9C2DD" stroke-width="1.5" />
+<text x="354" y="781" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" fill="#245E9B" text-anchor="middle" >F02</text>
+<path d="M322 811L334 823L322 835L310 823Z" fill="white" stroke="#245E9B" stroke-width="2"/>
+<path d="M386 811L398 823L386 835L374 823Z" fill="white" stroke="#245E9B" stroke-width="2"/>
+<path d="M81 883L92 894L81 905L70 894Z" fill="white" stroke="#526477" stroke-width="2"/>
+<text x="104" y="902" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#526477" text-anchor="start" >Unassigned if evidence is insufficient</text>
+<text x="58" y="947" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#245E9B" text-anchor="start" >Existing registered family IDs</text>
+<text x="58" y="977" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="400" fill="#526477" text-anchor="start" >Reference checking supports assignment.</text>
+<text x="526" y="302" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#172B40" text-anchor="start" >Candidate sires, dams + offspring</text>
+<text x="526" y="333" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#526477" text-anchor="start" >without predefined crosses</text>
+<rect x="567" y="366" width="26" height="26" rx="0" fill="white" stroke="#986014" stroke-width="2" />
+<text x="580" y="416" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#986014" text-anchor="middle" >S1</text>
+<rect x="654" y="366" width="26" height="26" rx="0" fill="white" stroke="#986014" stroke-width="2" />
+<text x="667" y="416" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#986014" text-anchor="middle" >S2</text>
+<circle cx="782" cy="379" r="13" fill="white" stroke="#986014" stroke-width="2"/>
+<text x="782" y="416" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#986014" text-anchor="middle" >D1</text>
+<circle cx="869" cy="379" r="13" fill="white" stroke="#986014" stroke-width="2"/>
+<text x="869" y="416" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#986014" text-anchor="middle" >D2</text>
+<path d="M724 354L724 421" stroke="#D7E0E8" stroke-width="1.5" fill="none" />
+<path d="M587 439L599 451L587 463L575 451Z" fill="white" stroke="#526477" stroke-width="2"/>
+<path d="M653 439L665 451L653 463L641 451Z" fill="white" stroke="#526477" stroke-width="2"/>
+<path d="M719 439L731 451L719 463L707 451Z" fill="white" stroke="#526477" stroke-width="2"/>
+<path d="M785 439L797 451L785 463L773 451Z" fill="white" stroke="#526477" stroke-width="2"/>
+<path d="M851 439L863 451L851 463L839 451Z" fill="white" stroke="#526477" stroke-width="2"/>
+<text x="720" y="482" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#526477" text-anchor="middle" >Genotyped offspring</text>
+<text x="540" y="603" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#172B40" text-anchor="start" >Search candidate crosses</text>
+<text x="540" y="634" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#172B40" text-anchor="start" >and rank competing parent pairs</text>
+<text x="526" y="758" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#526477" text-anchor="start" >Example: offspring O1</text>
+<rect x="526" y="779" width="388" height="117" rx="8" fill="#FFFFFF" stroke="#D7E0E8" stroke-width="1.5" />
+<rect x="527" y="780" width="386" height="55" rx="7" fill="#FBF4E9" stroke="#FBF4E9" stroke-width="0" />
+<text x="542" y="815" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#986014" text-anchor="start" >1</text>
+<text x="580" y="815" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" fill="#172B40" text-anchor="start" >S1 × D2</text>
+<text x="749" y="814" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#986014" text-anchor="start" >CANDIDATE</text>
+<path d="M527 837H913" stroke="#D7E0E8" stroke-width="1" fill="none" />
+<text x="542" y="873" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#526477" text-anchor="start" >2</text>
+<text x="580" y="873" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#172B40" text-anchor="start" >S2 × D1</text>
+<text x="749" y="872" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" fill="#526477" text-anchor="start" >UNCERTAIN</text>
+<text x="526" y="947" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#986014" text-anchor="start" >Ranked candidate parent pairs</text>
+<text x="526" y="977" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="400" fill="#526477" text-anchor="start" >Candidates are not registered crosses.</text>
+<text x="994" y="302" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#172B40" text-anchor="start" >Same-generation offspring only</text>
+<text x="994" y="333" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#526477" text-anchor="start" >without parents or family records</text>
+<path d="M1042 369L1055 382L1042 395L1029 382Z" fill="white" stroke="#526477" stroke-width="2"/>
+<path d="M1147 369L1160 382L1147 395L1134 382Z" fill="white" stroke="#526477" stroke-width="2"/>
+<path d="M1252 369L1265 382L1252 395L1239 382Z" fill="white" stroke="#526477" stroke-width="2"/>
+<path d="M1094 421L1107 434L1094 447L1081 434Z" fill="white" stroke="#526477" stroke-width="2"/>
+<path d="M1199 421L1212 434L1199 447L1186 434Z" fill="white" stroke="#526477" stroke-width="2"/>
+<path d="M1304 421L1317 434L1304 447L1291 434Z" fill="white" stroke="#526477" stroke-width="2"/>
+<text x="1188" y="482" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="400" fill="#526477" text-anchor="middle" >SNP genotypes</text>
+<text x="1008" y="603" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="400" fill="#172B40" text-anchor="start" >Infer full-sib families</text>
+<text x="1008" y="634" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="400" fill="#172B40" text-anchor="start" >and shared-parent blocks</text>
+<text x="994" y="758" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#14776E" text-anchor="start" >Anonymous full-sib families</text>
+<rect x="988" y="779" width="262" height="111" rx="9" fill="#F4FAF8" stroke="#14776E" stroke-width="1.8" stroke-dasharray="6 5"/>
+<rect x="1000" y="793" width="112" height="80" rx="7" fill="#EDF7F4" stroke="#A6CFC7" stroke-width="1.5" />
+<text x="1056" y="819" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#14776E" text-anchor="middle" >FS1</text>
+<path d="M1033 841L1043 851L1033 861L1023 851Z" fill="white" stroke="#14776E" stroke-width="2"/>
+<path d="M1079 841L1089 851L1079 861L1069 851Z" fill="white" stroke="#14776E" stroke-width="2"/>
+<rect x="1126" y="793" width="112" height="80" rx="7" fill="#EDF7F4" stroke="#A6CFC7" stroke-width="1.5" />
+<text x="1182" y="819" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#14776E" text-anchor="middle" >FS2</text>
+<path d="M1159 841L1169 851L1159 861L1149 851Z" fill="white" stroke="#14776E" stroke-width="2"/>
+<path d="M1205 841L1215 851L1205 861L1195 851Z" fill="white" stroke="#14776E" stroke-width="2"/>
+<rect x="1264" y="793" width="112" height="80" rx="7" fill="#EDF7F4" stroke="#A6CFC7" stroke-width="1.5" />
+<text x="1320" y="819" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#14776E" text-anchor="middle" >FS3</text>
+<path d="M1297 841L1307 851L1297 861L1287 851Z" fill="white" stroke="#14776E" stroke-width="2"/>
+<path d="M1343 841L1353 851L1343 861L1333 851Z" fill="white" stroke="#14776E" stroke-width="2"/>
+<text x="1119" y="916" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#14776E" text-anchor="middle" >Shared-parent group</text>
+<text x="994" y="947" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#14776E" text-anchor="start" >Block-inferred; parent unknown</text>
+<text x="994" y="977" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="400" fill="#526477" text-anchor="start" >Undirected; no pairwise HS confirmation.</text>
+<path d="M36 1021H1404" stroke="#D7E0E8" stroke-width="1.5" fill="none" />
+<rect x="42" y="1044" width="20" height="20" rx="0" fill="white" stroke="#172B40" stroke-width="2" />
+<text x="72" y="1061" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#172B40" text-anchor="start" >Sire</text>
+<circle cx="172" cy="1054" r="10" fill="white" stroke="#172B40" stroke-width="2"/>
+<text x="193" y="1061" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#172B40" text-anchor="start" >Dam</text>
+<path d="M297 1044L307 1054L297 1064L287 1054Z" fill="white" stroke="#172B40" stroke-width="2"/>
+<text x="318" y="1061" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#172B40" text-anchor="start" >Sex unspecified</text>
+<rect x="512" y="1043" width="28" height="22" rx="3" fill="white" stroke="#14776E" stroke-width="1.8" stroke-dasharray="5 4"/>
+<text x="551" y="1061" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#172B40" text-anchor="start" >Inferred shared-parent block</text>
+<text x="1404" y="1061" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#526477" text-anchor="end" >Schematic examples</text>
+<text x="36" y="1100" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#526477" text-anchor="start" >Shared-parent inference: one-to-one or nested mating designs; many-to-many crosses are outside the current HS scope.</text>
+</svg>
