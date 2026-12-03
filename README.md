@@ -3,185 +3,286 @@
 **Fast sibship reconstruction and parentage assignment from SNP data**
 
 [![License: GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://www.r-project.org/Licenses/GPL-3)
+[![Version](https://img.shields.io/badge/version-0.7.0-blue.svg)](https://github.com/luansheng/sibswift)
+[![Documentation](https://img.shields.io/badge/docs-pkgdown-blue.svg)](https://luansheng.github.io/sibswift/)
 
-`sibswift` is an R package for fast sibship reconstruction and parentage
-assignment from SNP dosages. It assigns genotyped individuals to registered
-families, discovers candidate parent pairs, and reconstructs anonymous full-sib
-and shared-parent groups. It is designed for breeding, conservation-genetics,
-and quantitative-genetics workflows, and returns an explicit non-assignment
-(`REJECT`) when the evidence is insufficient. A rejection is not evidence that
-an individual is unrelated.
+[Documentation](https://luansheng.github.io/sibswift/) · [Getting Started](https://luansheng.github.io/sibswift/articles/getting-started.html) · [Function Reference](https://luansheng.github.io/sibswift/reference/index.html)
 
-## Why sibswift
+## Overview
 
-Breeding genotyping has moved from microsatellite panels and early low-density
-SNP sets (tens to a few hundred markers) to 1K/10K low-density panels, 50K/150K
-arrays, and sequencing-derived marker sets, often in cohorts of hundreds to
-thousands of individuals. At this scale, parentage and sibship reconstruction is
-dominated by pairwise compatibility/likelihood scoring, candidate-pair
-enumeration, and the search over family partitions, not by genotype input/output.
+**sibswift** is an R package for fast, SNP-based pedigree inference, designed for modern breeding programs, quantitative genetics, population genetics, and conservation genetics.
 
-Many established parentage tools were designed around earlier marker densities
-and candidate-set sizes. `sibswift` targets the denser, larger regime with
-compiled C++ kernels for the core scoring, reduction, pair and split steps, a
-search design that avoids unnecessary pairwise work, and an explicit evidence
-framework that returns a non-assignment when the data do not support a call.
-Pure-R reference paths remain available for numerical comparison. See the
-[Performance and Reuse](https://luansheng.github.io/sibswift/articles/performance-and-reuse.html)
-tutorial for runtime, memory, and reuse guidance.
+It provides three complementary workflows for assigning individuals to registered families, identifying candidate parent pairs, and reconstructing sibships when parental genotypes are unavailable.
+
+By combining statistical genetic models with optimized C++ computation, sibswift enables efficient pedigree inference from large genotype datasets, including SNP panels, genotyping arrays, and sequencing-derived SNPs.
+
+[![Three sibswift workflows: registered-family assignment, candidate-parent-pair discovery, and parent-free sibship reconstruction](man/figures/sibswift-workflows.svg)](man/figures/sibswift-workflows.svg)
+
+*Three workflows, one framework for SNP-based pedigree inference.* Family assignment uses registered family identities; parent-pair discovery ranks candidate crosses without registering them; offspring-only reconstruction returns anonymous full-sib families and block-inferred, undirected shared-parent groups. Shared-parent blocks do not identify a sire or dam or independently confirm every half-sib pair.
+
+## Key features
+
+- **High-performance computation.** Optimized C++ kernels and efficient search strategies for large cohorts and dense SNP datasets.
+- **Flexible use of family information.** Supports family assignment with complete, partial, or unavailable parental genotypes by incorporating genotyped reference siblings.
+- **Parent-pair discovery.** Identifies and ranks candidate sire–dam pairs without requiring predefined mating records.
+- **Parent-free sibship reconstruction.** Reconstructs full-sib families and infers shared-parent groups directly from offspring genotypes.
+- **Evidence-based inference.** Integrates Mendelian compatibility, likelihood-based evidence, and competing relationship hypotheses, retaining unresolved outcomes when appropriate.
+- **Integrated R workflow.** Provides genotype quality control, reference validation, marker-error estimation, result diagnostics, and pedigree export for downstream genetic analyses.
+
+## Three core workflows
+
+| Workflow | Available information | Main function |
+|---|---|---|
+| Family assignment | Registered families with parental genotypes and/or reference siblings | `assign_families()` |
+| Parent-pair discovery | Genotyped candidate sires and dams, without predefined crosses | `discover_parent_pairs()` |
+| Sibship reconstruction | Offspring genotypes, without parental genotypes or registered families | `reconstruct_sibships()` |
+
+### 1. Family assignment
+
+Assign individuals to registered full-sib families using parental genotypes and/or reference siblings.
+
+A reference sibling is a genotyped individual with a trusted family identity. Reference siblings provide additional genetic evidence for family assignment, particularly when one or both parental genotypes are unavailable.
+
+Supported reference configurations include:
+
+- Both parents and reference siblings
+- One parent and reference siblings
+- Reference siblings without parental genotypes
+- Externally validated two-parent records
+
+Reference records can be checked using `check_reference_records()` before assignment, allowing potential pedigree errors and inconsistent family records to be identified.
+
+[Reference Check and Assignment](https://luansheng.github.io/sibswift/articles/reference-check-and-assignment.html)
+
+### 2. Parent-pair discovery
+
+Identify candidate parental combinations from genotyped candidate sires, dams, and offspring without requiring known mating records.
+
+The workflow evaluates candidate crosses, ranks competing parental combinations, and reports the genetic evidence supporting each candidate.
+
+[Parent-Pair Discovery](https://luansheng.github.io/sibswift/articles/parent-pair-discovery.html)
+
+### 3. Sibship reconstruction
+
+Reconstruct family relationships directly from offspring SNP genotypes when parental genotypes and family records are unavailable.
+
+The workflow identifies anonymous full-sib families and infers block-level, undirected shared-parent groups under supported mating designs. It returns family membership and supporting evidence; pedigree export provides an anonymous full-sib core pedigree and retains shared-parent groups as source information.
+
+[Offspring-Only Reconstruction](https://luansheng.github.io/sibswift/articles/offspring-only-reconstruction.html)
+
+## Performance
+
+Modern breeding programs increasingly generate SNP datasets containing thousands of individuals and thousands to tens of thousands of markers. sibswift is designed to address the computational challenges of pedigree inference at this scale.
+
+Selected documented benchmark results are shown below. The family-assignment runtime includes reference checking; the reconstruction results use screened search, with different threading configurations across development benchmarks.
+
+| Workflow | Individuals | SNPs | Runtime |
+|---|---:|---:|---:|
+| Family assignment | 2,015 | 1,140 | 102.1 s |
+| Sibship reconstruction | 3,000 | 1,000 | 40.8 s |
+| Sibship reconstruction | 5,000 | 200 | 36.8 s |
+| Sibship reconstruction | 9,999 | 1,000 | 7.8 min |
+| Sibship reconstruction | 9,999 | 2,000 | 13.5 min |
+
+In the benchmark involving 9,999 individuals from 300 full-sib families, all 300 families and all 161,667 true full-sib pairs were recovered, with no false-positive or false-negative full-sib calls.
+
+These benchmarks were conducted under different computational configurations during software development and validation. Detailed settings, memory usage, and reproducibility information are available in the [Performance and Reuse](https://luansheng.github.io/sibswift/articles/performance-and-reuse.html) tutorial.
+
+The compiled C++ backend is used by default. Pure-R reference implementations are also provided for numerical verification.
 
 ## Installation
 
-The current version is `0.7.0`. Install from GitHub:
+Install the current version from GitHub:
 
 ```r
-# install.packages("pak")  # once
+# install.packages("pak")
 pak::pak("luansheng/sibswift")
 ```
 
-A source install requires R >= 4.1, a C++ compiler, GNU make, and BLAS/LAPACK.
-Core analyses require compiled native kernels by default; `backend = "R"`
-selects the pure-R reference.
+Requirements:
 
-## Minimal example
+- R >= 4.1
+- A C++ compiler and GNU make
+- BLAS and LAPACK
+
+## Quick start
+
+### Generate example data
 
 ```r
 library(sibswift)
 
 sim <- simulate_sibship_data(
-  n_families = 4, n_snps = 1000,
-  n_offspring_per_family = 5, n_ref_sibs_per_family = 3,
-  n_unknown = 4, missing_rate = 0.01, error_rate = 0.001, seed = 42
+  n_families = 4,
+  n_snps = 1000,
+  n_offspring_per_family = 5,
+  n_ref_sibs_per_family = 3,
+  n_unknown = 4,
+  missing_rate = 0.01,
+  error_rate = 0.001,
+  seed = 42
 )
+
+offspring_ids <- grep(
+  "_OFF", rownames(sim$genotype), value = TRUE
+)
+
 test_ids <- c(
-  grep("_OFF", rownames(sim$genotype), value = TRUE),
+  offspring_ids,
   grep("^UNKNOWN", rownames(sim$genotype), value = TRUE)
 )
+```
+
+### Assign individuals to registered families
+
+```r
 fit <- assign_families(
-  genotype = sim$genotype, parents = sim$parents,
-  ref_sibs = sim$ref_sibs, test_ids = test_ids
+  genotype = sim$genotype,
+  parents = sim$parents,
+  ref_sibs = sim$ref_sibs,
+  test_ids = test_ids
 )
-head(fit$assignment[, c("individual_id", "assigned_family", "status", "reject_reason")], 8)
+
+head(fit$assignment)
 table(fit$assignment$status)
 ```
 
-The default strict reference policy checks registered evidence before
-assignment. The full result carries evidence scores; see `result_dictionary()`.
-The [Getting Started](https://luansheng.github.io/sibswift/articles/getting-started.html)
-tutorial covers inputs, marker-error estimation, result interpretation, and CSV
-export.
+### Discover candidate parent pairs
 
-## Choose a workflow
+```r
+roles <- data.frame(
+  sample_id = c(
+    sim$true_parents$sire_id,
+    sim$true_parents$dam_id
+  ),
+  role = rep(
+    c("SIRE", "DAM"),
+    each = nrow(sim$true_parents)
+  )
+)
 
-| Data and goal | Function |
+catalog_file <- tempfile(fileext = ".csv")
+write.csv(roles, catalog_file, row.names = FALSE)
+
+catalog <- read_candidate_parents(
+  catalog_file, sim$genotype
+)
+
+fit_discovery <- discover_parent_pairs(
+  genotype = sim$genotype,
+  candidate_parents = catalog,
+  test_ids = test_ids
+)
+
+head(fit_discovery$discovery)
+```
+
+### Reconstruct sibships without parents
+
+```r
+genotype <- sim$genotype[offspring_ids, , drop = FALSE]
+
+founder_ids <- grep(
+  "^(SIRE|DAM)", rownames(sim$genotype)
+)
+
+population_af <- colMeans(
+  sim$genotype[founder_ids, , drop = FALSE],
+  na.rm = TRUE
+) / 2
+
+fit_sib <- reconstruct_sibships(
+  genotype = genotype,
+  population_af = population_af,
+  pairs = "fs_hs"
+)
+
+fit_sib$fs_groups
+fit_sib$hs_groups
+head(fit_sib$membership)
+```
+
+### Export pedigree information
+
+```r
+pedigree <- as_pedigree(fit_sib)
+
+head(pedigree)
+```
+
+For real datasets, population allele frequencies should preferably be estimated from an independent, representative reference population.
+
+See [Getting Started](https://luansheng.github.io/sibswift/articles/getting-started.html) and the workflow-specific tutorials for complete examples.
+
+## Input and output
+
+sibswift uses a genotype matrix with individuals in rows and biallelic SNPs in columns. Genotypes are encoded as `0`, `1`, `2`, or `NA`, with consistent allele orientation across individuals.
+
+Depending on the workflow, additional inputs may include registered parent records, reference-sibling records, candidate-parent information, and population allele frequencies.
+
+Results are returned as structured R objects containing family assignments, candidate parent pairs, inferred sibship groups, and supporting genetic evidence.
+
+Utilities are provided for:
+
+| Function | Purpose |
 |---|---|
-| Registered families; assign test individuals | `assign_families()` |
-| Genotyped candidate sires/dams; rank crosses | `discover_parent_pairs()` |
-| Offspring only; anonymous full-sib/shared-parent groups | `reconstruct_sibships()` |
+| `read_genotype()` | Read genotype data |
+| `qc_filter()` | Genotype quality control |
+| `estimate_marker_error()` | Estimate genotyping error |
+| `check_reference_records()` | Check registered family information |
+| `validate_result_object()` | Validate analysis results |
+| `write_result_tables()` | Export result tables |
+| `as_pedigree()` | Export supported individual-parent relationships |
+| `result_dictionary()` | Interpret output fields |
 
-`check_reference_records()` inspects registered evidence before assignment.
-`validate_result_object()`, `write_result_tables()`, `as_pedigree()`, and
-`result_dictionary()` support validation, export, pedigree conversion, and
-field interpretation.
+## Applications
 
-## Input essentials
+sibswift is intended for a range of genetic research and breeding applications:
 
-- `genotype`: base R matrix, individuals in rows, markers in columns, unique
-  IDs, dosages `0`/`1`/`2` or `NA`, same allele orientation for all roles.
-  `read_genotype()`, `read_parents()`, and `read_ref_sibs()` read the standard
-  files.
-- `parents`: `family_id`, `sire_id`, `dam_id`; a missing parent ID means
-  unavailable. `ref_sibs`: `individual_id`, `family_id` (optional `weight`).
-  Declare `test_ids` explicitly, excluding parents, reference siblings, and
-  other reference-model individuals.
-- `population_af`: frequency of the allele counted by dosage `2`, preferably a
-  named vector from an independent reference population. An unnamed length-one
-  value is broadcast; a named scalar must name every marker. Offspring-only
-  reconstruction requires a full named vector. With `population_af = NULL`,
-  assignment uses non-test records, discovery uses candidate parents, and
-  reconstruction uses the offspring being grouped; the last can be misleading
-  for a single family or small related group.
-- `NA` is missing; `NaN` is rejected. `error_rate = 0` is an error-free model,
-  not a missing-value code; zero error can produce infinite or `NA` boundary
-  diagnostics. Use positive rates or `estimate_marker_error()` when finite
-  diagnostics are required.
+- Pedigree reconstruction in communal rearing systems
+- Family identification when parental genotypes are incomplete or unavailable
+- Parentage analysis in mixed-family populations
+- Full-sib family reconstruction in populations without pedigree records
+- Pedigree verification and quality control in breeding programs
+- Pedigree preparation for genetic parameter estimation and genetic evaluation
+- Family structure analysis in population and conservation genetics
 
-## Results and evidence
+## Practical considerations
 
-`fit$assignment` reports `assigned_family`, `status` (`ASSIGNED` or `REJECT`),
-`reject_reason`, and evidence scores. Computational candidate labels are not
-registered family records; scores and gaps are not probabilities. Use
-`summary()`, `validate_result_object()`, `write_result_tables()`, and
-`result_dictionary()`; `as_pedigree()` converts reconstruction, discovery, and
-reference-check results to a common individual-parent table with explicit
-evidence levels.
+For reliable inference, use representative allele frequencies, appropriate genotype quality control, and markers with limited redundancy due to linkage disequilibrium.
 
-Discovery `CANDIDATE` means the pair passed the current checks; `UNCERTAIN`
-means it did not pass all of them. Neither is pedigree registration or
-independent confirmation, and `UNCERTAIN` does not prove the true parent is
-absent. Supported assignment evidence includes two parents plus reference
-siblings, one parent plus reference siblings, reference siblings without a
-typed parent, and externally trusted `2P+0O` records; see
-[Reference Check and Assignment](https://luansheng.github.io/sibswift/articles/reference-check-and-assignment.html)
-and [Parent-Pair Discovery](https://luansheng.github.io/sibswift/articles/parent-pair-discovery.html)
-for the evidence modes and result fields.
+The current offspring-only workflow infers full-sib families and undirected shared-parent groups. Shared-parent groups are inferred at the block level rather than through independent confirmation of every half-sib pair, and do not identify the shared parent. The supported scope covers one-to-one mating and nested pedigrees with reuse on one parent side; many-to-many crossing is outside the current shared-parent method. `as_pedigree()` exports anonymous parent slots for full-sib families and retains shared-parent groups as source fields, without expanding them into shared parents.
 
-## Practical guidance
+Unresolved outcomes are retained explicitly, allowing users to distinguish supported relationships from those requiring additional evidence.
 
-- Use `backend = "cpp"` (default) for ordinary analyses; `"R"` is the pure-R
-  reference. See [Performance and Reuse](https://luansheng.github.io/sibswift/articles/performance-and-reuse.html)
-  for backends, threads, memory, and frozen-reference reuse.
-- Start with `n_cores = 1L`; increase only after checking memory and nested
-  parallelism. More workers do not guarantee linear speedup.
-- Default thresholds are not universally calibrated across populations,
-  species, marker sets, or mating designs. Evaluate them on independent data
-  before routine use, and report known-family coverage, correctness among
-  assigned individuals, and unknown-family false-assignment separately.
-
-## Limitations
-
-Population structure, inbreeding, related founders, and linked or correlated
-markers can cause incorrect assignment or family splitting and merging; use
-representative allele frequencies and independent breeding records where
-possible. Large candidate-parent searches may require substantial time and
-memory, and current validation does not establish universal thresholds,
-cross-species generality, or production-calibrated accuracy. Parent-pair
-discovery is not parent identification from an unrestricted population.
-Offspring-only half-sib inference is block-inferred, does not identify the
-shared parent, and has no calibrated false-positive rate; see the
-[Offspring-Only Reconstruction](https://luansheng.github.io/sibswift/articles/offspring-only-reconstruction.html)
-tutorial. Duplicate screening is a candidate search, not an all-pairs proof.
-Treat `REJECT`, `UNCERTAIN`, and `NOT_ASSERTED` as non-assignments, not as proof
-of unrelatedness.
-
-## Verification status
-
-The release-candidate source package completed the checks below; subsequent
-changes are validated separately.
-
-| Platform | Verified result |
-|---|---|
-| Linux x86_64, GCC 13.3.0 | Full `R CMD check`: **Status: OK**. |
-| macOS arm64, Apple Clang 17 | Full `R CMD check --no-manual`: **Status: OK**. |
-| Windows x86_64, Rtools GCC 14.3.0 | Win-builder installation, tests, examples, vignettes and manuals passed; two incoming-metadata NOTEs. |
+See the [documentation](https://luansheng.github.io/sibswift/) for model assumptions, evidence thresholds, computational requirements, and result interpretation.
 
 ## Documentation
 
-- [Getting Started](https://luansheng.github.io/sibswift/articles/getting-started.html)
-- [Reference Check and Assignment](https://luansheng.github.io/sibswift/articles/reference-check-and-assignment.html)
-- [Candidate Parents and Sparse Families](https://luansheng.github.io/sibswift/articles/candidate-parents-and-sparse-families.html)
-- [Parent-Pair Discovery](https://luansheng.github.io/sibswift/articles/parent-pair-discovery.html)
-- [Offspring-Only Reconstruction](https://luansheng.github.io/sibswift/articles/offspring-only-reconstruction.html)
-- [Performance and Reuse](https://luansheng.github.io/sibswift/articles/performance-and-reuse.html)
-- [Pedigree Export](https://luansheng.github.io/sibswift/articles/pedigree-export.html)
-- [Function reference](https://luansheng.github.io/sibswift/reference/index.html)
-- [NEWS](https://luansheng.github.io/sibswift/news/index.html)
+| Topic | Tutorial |
+|---|---|
+| Introduction and basic usage | [Getting Started](https://luansheng.github.io/sibswift/articles/getting-started.html) |
+| Pedigree checking and family assignment | [Reference Check and Assignment](https://luansheng.github.io/sibswift/articles/reference-check-and-assignment.html) |
+| Incomplete family records | [Candidate Parents and Sparse Families](https://luansheng.github.io/sibswift/articles/candidate-parents-and-sparse-families.html) |
+| Discovery of parental combinations | [Parent-Pair Discovery](https://luansheng.github.io/sibswift/articles/parent-pair-discovery.html) |
+| Family reconstruction without parents | [Offspring-Only Reconstruction](https://luansheng.github.io/sibswift/articles/offspring-only-reconstruction.html) |
+| Runtime, memory, and parallel computing | [Performance and Reuse](https://luansheng.github.io/sibswift/articles/performance-and-reuse.html) |
+| Pedigree conversion and export | [Pedigree Export](https://luansheng.github.io/sibswift/articles/pedigree-export.html) |
 
-Use `help(package = "sibswift")` and `result_dictionary()` for the public API
-and output definitions.
+Additional resources: [Function Reference](https://luansheng.github.io/sibswift/reference/index.html) · [Release Notes](https://luansheng.github.io/sibswift/news/index.html)
+
+## Citation
+
+If you use sibswift in your research, please cite the software:
+
+Luan, S. (2026). *sibswift: Fast sibship reconstruction and parentage assignment from SNP data*. R package version 0.7.0. https://github.com/luansheng/sibswift
+
+Citation metadata is available in [CITATION.cff](https://github.com/luansheng/sibswift/blob/main/CITATION.cff).
+
+## Support
+
+For questions, bug reports, or feature requests, please use [GitHub Issues](https://github.com/luansheng/sibswift/issues).
 
 ## License
 
-[GPL-3](https://www.r-project.org/Licenses/GPL-3). See `CITATION.cff` for
-citation metadata. The package is not on CRAN; install from GitHub or a source
-tarball.
+sibswift is open-source software released under the [GNU General Public License v3.0](https://github.com/luansheng/sibswift/blob/main/LICENSE.md).
