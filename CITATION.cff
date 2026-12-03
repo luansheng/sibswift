@@ -10,8 +10,8 @@ authors:
 license: GPL-3.0-only
 repository-code: "https://github.com/luansheng/sibswift"
 url: "https://luansheng.github.io/sibswift/"
-version: "0.7.0"
-date-released: "2026-12-02"
+version: "0.7.1"
+date-released: "2026-12-03"
 keywords:
   - sibship reconstruction
   - parentage assignment
