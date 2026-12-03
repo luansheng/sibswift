@@ -7,7 +7,7 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/luansheng/sibswift/blob/v0.7.1/DESCRIPTION)
+[`DESCRIPTION`](https://github.com/luansheng/sibswift/blob/main/DESCRIPTION)
 
 Luan S (2026). *sibswift: Fast Sibship Reconstruction and Parentage
 Assignment from SNP Data*. R package version 0.7.1,

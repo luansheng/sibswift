@@ -43,7 +43,7 @@ relationship."><meta property="og:image" content="https://luansheng.github.io/si
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Compute reference-sibling IBS similarity</h1>
-      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/v0.7.1/R/scoring.R" class="external-link"><code>R/scoring.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/main/R/scoring.R" class="external-link"><code>R/scoring.R</code></a></small>
       <div class="d-none name"><code>ref_sib_ibs.Rd</code></div>
     </div>
 
@@ -128,7 +128,7 @@ unavailable. <code>"R"</code> selects the pure-R numerical reference.</p></dd>
 <span class="r-in"><span><span class="va">tmp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">ref_sibs</span>, <span class="va">tmp</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">ref_sibs</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_ref_sibs.html">read_ref_sibs</a></span><span class="op">(</span><span class="va">tmp</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading reference-sibling file: <span style="color: #0000BB;">/tmp/Rtmpv2DGZo/file1cc96f2b068c.csv</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading reference-sibling file: <span style="color: #0000BB;">/tmp/Rtmpqm1Ssu/file1cc46a6d54ef.csv</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Read 4 reference siblings from 2 families</span>
 <span class="r-in"><span><span class="va">test_ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grep</a></span><span class="op">(</span><span class="st">"_OFF"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span>, value <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">ibs</span> <span class="op">&lt;-</span> <span class="fu">ref_sib_ibs</span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span>, <span class="va">ref_sibs</span>, <span class="va">test_ids</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">2</span><span class="op">]</span>, backend <span class="op">=</span> <span class="st">"R"</span><span class="op">)</span></span></span>
