@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 .fs_split_fixture <- function(size = 8L, markers = 5L) {
   codes <- matrix(rep(1:4, length.out = size * markers), size, markers)
   list(kern = .fs_kernels(rep(.5, markers), size, .001, .001, 996, codes),

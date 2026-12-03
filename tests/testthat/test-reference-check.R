@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-reference-check.R — Parent, reference-sibling, and family reference checking
 # ============================================================================

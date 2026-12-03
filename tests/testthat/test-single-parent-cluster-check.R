@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # test-single-parent-cluster-check.R — 1P+1O cluster verification (design §6.4, 2026-08-02)
 #
 # Provisional single-parent single-reference-sibling families: assigned tests must

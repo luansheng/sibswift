@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-ref_check-partial-rebuild.R -- section C of the reference check rebuild governance
 # (design sibswift-X section 10.5.8.3): within one ref_check call, only the families

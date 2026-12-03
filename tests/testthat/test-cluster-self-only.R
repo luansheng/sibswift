@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # test-cluster-self-only.R — CLUSTER_SELF_ONLY tier (design §6.4, 2026-08-01)
 #
 # The tier is a conservative post-Static increment for frozen single-reference-sibling

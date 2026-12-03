@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 if (nzchar(Sys.getenv("R_COVR"))) {
   testthat::skip("Heavy stress suite; run in full under R CMD check")
 }

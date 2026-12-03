@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-parallel-check-ref-sib.R -- stage two of the optional parallelism (design
 # sibswift-X section 10.5, implementation order step 2): the reference-sibling

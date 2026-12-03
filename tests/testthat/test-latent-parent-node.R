@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # test-latent-parent-node.R — Latent-parent (L) node Static v1 (design §4.6.2)
 #
 # An L node is built per 0P family from the frozen reference check's

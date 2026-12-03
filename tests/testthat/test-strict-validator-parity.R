@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 helper_validator_file <- function(bytes, sep = ",") {
   path <- tempfile(fileext = ".csv")
   con <- file(path, "wb")

@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-competition-alternatives-zeroblock.R — Design section 4.6.3 / 3.3.1 in
 # the implementation.

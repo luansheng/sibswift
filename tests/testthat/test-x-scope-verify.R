@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # Design section 4.6.5.1 sixth layer and section 4.6.5.3: the runtime
 # omission check, its per-marker bound, critical expansion, the legal-universe
 # multiplicity denominator, and the uncomputed posterior under `screened`.

@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-parallel-ref_check-family.R -- stage one of the optional parallelism (design
 # sibswift-X section 10.5, implementation order step 1): the family-level parent

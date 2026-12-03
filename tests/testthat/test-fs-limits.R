@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # FS-055: capacity preflight, resolved label bound and boundary regressions.
 
 .fs_limit_fixture <- function(n, m, n_families, seed) {

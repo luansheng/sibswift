@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-empty-reference.R — Structured rejection when no registered family is
 # eligible for scoring.

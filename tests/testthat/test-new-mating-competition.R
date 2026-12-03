@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # test-new-mating-competition.R — X-node formal candidate competition (§4.6.2)
 
 .new_mating_child <- function(sire, dam) {

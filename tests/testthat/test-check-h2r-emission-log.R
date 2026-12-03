@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-ref_check-h2r-emission-log.R -- H2-R: the per-marker emission log
 #

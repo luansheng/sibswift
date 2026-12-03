@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-ref_check-h4-static-markers.R -- H4: the per-marker static layer of the
 # sibling-bundle ref_check

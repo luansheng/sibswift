@@ -53,6 +53,7 @@ test_that("closure rejects worker failures and incomplete or duplicated batches"
 })
 
 test_that("closure matches under serial, fork and PSOCK and refuses nested dispatch", {
+  testthat::skip_on_cran()
   reference <- .fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 1L)
   withr::local_options(sibswift.parallel_backend = "serial")
   expect_identical(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 4L), reference)
@@ -167,6 +168,7 @@ test_that("screened-out pairs are unscored and caches are isolated between calls
 })
 
 test_that("screened closure retains canonical ties across merges and worker counts", {
+  testthat::skip_on_cran()
   cfg <- .fs_config()
   cfg$closure_policy <- "screened"
   codes <- matrix(1L, 12L, 16L)

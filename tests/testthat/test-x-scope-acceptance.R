@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # test-x-scope-acceptance.R — design section 4.6.5, end to end.
 #
 # One input, two scopes. The `full` run is the reference: every binding the

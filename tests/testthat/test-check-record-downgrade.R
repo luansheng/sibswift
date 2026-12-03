@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-ref_check-record-downgrade.R — CONTRADICTED status and record-level minimal
 # downgrade, replacing the previous whole-pair clearing of unverified parents

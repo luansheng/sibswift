@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-error-consistency.R — Post-assignment genotyping-error consistency
 # (design section 4.2.2)

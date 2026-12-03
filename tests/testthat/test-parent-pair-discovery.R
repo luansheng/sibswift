@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 .parent_pair_fixture <- function(n_markers = 160L, seed = 20261106L) {
   set.seed(seed)
   parent_ids <- c("S1", "S2", "D1", "D2")
@@ -206,6 +207,7 @@ test_that("R and compiled backends agree on discovery and top-k", {
 })
 
 test_that("serial and actual multi-block parallel scans return identical decisions", {
+  testthat::skip_on_cran()
   fixture <- .parent_pair_fixture(n_markers = 60L)
   fixture$genotype <- rbind(fixture$genotype, O2 = fixture$genotype["O1", ])
   budget <- .parent_pair_block_budget(2L, 60L, 4L, "R", top_k = 1L)

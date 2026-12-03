@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-parallel.R -- the optional-parallelism skeleton and its entry parameter
 # (design sibswift-X section 10.5, contract items 1, 2, 4, 6, 7).

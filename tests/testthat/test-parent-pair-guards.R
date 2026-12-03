@@ -1694,6 +1694,7 @@ test_that("sorted ids that tie under the locale agree with the built table", {
   expect_identical(tied[fields], control[fields])
 })
 test_that("a large id rectangle is walked in chunks and never counted short", {
+  testthat::skip_on_cran()
   # The review's roster: every sire and dam id carries ":", and every row is
   # keyed with the builder's own function. Ten thousand one ids a side is a
   # 100,020,001-row rectangle; the counter must not build its index vectors

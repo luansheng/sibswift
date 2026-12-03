@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # Design section 4.6.5: the internal scope switch, the full-marker single-parent
 # PO ordering, and the loose first-round retention rule.
 

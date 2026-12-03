@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-ref_check-reuse-contract.R -- same-source verification for a frozen ref_check
 # co-passed with its candidate catalog (design 3.4 / 4.6; adjudication of

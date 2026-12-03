@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-parallel-decision.R -- stage four of the optional parallelism (design
 # sibswift-X section 10.5, implementation order step 4): the terminal decision

@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-parallel-backend.R -- which backend carries a dispatch, and the socket
 # backend itself (design sibswift-X section 10.5, contract items 4, 5, 7, 8).

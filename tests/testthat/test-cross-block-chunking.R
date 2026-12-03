@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # test-cross-block-chunking.R — candidate-column chunking for the X scan
 # (design 4.6.4.4, path b1: blocks are contiguous candidate columns and the
 # full `N_t x C` matrices are still assembled). The whole-column call

@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # Design section 4.6.5: the sparse (test, sire, dam) tasks, their connection
 # to the block skeleton, and the separation of the legal universe from the
 # scored pairs.

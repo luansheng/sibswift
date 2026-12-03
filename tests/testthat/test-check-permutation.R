@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-ref_check-permutation.R — Opt-in application of unambiguous cross-family
 # reference-sibling-label permutations (default: diagnose only, never rewrite)

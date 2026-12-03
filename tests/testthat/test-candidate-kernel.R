@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ============================================================================
 # test-candidate-kernel.R -- the compiled candidate-scoring reduction
 #

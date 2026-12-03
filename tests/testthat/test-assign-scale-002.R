@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # ASSIGN-SCALE-002: the full-scope bounded serial-R first pass defers its
 # Mendelian-conflict computation until the original top-k slots are fixed.
 # These tests exercise the exact fill, its axis checks and the public

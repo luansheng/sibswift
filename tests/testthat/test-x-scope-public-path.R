@@ -1,3 +1,4 @@
+testthat::skip_on_cran()
 # test-x-scope-public-path.R — the screened scope through `assign_families()`.
 #
 # These cases are the review's counterexamples kept as regressions:
