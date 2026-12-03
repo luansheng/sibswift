@@ -58,38 +58,34 @@
 </h1>
 </div>
 <p><strong>Fast sibship reconstruction and parentage assignment from SNP data</strong></p>
-<p><a href="https://www.r-project.org/Licenses/GPL-3" class="external-link"><img src="https://img.shields.io/badge/license-GPL--3-blue.svg" alt="License: GPL-3"></a> <a href="https://github.com/luansheng/sibswift" class="external-link"><img src="https://img.shields.io/badge/version-0.7.0-blue.svg" alt="Version"></a> <a href="https://luansheng.github.io/sibswift/"><img src="https://img.shields.io/badge/docs-pkgdown-blue.svg" alt="Documentation"></a></p>
-<p><a href="https://luansheng.github.io/sibswift/">Documentation</a> · <a href="https://luansheng.github.io/sibswift/articles/getting-started.html">Getting Started</a> · <a href="https://luansheng.github.io/sibswift/reference/index.html">Function Reference</a></p>
+<p><a href="https://www.r-project.org/Licenses/GPL-3" class="external-link"><img src="https://img.shields.io/badge/license-GPL--3-blue.svg" alt="License: GPL-3"></a> <a href="https://github.com/luansheng/sibswift/releases/tag/v0.7.0" class="external-link"><img src="https://img.shields.io/badge/version-0.7.0-blue.svg" alt="Version"></a> <a href="https://luansheng.github.io/sibswift/"><img src="https://img.shields.io/badge/docs-online-brightgreen.svg" alt="Docs"></a></p>
 <div class="section level2">
 <h2 id="overview">Overview<a class="anchor" aria-label="anchor" href="#overview"></a>
 </h2>
-<p><strong>sibswift</strong> is an R package for fast, SNP-based pedigree inference, designed for modern breeding programs, quantitative genetics, population genetics, and conservation genetics.</p>
-<p>It provides three complementary workflows for assigning individuals to registered families, identifying candidate parent pairs, and reconstructing sibships when parental genotypes are unavailable.</p>
-<p>By combining statistical genetic models with optimized C++ computation, sibswift enables efficient pedigree inference from large genotype datasets, including SNP panels, genotyping arrays, and sequencing-derived SNPs.</p>
-<p><a href="man/figures/sibswift-workflows.svg"><img src="reference/figures/sibswift-workflows.svg" alt="Three sibswift workflows: registered-family assignment, candidate-parent-pair discovery, and parent-free sibship reconstruction"></a></p>
-<p><em>Three workflows, one framework for SNP-based pedigree inference.</em> Family assignment uses registered family identities; parent-pair discovery ranks candidate crosses without registering them; offspring-only reconstruction returns anonymous full-sib families and block-inferred, undirected shared-parent groups. Shared-parent blocks do not identify a sire or dam or independently confirm every half-sib pair.</p>
+<p><strong>sibswift</strong> is a high-performance R package for sibship reconstruction and parentage inference from SNP data, developed for breeding programs, quantitative genetics, population genetics, and conservation genetics.</p>
+<p>It supports three complementary workflows: assigning individuals to registered families, discovering candidate parent pairs, and reconstructing sibships without parental genotypes.</p>
+<p>As genetic studies move from microsatellite markers and small SNP panels to genome-wide SNP arrays and sequencing-derived datasets, pedigree inference faces increasing computational demands. sibswift addresses these challenges by combining statistical genetic models with optimized C++ kernels and efficient search algorithms.</p>
 </div>
 <div class="section level2">
 <h2 id="key-features">Key features<a class="anchor" aria-label="anchor" href="#key-features"></a>
 </h2>
 <ul>
 <li>
-<strong>High-performance computation.</strong> Optimized C++ kernels and efficient search strategies for large cohorts and dense SNP datasets.</li>
+<strong>High-performance computation.</strong> Optimized C++ kernels and efficient search algorithms for large cohorts and dense SNP datasets.</li>
 <li>
-<strong>Flexible use of family information.</strong> Supports family assignment with complete, partial, or unavailable parental genotypes by incorporating genotyped reference siblings.</li>
+<strong>Flexible pedigree inference.</strong> Supports registered families, candidate parents, and offspring-only datasets within a unified framework.</li>
 <li>
-<strong>Parent-pair discovery.</strong> Identifies and ranks candidate sire–dam pairs without requiring predefined mating records.</li>
+<strong>Reference-sibling-assisted assignment.</strong> Uses genotyped reference siblings to support family assignment when parental genotypes are incomplete or unavailable.</li>
 <li>
-<strong>Parent-free sibship reconstruction.</strong> Reconstructs full-sib families and infers shared-parent groups directly from offspring genotypes.</li>
+<strong>Evidence-based decisions.</strong> Integrates Mendelian compatibility, likelihood-based evidence, and competing relationship hypotheses to support reliable inference and explicit non-assignment.</li>
 <li>
-<strong>Evidence-based inference.</strong> Integrates Mendelian compatibility, likelihood-based evidence, and competing relationship hypotheses, retaining unresolved outcomes when appropriate.</li>
-<li>
-<strong>Integrated R workflow.</strong> Provides genotype quality control, reference validation, marker-error estimation, result diagnostics, and pedigree export for downstream genetic analyses.</li>
+<strong>Integrated R workflow.</strong> Provides genotype quality control, reference validation, marker-error estimation, result diagnostics, and pedigree export.</li>
 </ul>
 </div>
 <div class="section level2">
 <h2 id="three-core-workflows">Three core workflows<a class="anchor" aria-label="anchor" href="#three-core-workflows"></a>
 </h2>
+<p><img src="reference/figures/sibswift-workflows.svg" alt="Three sibswift workflows: assignment to registered families, candidate parent-pair discovery, and offspring-only sibship reconstruction" width="100%"></p>
 <table class="table">
 <colgroup>
 <col width="33%">
@@ -98,62 +94,51 @@
 </colgroup>
 <thead><tr>
 <th>Workflow</th>
-<th>Available information</th>
-<th>Main function</th>
+<th>Use when</th>
+<th>Function</th>
 </tr></thead>
 <tbody>
 <tr>
-<td>Family assignment</td>
-<td>Registered families with parental genotypes and/or reference siblings</td>
+<td>Assignment to registered families</td>
+<td>Registered families are available; assign test individuals to them.</td>
 <td><code><a href="reference/assign_families.html">assign_families()</a></code></td>
 </tr>
 <tr>
-<td>Parent-pair discovery</td>
-<td>Genotyped candidate sires and dams, without predefined crosses</td>
+<td>Candidate parent-pair discovery</td>
+<td>A genotyped candidate-parent roster is available; rank candidate sire-by-dam pairs.</td>
 <td><code><a href="reference/discover_parent_pairs.html">discover_parent_pairs()</a></code></td>
 </tr>
 <tr>
-<td>Sibship reconstruction</td>
-<td>Offspring genotypes, without parental genotypes or registered families</td>
+<td>Offspring-only sibship reconstruction</td>
+<td>Only same-generation offspring are genotyped; infer anonymous full-sib and shared-parent groups.</td>
 <td><code><a href="reference/reconstruct_sibships.html">reconstruct_sibships()</a></code></td>
 </tr>
 </tbody>
 </table>
 <div class="section level3">
-<h3 id="id_1-family-assignment">1. Family assignment<a class="anchor" aria-label="anchor" href="#id_1-family-assignment"></a>
+<h3 id="assignment-to-registered-families">Assignment to registered families<a class="anchor" aria-label="anchor" href="#assignment-to-registered-families"></a>
 </h3>
-<p>Assign individuals to registered full-sib families using parental genotypes and/or reference siblings.</p>
-<p>A reference sibling is a genotyped individual with a trusted family identity. Reference siblings provide additional genetic evidence for family assignment, particularly when one or both parental genotypes are unavailable.</p>
-<p>Supported reference configurations include:</p>
-<ul>
-<li>Both parents and reference siblings</li>
-<li>One parent and reference siblings</li>
-<li>Reference siblings without parental genotypes</li>
-<li>Externally validated two-parent records</li>
-</ul>
-<p>Reference records can be checked using <code><a href="reference/check_reference_records.html">check_reference_records()</a></code> before assignment, allowing potential pedigree errors and inconsistent family records to be identified.</p>
-<p><a href="https://luansheng.github.io/sibswift/articles/reference-check-and-assignment.html">Reference Check and Assignment</a></p>
+<p><code><a href="reference/assign_families.html">assign_families()</a></code> uses checked parent records and reference siblings to assign test individuals to registered families. Supported evidence includes two parents plus reference siblings, one parent plus reference siblings, reference siblings without a typed parent, and externally trusted two-parent records. Use <code><a href="reference/check_reference_records.html">check_reference_records()</a></code> to inspect the registered evidence before assignment.</p>
+<p>See <a href="https://luansheng.github.io/sibswift/articles/reference-check-and-assignment.html">Reference Check and Assignment</a> for the evidence modes and result fields.</p>
 </div>
 <div class="section level3">
-<h3 id="id_2-parent-pair-discovery">2. Parent-pair discovery<a class="anchor" aria-label="anchor" href="#id_2-parent-pair-discovery"></a>
+<h3 id="candidate-parent-pair-discovery">Candidate parent-pair discovery<a class="anchor" aria-label="anchor" href="#candidate-parent-pair-discovery"></a>
 </h3>
-<p>Identify candidate parental combinations from genotyped candidate sires, dams, and offspring without requiring known mating records.</p>
-<p>The workflow evaluates candidate crosses, ranks competing parental combinations, and reports the genetic evidence supporting each candidate.</p>
-<p><a href="https://luansheng.github.io/sibswift/articles/parent-pair-discovery.html">Parent-Pair Discovery</a></p>
+<p><code><a href="reference/discover_parent_pairs.html">discover_parent_pairs()</a></code> ranks sire-by-dam pairs from a genotyped candidate-parent roster when crosses are not registered. <code>CANDIDATE</code> indicates that the pair passed the current checks; <code>UNCERTAIN</code> indicates that it did not pass all of them.</p>
+<p>See <a href="https://luansheng.github.io/sibswift/articles/parent-pair-discovery.html">Parent-Pair Discovery</a> for candidate sets, top-k selection, and validation boundaries.</p>
 </div>
 <div class="section level3">
-<h3 id="id_3-sibship-reconstruction">3. Sibship reconstruction<a class="anchor" aria-label="anchor" href="#id_3-sibship-reconstruction"></a>
+<h3 id="offspring-only-sibship-reconstruction">Offspring-only sibship reconstruction<a class="anchor" aria-label="anchor" href="#offspring-only-sibship-reconstruction"></a>
 </h3>
-<p>Reconstruct family relationships directly from offspring SNP genotypes when parental genotypes and family records are unavailable.</p>
-<p>The workflow identifies anonymous full-sib families and infers block-level, undirected shared-parent groups under supported mating designs. It returns family membership and supporting evidence; pedigree export provides an anonymous full-sib core pedigree and retains shared-parent groups as source information.</p>
-<p><a href="https://luansheng.github.io/sibswift/articles/offspring-only-reconstruction.html">Offspring-Only Reconstruction</a></p>
+<p><code><a href="reference/reconstruct_sibships.html">reconstruct_sibships()</a></code> infers anonymous full-sib families and block-inferred shared-parent groups from same-generation offspring without parental genotypes. It does not identify the shared parent.</p>
+<p>See <a href="https://luansheng.github.io/sibswift/articles/offspring-only-reconstruction.html">Offspring-Only Reconstruction</a> for inputs, pair tables, and group interpretation.</p>
 </div>
 </div>
 <div class="section level2">
 <h2 id="performance">Performance<a class="anchor" aria-label="anchor" href="#performance"></a>
 </h2>
-<p>Modern breeding programs increasingly generate SNP datasets containing thousands of individuals and thousands to tens of thousands of markers. sibswift is designed to address the computational challenges of pedigree inference at this scale.</p>
-<p>Selected documented benchmark results are shown below. The family-assignment runtime includes reference checking; the reconstruction results use screened search, with different threading configurations across development benchmarks.</p>
+<p>sibswift is designed for computationally efficient pedigree inference in large SNP-genotyped cohorts.</p>
+<p>Selected results from internal development and validation benchmarks are summarized below.</p>
 <table class="table">
 <thead><tr>
 <th>Workflow</th>
@@ -194,55 +179,53 @@
 </tr>
 </tbody>
 </table>
-<p>In the benchmark involving 9,999 individuals from 300 full-sib families, all 300 families and all 161,667 true full-sib pairs were recovered, with no false-positive or false-negative full-sib calls.</p>
-<p>These benchmarks were conducted under different computational configurations during software development and validation. Detailed settings, memory usage, and reproducibility information are available in the <a href="https://luansheng.github.io/sibswift/articles/performance-and-reuse.html">Performance and Reuse</a> tutorial.</p>
-<p>The compiled C++ backend is used by default. Pure-R reference implementations are also provided for numerical verification.</p>
+<p>The family assignment benchmark included 1,810 test individuals, 65 registered families, and 135 candidate parents; its runtime includes the reference check. The runs span different hardware configurations and development stages.</p>
+<p>In the SCALE-001 reconstruction benchmark, sibswift recovered all 300 full-sib families and all 161,667 true full-sib pairs among 9,999 individuals, with no false-positive or false-negative full-sib calls.</p>
+<p>Peak proportional set size (PSS) across the 9,999-individual reconstruction runs ranged from 3.8 to 5.2 GiB.</p>
+<p>These results describe specific benchmark datasets and computational configurations. For benchmark details, runtime measurements, memory requirements, and parallel computing, see <a href="https://luansheng.github.io/sibswift/articles/performance-and-reuse.html">Performance and Reuse</a> and its <a href="https://github.com/luansheng/sibswift/blob/main/vignettes/performance-and-reuse.Rmd#L328-L395" class="external-link">source documentation</a>.</p>
 </div>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>Install the current version from GitHub:</p>
+<p>sibswift 0.7.0 is available from GitHub. It is not on CRAN.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># install.packages("pak")</span></span>
+<code class="sourceCode R"><span><span class="co"># install.packages("pak")  # once</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"luansheng/sibswift"</span><span class="op">)</span></span></code></pre></div>
-<p>Requirements:</p>
-<ul>
-<li>R &gt;= 4.1</li>
-<li>A C++ compiler and GNU make</li>
-<li>BLAS and LAPACK</li>
-</ul>
+<p>A source installation requires R &gt;= 4.1, a C++ compiler, GNU make, and BLAS/LAPACK. The optimized C++ backend is used by default. Pure-R reference implementations are also available for numerical verification.</p>
 </div>
 <div class="section level2">
 <h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
 </h2>
-<div class="section level3">
-<h3 id="generate-example-data">Generate example data<a class="anchor" aria-label="anchor" href="#generate-example-data"></a>
-</h3>
+<p>The example simulates four families with ten offspring per family, three reference siblings per family, one shared-sire pair of families, and four unknown-family offspring.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/luansheng/sibswift" class="external-link">sibswift</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">sim</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/simulate_sibship_data.html">simulate_sibship_data</a></span><span class="op">(</span></span>
 <span>  n_families <span class="op">=</span> <span class="fl">4</span>,</span>
 <span>  n_snps <span class="op">=</span> <span class="fl">1000</span>,</span>
-<span>  n_offspring_per_family <span class="op">=</span> <span class="fl">5</span>,</span>
+<span>  n_offspring_per_family <span class="op">=</span> <span class="fl">10</span>,</span>
 <span>  n_ref_sibs_per_family <span class="op">=</span> <span class="fl">3</span>,</span>
+<span>  n_shared_sire_families <span class="op">=</span> <span class="fl">1</span>,</span>
 <span>  n_unknown <span class="op">=</span> <span class="fl">4</span>,</span>
 <span>  missing_rate <span class="op">=</span> <span class="fl">0.01</span>,</span>
 <span>  error_rate <span class="op">=</span> <span class="fl">0.001</span>,</span>
 <span>  seed <span class="op">=</span> <span class="fl">42</span></span>
 <span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">offspring_ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grep</a></span><span class="op">(</span></span>
-<span>  <span class="st">"_OFF"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span>, value <span class="op">=</span> <span class="cn">TRUE</span></span>
-<span><span class="op">)</span></span>
-<span></span>
+<span><span class="va">offspring_ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grep</a></span><span class="op">(</span><span class="st">"_OFF"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span>, value <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="va">test_ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>  <span class="va">offspring_ids</span>,</span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grep</a></span><span class="op">(</span><span class="st">"^UNKNOWN"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span>, value <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span><span class="op">)</span></span></code></pre></div>
-</div>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># In real data, use an independent, representative reference population.</span></span>
+<span><span class="va">founder_ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grep</a></span><span class="op">(</span><span class="st">"^(SIRE|DAM)"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">population_af</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">colMeans</a></span><span class="op">(</span></span>
+<span>  <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">[</span><span class="va">founder_ids</span>, , drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span>,</span>
+<span>  na.rm <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span><span class="op">)</span> <span class="op">/</span> <span class="fl">2</span></span></code></pre></div>
 <div class="section level3">
-<h3 id="assign-individuals-to-registered-families">Assign individuals to registered families<a class="anchor" aria-label="anchor" href="#assign-individuals-to-registered-families"></a>
+<h3 id="id_1-assign-individuals-to-registered-families">1. Assign individuals to registered families<a class="anchor" aria-label="anchor" href="#id_1-assign-individuals-to-registered-families"></a>
 </h3>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/assign_families.html">assign_families</a></span><span class="op">(</span></span>
@@ -252,206 +235,178 @@
 <span>  test_ids <span class="op">=</span> <span class="va">test_ids</span></span>
 <span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">assignment</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">assignment</span><span class="op">$</span><span class="va">status</span><span class="op">)</span></span></code></pre></div>
+<p>In this example, 40 individuals are assigned and 4 receive <code>REJECT</code>.</p>
 </div>
 <div class="section level3">
-<h3 id="discover-candidate-parent-pairs">Discover candidate parent pairs<a class="anchor" aria-label="anchor" href="#discover-candidate-parent-pairs"></a>
+<h3 id="id_2-discover-candidate-parent-pairs">2. Discover candidate parent pairs<a class="anchor" aria-label="anchor" href="#id_2-discover-candidate-parent-pairs"></a>
 </h3>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">roles</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  sample_id <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>    <span class="va">sim</span><span class="op">$</span><span class="va">true_parents</span><span class="op">$</span><span class="va">sire_id</span>,</span>
-<span>    <span class="va">sim</span><span class="op">$</span><span class="va">true_parents</span><span class="op">$</span><span class="va">dam_id</span></span>
-<span>  <span class="op">)</span>,</span>
-<span>  role <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span></span>
-<span>    <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"SIRE"</span>, <span class="st">"DAM"</span><span class="op">)</span>,</span>
-<span>    each <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">true_parents</span><span class="op">)</span></span>
-<span>  <span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span></span>
+<code class="sourceCode R"><span><span class="co"># In real data, this is your genotyped candidate-parent roster.</span></span>
+<span><span class="va">roles</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
+<span>  sample_id <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">true_parents</span><span class="op">$</span><span class="va">sire_id</span>, <span class="va">sim</span><span class="op">$</span><span class="va">true_parents</span><span class="op">$</span><span class="va">dam_id</span><span class="op">)</span>,</span>
+<span>  role <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"SIRE"</span>, <span class="st">"DAM"</span><span class="op">)</span>, each <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">true_parents</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">catalog_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">roles</span>, <span class="va">catalog_file</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span><span class="va">catalog_file</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span></span>
-<span>  <span class="va">catalog_file</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">fit_discovery</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/discover_parent_pairs.html">discover_parent_pairs</a></span><span class="op">(</span></span>
+<span><span class="va">pairs</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/discover_parent_pairs.html">discover_parent_pairs</a></span><span class="op">(</span></span>
 <span>  genotype <span class="op">=</span> <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span>,</span>
 <span>  candidate_parents <span class="op">=</span> <span class="va">catalog</span>,</span>
-<span>  test_ids <span class="op">=</span> <span class="va">test_ids</span></span>
+<span>  test_ids <span class="op">=</span> <span class="va">test_ids</span>,</span>
+<span>  population_af <span class="op">=</span> <span class="va">population_af</span></span>
 <span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">fit_discovery</span><span class="op">$</span><span class="va">discovery</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">pairs</span><span class="op">$</span><span class="va">discovery</span><span class="op">$</span><span class="va">discovery_status</span><span class="op">)</span></span></code></pre></div>
+<p>Here 37 pairs are <code>CANDIDATE</code> and 7 are <code>UNCERTAIN</code>.</p>
 </div>
 <div class="section level3">
-<h3 id="reconstruct-sibships-without-parents">Reconstruct sibships without parents<a class="anchor" aria-label="anchor" href="#reconstruct-sibships-without-parents"></a>
+<h3 id="id_3-reconstruct-sibships-without-parents">3. Reconstruct sibships without parents<a class="anchor" aria-label="anchor" href="#id_3-reconstruct-sibships-without-parents"></a>
 </h3>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">genotype</span> <span class="op">&lt;-</span> <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">[</span><span class="va">offspring_ids</span>, , drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span></span>
-<span></span>
-<span><span class="va">founder_ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grep</a></span><span class="op">(</span></span>
-<span>  <span class="st">"^(SIRE|DAM)"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">population_af</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">colMeans</a></span><span class="op">(</span></span>
-<span>  <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">[</span><span class="va">founder_ids</span>, , drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span>,</span>
-<span>  na.rm <span class="op">=</span> <span class="cn">TRUE</span></span>
-<span><span class="op">)</span> <span class="op">/</span> <span class="fl">2</span></span>
-<span></span>
+<code class="sourceCode R"><span><span class="va">offspring_genotype</span> <span class="op">&lt;-</span> <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">[</span><span class="va">offspring_ids</span>, , drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span></span>
 <span><span class="va">fit_sib</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/reconstruct_sibships.html">reconstruct_sibships</a></span><span class="op">(</span></span>
-<span>  genotype <span class="op">=</span> <span class="va">genotype</span>,</span>
+<span>  genotype <span class="op">=</span> <span class="va">offspring_genotype</span>,</span>
 <span>  population_af <span class="op">=</span> <span class="va">population_af</span>,</span>
 <span>  pairs <span class="op">=</span> <span class="st">"fs_hs"</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">fit_sib</span><span class="op">$</span><span class="va">fs_groups</span></span>
 <span><span class="va">fit_sib</span><span class="op">$</span><span class="va">hs_groups</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">fit_sib</span><span class="op">$</span><span class="va">membership</span><span class="op">)</span></span></code></pre></div>
-</div>
-<div class="section level3">
-<h3 id="export-pedigree-information">Export pedigree information<a class="anchor" aria-label="anchor" href="#export-pedigree-information"></a>
-</h3>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">pedigree</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/as_pedigree.html">as_pedigree</a></span><span class="op">(</span><span class="va">fit_sib</span><span class="op">)</span></span>
 <span></span>
+<span><span class="va">pedigree</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/as_pedigree.html">as_pedigree</a></span><span class="op">(</span><span class="va">fit_sib</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">pedigree</span><span class="op">)</span></span></code></pre></div>
-<p>For real datasets, population allele frequencies should preferably be estimated from an independent, representative reference population.</p>
-<p>See <a href="https://luansheng.github.io/sibswift/articles/getting-started.html">Getting Started</a> and the workflow-specific tutorials for complete examples.</p>
+<p>The reconstruction returns four full-sib groups and one shared-parent group containing 20 offspring. <code><a href="reference/as_pedigree.html">as_pedigree()</a></code> represents inferred full-sib families using anonymous parent IDs and retains shared-parent group information.</p>
 </div>
 </div>
 <div class="section level2">
 <h2 id="input-and-output">Input and output<a class="anchor" aria-label="anchor" href="#input-and-output"></a>
 </h2>
-<p>sibswift uses a genotype matrix with individuals in rows and biallelic SNPs in columns. Genotypes are encoded as <code>0</code>, <code>1</code>, <code>2</code>, or <code>NA</code>, with consistent allele orientation across individuals.</p>
-<p>Depending on the workflow, additional inputs may include registered parent records, reference-sibling records, candidate-parent information, and population allele frequencies.</p>
-<p>Results are returned as structured R objects containing family assignments, candidate parent pairs, inferred sibship groups, and supporting genetic evidence.</p>
-<p>Utilities are provided for:</p>
-<table class="table">
-<thead><tr>
-<th>Function</th>
-<th>Purpose</th>
-</tr></thead>
-<tbody>
-<tr>
-<td><code><a href="reference/read_genotype.html">read_genotype()</a></code></td>
-<td>Read genotype data</td>
-</tr>
-<tr>
-<td><code><a href="reference/qc_filter.html">qc_filter()</a></code></td>
-<td>Genotype quality control</td>
-</tr>
-<tr>
-<td><code><a href="reference/estimate_marker_error.html">estimate_marker_error()</a></code></td>
-<td>Estimate genotyping error</td>
-</tr>
-<tr>
-<td><code><a href="reference/check_reference_records.html">check_reference_records()</a></code></td>
-<td>Check registered family information</td>
-</tr>
-<tr>
-<td><code><a href="reference/validate_result_object.html">validate_result_object()</a></code></td>
-<td>Validate analysis results</td>
-</tr>
-<tr>
-<td><code><a href="reference/write_result_tables.html">write_result_tables()</a></code></td>
-<td>Export result tables</td>
-</tr>
-<tr>
-<td><code><a href="reference/as_pedigree.html">as_pedigree()</a></code></td>
-<td>Export supported individual-parent relationships</td>
-</tr>
-<tr>
-<td><code><a href="reference/result_dictionary.html">result_dictionary()</a></code></td>
-<td>Interpret output fields</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="section level2">
-<h2 id="applications">Applications<a class="anchor" aria-label="anchor" href="#applications"></a>
-</h2>
-<p>sibswift is intended for a range of genetic research and breeding applications:</p>
+<div class="section level3">
+<h3 id="input">Input<a class="anchor" aria-label="anchor" href="#input"></a>
+</h3>
 <ul>
-<li>Pedigree reconstruction in communal rearing systems</li>
-<li>Family identification when parental genotypes are incomplete or unavailable</li>
-<li>Parentage analysis in mixed-family populations</li>
-<li>Full-sib family reconstruction in populations without pedigree records</li>
-<li>Pedigree verification and quality control in breeding programs</li>
-<li>Pedigree preparation for genetic parameter estimation and genetic evaluation</li>
-<li>Family structure analysis in population and conservation genetics</li>
+<li>
+<code>genotype</code>: a base R matrix with individuals in rows, markers in columns, and unique IDs. Dosages are <code>0</code>, <code>1</code>, <code>2</code>, or <code>NA</code>, with the same allele orientation for all roles.</li>
+<li>
+<code>parents</code>: <code>family_id</code>, <code>sire_id</code>, and <code>dam_id</code>; a missing parent ID means the parent is unavailable. <code>ref_sibs</code>: <code>individual_id</code>, <code>family_id</code>, and an optional <code>weight</code>.</li>
+<li>
+<code>test_ids</code>: declare explicitly, excluding parents, reference siblings, and other reference-model individuals.</li>
+<li>
+<code>population_af</code>: frequency of the allele counted by dosage <code>2</code>, preferably a named vector from an independent, representative reference population. Offspring-only reconstruction requires a full named vector.</li>
+<li>
+<code>NA</code> is missing; <code>NaN</code> is rejected.</li>
 </ul>
+<p>Use <code><a href="reference/read_genotype.html">read_genotype()</a></code>, <code><a href="reference/read_parents.html">read_parents()</a></code>, <code><a href="reference/read_ref_sibs.html">read_ref_sibs()</a></code>, and <code><a href="reference/read_candidate_parents.html">read_candidate_parents()</a></code> to read standard files.</p>
 </div>
-<div class="section level2">
-<h2 id="practical-considerations">Practical considerations<a class="anchor" aria-label="anchor" href="#practical-considerations"></a>
-</h2>
-<p>For reliable inference, use representative allele frequencies, appropriate genotype quality control, and markers with limited redundancy due to linkage disequilibrium.</p>
-<p>The current offspring-only workflow infers full-sib families and undirected shared-parent groups. Shared-parent groups are inferred at the block level rather than through independent confirmation of every half-sib pair, and do not identify the shared parent. The supported scope covers one-to-one mating and nested pedigrees with reuse on one parent side; many-to-many crossing is outside the current shared-parent method. <code><a href="reference/as_pedigree.html">as_pedigree()</a></code> exports anonymous parent slots for full-sib families and retains shared-parent groups as source fields, without expanding them into shared parents.</p>
-<p>Unresolved outcomes are retained explicitly, allowing users to distinguish supported relationships from those requiring additional evidence.</p>
-<p>See the <a href="https://luansheng.github.io/sibswift/">documentation</a> for model assumptions, evidence thresholds, computational requirements, and result interpretation.</p>
-</div>
-<div class="section level2">
-<h2 id="documentation">Documentation<a class="anchor" aria-label="anchor" href="#documentation"></a>
-</h2>
+<div class="section level3">
+<h3 id="output">Output<a class="anchor" aria-label="anchor" href="#output"></a>
+</h3>
 <table class="table">
 <colgroup>
 <col width="50%">
 <col width="50%">
 </colgroup>
 <thead><tr>
-<th>Topic</th>
-<th>Tutorial</th>
+<th>Object or function</th>
+<th>Purpose</th>
 </tr></thead>
 <tbody>
 <tr>
-<td>Introduction and basic usage</td>
-<td><a href="https://luansheng.github.io/sibswift/articles/getting-started.html">Getting Started</a></td>
+<td><code>fit$assignment</code></td>
+<td>Assigned family, <code>status</code> (<code>ASSIGNED</code> or <code>REJECT</code>), <code>reject_reason</code>, and evidence scores.</td>
 </tr>
 <tr>
-<td>Pedigree checking and family assignment</td>
-<td><a href="https://luansheng.github.io/sibswift/articles/reference-check-and-assignment.html">Reference Check and Assignment</a></td>
+<td><code>pairs$discovery</code></td>
+<td>Ranked candidate pairs with <code>CANDIDATE</code> or <code>UNCERTAIN</code> status.</td>
 </tr>
 <tr>
-<td>Incomplete family records</td>
-<td><a href="https://luansheng.github.io/sibswift/articles/candidate-parents-and-sparse-families.html">Candidate Parents and Sparse Families</a></td>
+<td>
+<code>fit_sib$fs_groups</code>, <code>fit_sib$hs_groups</code>
+</td>
+<td>Full-sib groups and block-inferred shared-parent groups.</td>
 </tr>
 <tr>
-<td>Discovery of parental combinations</td>
-<td><a href="https://luansheng.github.io/sibswift/articles/parent-pair-discovery.html">Parent-Pair Discovery</a></td>
+<td><code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code></td>
+<td>Typed summary objects for assignment, discovery, and reconstruction results.</td>
 </tr>
 <tr>
-<td>Family reconstruction without parents</td>
-<td><a href="https://luansheng.github.io/sibswift/articles/offspring-only-reconstruction.html">Offspring-Only Reconstruction</a></td>
+<td><code><a href="reference/as_pedigree.html">as_pedigree()</a></code></td>
+<td>Convert supported results to a common individual-parent table.</td>
 </tr>
 <tr>
-<td>Runtime, memory, and parallel computing</td>
-<td><a href="https://luansheng.github.io/sibswift/articles/performance-and-reuse.html">Performance and Reuse</a></td>
+<td><code><a href="reference/validate_result_object.html">validate_result_object()</a></code></td>
+<td>Check result structure.</td>
 </tr>
 <tr>
-<td>Pedigree conversion and export</td>
-<td><a href="https://luansheng.github.io/sibswift/articles/pedigree-export.html">Pedigree Export</a></td>
+<td><code><a href="reference/write_result_tables.html">write_result_tables()</a></code></td>
+<td>Export validated result tables to CSV.</td>
+</tr>
+<tr>
+<td><code><a href="reference/result_dictionary.html">result_dictionary()</a></code></td>
+<td>Field definitions and missing-value meanings.</td>
 </tr>
 </tbody>
 </table>
-<p>Additional resources: <a href="https://luansheng.github.io/sibswift/reference/index.html">Function Reference</a> · <a href="https://luansheng.github.io/sibswift/news/index.html">Release Notes</a></p>
+<p><code>CANDIDATE</code> and <code>UNCERTAIN</code> are computational outcomes, not pedigree registration. <code>REJECT</code> is a non-assignment, not a call of unrelatedness; evidence scores and margins are not probabilities.</p>
+</div>
+</div>
+<div class="section level2">
+<h2 id="applications">Applications<a class="anchor" aria-label="anchor" href="#applications"></a>
+</h2>
+<ul>
+<li>Pedigree reconstruction in communal rearing and family-based breeding programs</li>
+<li>Family identification and parentage analysis with incomplete parental information</li>
+<li>Sibship reconstruction in populations without pedigree records</li>
+<li>Pedigree verification and preparation for genetic evaluation</li>
+<li>Family structure analysis in population and conservation genetics</li>
+</ul>
+</div>
+<div class="section level2">
+<h2 id="practical-considerations">Practical considerations<a class="anchor" aria-label="anchor" href="#practical-considerations"></a>
+</h2>
+<p>Representative allele frequencies, appropriate genotype quality control, and management of marker linkage disequilibrium are important for reliable inference.</p>
+<p>The offspring-only workflow reconstructs anonymous full-sib families and infers shared-parent groups under supported mating designs. Shared-parent groups are inferred at the block level without identifying the shared parent.</p>
+<p>Computational requirements depend on cohort size, marker density, and search complexity. See the <a href="https://luansheng.github.io/sibswift/">documentation</a> for model assumptions, evidence thresholds, result interpretation, and performance guidance.</p>
+</div>
+<div class="section level2">
+<h2 id="documentation">Documentation<a class="anchor" aria-label="anchor" href="#documentation"></a>
+</h2>
+<ul>
+<li>
+<a href="https://luansheng.github.io/sibswift/articles/getting-started.html">Getting Started</a>: inputs, assignment, and result interpretation.</li>
+<li>
+<a href="https://luansheng.github.io/sibswift/articles/reference-check-and-assignment.html">Reference Check and Assignment</a>: parent and reference checking, evidence modes.</li>
+<li>
+<a href="https://luansheng.github.io/sibswift/articles/candidate-parents-and-sparse-families.html">Candidate Parents and Sparse Families</a>: candidate-parent sets and sparse-reference configurations.</li>
+<li>
+<a href="https://luansheng.github.io/sibswift/articles/parent-pair-discovery.html">Parent-Pair Discovery</a>: candidate pairs, top-k selection, and validation boundaries.</li>
+<li>
+<a href="https://luansheng.github.io/sibswift/articles/offspring-only-reconstruction.html">Offspring-Only Reconstruction</a>: offspring-only inputs, FS/HS groups, and pair tables.</li>
+<li>
+<a href="https://luansheng.github.io/sibswift/articles/performance-and-reuse.html">Performance and Reuse</a>: runtime, memory, backends, and frozen-reference reuse.</li>
+<li>
+<a href="https://luansheng.github.io/sibswift/articles/pedigree-export.html">Pedigree Export</a>: converting supported results to pedigree tables.</li>
+<li>
+<a href="https://luansheng.github.io/sibswift/reference/index.html">Function reference</a>: all public functions and arguments.</li>
+<li>
+<a href="https://luansheng.github.io/sibswift/news/index.html">NEWS</a>: release notes.</li>
+</ul>
+<p>Use <code><a href="https://luansheng.github.io/sibswift/reference">help(package = "sibswift")</a></code> and <code><a href="reference/result_dictionary.html">result_dictionary()</a></code> for the public API and output definitions.</p>
 </div>
 <div class="section level2">
 <h2 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
 </h2>
-<p>If you use sibswift in your research, please cite the software:</p>
-<p>Luan, S. (2026). <em>sibswift: Fast sibship reconstruction and parentage assignment from SNP data</em>. R package version 0.7.0. <a href="https://github.com/luansheng/sibswift" class="external-link uri">https://github.com/luansheng/sibswift</a></p>
-<p>Citation metadata is available in <a href="https://github.com/luansheng/sibswift/blob/main/CITATION.cff" class="external-link">CITATION.cff</a>.</p>
+<p>If you use sibswift in published work, cite the package:</p>
+<p>Luan, S. (2026). <em>sibswift: Fast sibship reconstruction and parentage assignment from SNP data</em> (R package version 0.7.0). <a href="https://github.com/luansheng/sibswift" class="external-link uri">https://github.com/luansheng/sibswift</a></p>
+<p><code>citation("sibswift")</code> returns the citation for the installed version.</p>
 </div>
 <div class="section level2">
-<h2 id="support">Support<a class="anchor" aria-label="anchor" href="#support"></a>
+<h2 id="support-and-license">Support and License<a class="anchor" aria-label="anchor" href="#support-and-license"></a>
 </h2>
-<p>For questions, bug reports, or feature requests, please use <a href="https://github.com/luansheng/sibswift/issues" class="external-link">GitHub Issues</a>.</p>
-</div>
-<div class="section level2">
-<h2 id="license">License<a class="anchor" aria-label="anchor" href="#license"></a>
-</h2>
-<p>sibswift is open-source software released under the <a href="https://github.com/luansheng/sibswift/blob/main/LICENSE.md" class="external-link">GNU General Public License v3.0</a>.</p>
+<p>Report bugs and request features at <a href="https://github.com/luansheng/sibswift/issues" class="external-link uri">https://github.com/luansheng/sibswift/issues</a>.</p>
+<p>sibswift is released under the <a href="https://www.r-project.org/Licenses/GPL-3" class="external-link">GPL-3</a> license.</p>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="links">
