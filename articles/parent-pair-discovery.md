@@ -71,7 +71,7 @@ roles <- data.frame(
 catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/Rtmp0lP1jD/file218148a444ca.csv
+#> ℹ Reading candidate parents file: /tmp/RtmpQ7Gma2/file20b057a366f4.csv
 #> ✔ Read 6 candidate parents
 catalog
 #>   parent_id role
