@@ -4,7 +4,7 @@
 
 [![License:
 GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://www.r-project.org/Licenses/GPL-3)
-[![Version](https://img.shields.io/badge/version-0.7.0-blue.svg)](https://github.com/luansheng/sibswift/releases/tag/v0.7.0)
+[![Version](https://img.shields.io/badge/version-0.7.1-blue.svg)](https://github.com/luansheng/sibswift/releases/tag/v0.7.1)
 [![Docs](https://img.shields.io/badge/docs-online-brightgreen.svg)](https://luansheng.github.io/sibswift/)
 
 ## Overview
@@ -127,7 +127,7 @@ documentation](https://github.com/luansheng/sibswift/blob/main/vignettes/perform
 
 ## Installation
 
-sibswift 0.7.0 is available from GitHub. It is not on CRAN.
+sibswift 0.7.1 is available from GitHub. It is not on CRAN.
 
 ``` r
 
@@ -350,7 +350,7 @@ for the public API and output definitions.
 If you use sibswift in published work, cite the package:
 
 Luan, S. (2026). *sibswift: Fast sibship reconstruction and parentage
-assignment from SNP data* (R package version 0.7.0).
+assignment from SNP data* (R package version 0.7.1).
 <https://github.com/luansheng/sibswift>
 
 `citation("sibswift")` returns the citation for the installed version.

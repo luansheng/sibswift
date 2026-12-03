@@ -1,5 +1,19 @@
 # Changelog
 
+## Changes in version 0.7.1
+
+### Documentation
+
+1.  **Workflow-oriented README**: The README now presents the
+    registered-family, candidate parent-pair, and offspring-only
+    workflows with a shared diagram, a verified performance table linked
+    to the benchmark vignette, and a shared-sire quick start that runs
+    all three workflows.
+
+2.  **Installation and citation**: The README and Getting Started
+    tutorial point to the current GitHub release and the online
+    documentation site. No public API or numerical behavior changed.
+
 ## Changes in version 0.7.0
 
 ### Improvements

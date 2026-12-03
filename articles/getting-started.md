@@ -2,12 +2,16 @@
 
 ## Installation
 
-The current version is `0.7.0`; no stable release tarball is published.
-Install it from a source checkout:
+The current release is `0.7.1`. Install it from GitHub, or install a
+source checkout:
 
 ``` r
 
-# Run from the package source directory.
+# Install the GitHub release.
+# install.packages("pak")
+pak::pak("luansheng/sibswift")
+
+# Or install from the package source directory.
 install.packages(".", repos = NULL, type = "source")
 ```
 
