@@ -5,6 +5,7 @@
 [![License: GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://www.r-project.org/Licenses/GPL-3)
 [![Version](https://img.shields.io/badge/version-0.7.1-blue.svg)](https://github.com/luansheng/sibswift/releases/tag/v0.7.1)
 [![Docs](https://img.shields.io/badge/docs-online-brightgreen.svg)](https://luansheng.github.io/sibswift/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24768117.svg)](https://doi.org/10.5281/zenodo.24768117)
 
 ## Overview
 
@@ -306,8 +307,8 @@ and output definitions.
 If you use sibswift in published work, cite the package:
 
 Luan, S. (2026). *sibswift: Fast sibship reconstruction and parentage assignment
-from SNP data* (R package version 0.7.1).
-<https://github.com/luansheng/sibswift>
+from SNP data* (Version 0.7.1). Zenodo.
+<https://doi.org/10.5281/zenodo.24768117>
 
 `citation("sibswift")` returns the citation for the installed version.
 
