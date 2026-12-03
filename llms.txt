@@ -402,7 +402,9 @@ changes are validated separately before publication.
   reference](https://luansheng.github.io/sibswift/reference/index.html):
   all public functions and their arguments.
 
-Use [`help(package = "sibswift")`](https://rdrr.io/pkg/sibswift/man) and
+Use
+[`help(package = "sibswift")`](https://luansheng.github.io/sibswift/reference)
+and
 [`result_dictionary()`](https://luansheng.github.io/sibswift/reference/result_dictionary.md)
 for the public API and output definitions. Development changes are
 recorded in
