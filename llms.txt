@@ -1,15 +1,23 @@
 # sibswift
 
-**Sibship reconstruction and parentage assignment from SNP data**
+**Fast sibship reconstruction and parentage assignment from SNP data**
 
 [![License:
 GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://www.r-project.org/Licenses/GPL-3)
 
-`sibswift` is an R package for assigning genotyped individuals to
-registered families, discovering candidate parent pairs, and
-reconstructing full-sib and shared-parent groups from offspring SNP
-dosages. It is designed for breeding, conservation-genetics, and
-quantitative-genetics workflows.
+`sibswift` is an R package for fast sibship reconstruction and parentage
+assignment from offspring SNP dosages. It assigns genotyped individuals
+to registered families, discovers candidate parent pairs, and
+reconstructs full-sib and shared-parent groups. It is designed for
+breeding, conservation-genetics, and quantitative-genetics workflows.
+
+The core scoring and search steps run in compiled C++ kernels, with
+pure-R reference implementations retained for numerical comparison and
+portability. The implementation targets the pair-scoring and
+family-search bottlenecks that dominate large family-structured cohorts;
+see the [Performance and
+Reuse](https://luansheng.github.io/sibswift/articles/performance-and-reuse.html)
+tutorial for runtime, memory, and reuse guidance.
 
 The package returns an explicit non-assignment (`REJECT`) when the
 evidence is insufficient. A rejection is not evidence that an individual

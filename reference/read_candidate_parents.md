@@ -68,7 +68,7 @@ write.csv(
   row.names = FALSE
 )
 candidates <- read_candidate_parents(tmp, geno)
-#> ℹ Reading candidate parents file: /tmp/RtmpsUzE9K/file1b9e1d05ed41.csv
+#> ℹ Reading candidate parents file: /tmp/RtmpGI6ntJ/file1bf87ecbd1b6.csv
 #> ✔ Read 3 candidate parents
 unlink(tmp)
 ```

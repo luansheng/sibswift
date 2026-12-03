@@ -7,14 +7,14 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/luansheng/sibswift/blob/v0.7.0/DESCRIPTION)
+[`DESCRIPTION`](https://github.com/luansheng/sibswift/blob/main/DESCRIPTION)
 
-Luan S (2026). *sibswift: Sibship Reconstruction and Parentage
+Luan S (2026). *sibswift: Fast Sibship Reconstruction and Parentage
 Assignment from SNP Data*. R package version 0.7.0,
 <https://github.com/luansheng/sibswift>.
 
     @Manual{,
-      title = {sibswift: Sibship Reconstruction and Parentage Assignment from SNP Data},
+      title = {sibswift: Fast Sibship Reconstruction and Parentage Assignment from SNP Data},
       author = {Sheng Luan},
       year = {2026},
       note = {R package version 0.7.0},
