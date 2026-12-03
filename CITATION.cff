@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use sibswift, please cite this software and the accompanying manuscript when available."
+title: "sibswift: fast sibship reconstruction and parentage assignment from SNP data"
+abstract: "sibswift is an R package for sibship reconstruction and parentage assignment from SNP dosages in family-structured breeding populations. It assigns individuals to registered families, ranks candidate sire-by-dam pairs, reconstructs anonymous full-sib and shared-parent groups, and exports a common individual pedigree table with explicit evidence levels."
+type: software
+authors:
+  - family-names: "Luan"
+    given-names: "Sheng"
+    email: "luansheng@foxmail.com"
+license: GPL-3.0-only
+repository-code: "https://github.com/luansheng/sibswift"
+url: "https://luansheng.github.io/sibswift/"
+version: "0.7.0"
+date-released: "2026-12-02"
+keywords:
+  - sibship reconstruction
+  - parentage assignment
+  - SNP
+  - quantitative genetics
+  - breeding

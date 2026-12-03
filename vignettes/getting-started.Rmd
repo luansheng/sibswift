@@ -1,0 +1,318 @@
+---
+title: "Getting Started with sibswift"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting Started with sibswift}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4
+)
+```
+
+## Installation
+
+The current version is `0.7.0`; no stable release tarball is published. Install it from a source checkout:
+
+```{r installation, eval = FALSE}
+# Run from the package source directory.
+install.packages(".", repos = NULL, type = "source")
+```
+
+The version on the default branch may change without a release. A source install compiles the C++ sources, so it needs a C++ compiler, GNU make, and a BLAS and LAPACK implementation; R supplies a BLAS and LAPACK. The rest of this tutorial assumes that the package is installed.
+
+```{r}
+suppressPackageStartupMessages(library(sibswift))
+```
+
+## What this tutorial covers
+
+A **reference sibling** (`ref_sib`) is a genotyped offspring with a trusted
+registered family label, used as a reference for its family.
+
+This tutorial runs the complete registered-family workflow on a small
+simulated data set:
+
+1. create genotype, parent, reference-sibling, and test objects;
+2. estimate marker-specific error rates;
+3. check the registered evidence and freeze the check;
+4. assign test individuals to registered families;
+5. read the assignment and rejection fields;
+6. check the result against the simulated truth.
+
+The example is deliberately small. The same calls apply to production data;
+the input contracts and threshold choices are described in the other
+tutorials.
+
+## Create the input objects
+
+`simulate_sibship_data()` returns a genotype matrix and the three reference
+tables used by the workflow. The simulation also records the true labels so
+that the example can be checked, but a real analysis does not have this
+information.
+
+```{r simulate}
+sim <- simulate_sibship_data(
+  n_families = 4,
+  n_snps = 300,
+  n_offspring_per_family = 5,
+  n_ref_sibs_per_family = 3,
+  n_unknown = 4,
+  missing_rate = 0.01,
+  error_rate = 0.001,
+  seed = 42
+)
+
+dim(sim$genotype)
+sim$parents
+head(sim$ref_sibs, 3)
+```
+
+The objects have fixed roles:
+
+| Object | Meaning |
+|---|---|
+| `sim$genotype` | individuals in rows and markers in columns; values are `0`, `1`, `2`, or `NA` |
+| `sim$parents` | one row per registered family with its available `sire_id` and `dam_id` |
+| `sim$ref_sibs` | reference siblings with an `individual_id` and a trusted registered `family_id` |
+| `sim$true_labels` | simulated truth; not available in a real analysis |
+
+The genotype matrix must have unique individual IDs in the row names, unique
+marker IDs in the column names, and a consistent allele orientation across
+parents, reference siblings, and tests.
+
+## Define the test cohort
+
+`test_ids` is the list of individuals whose family membership is unknown. It
+must not contain parents, reference siblings, or any other individual used to build the
+reference model.
+
+```{r test-ids}
+test_ids <- c(
+  grep("_OFF", rownames(sim$genotype), value = TRUE),
+  grep("^UNKNOWN", rownames(sim$genotype), value = TRUE)
+)
+
+length(test_ids)
+
+reference_ids <- unique(c(
+  sim$parents$sire_id,
+  sim$parents$dam_id,
+  sim$ref_sibs$individual_id
+))
+
+length(intersect(test_ids, reference_ids))
+```
+
+The second count is zero, so the test cohort and the reference cohort do not
+overlap.
+
+## Estimate marker error
+
+`estimate_marker_error()` estimates a marker-specific error rate from the
+registered parent and reference-sibling records. The estimate is conservative: markers
+with weak evidence are penalised rather than allowed to inflate the apparent
+quality of the reference set.
+
+```{r error}
+error_fit <- estimate_marker_error(
+  genotype = sim$genotype,
+  parents = sim$parents,
+  ref_sibs = sim$ref_sibs
+)
+
+summary(error_fit$marker_error)
+```
+
+The marker-specific vector is passed to both the check and the assignment.
+Using one vector in both places keeps the frozen reference evidence and the
+test scoring on the same error model.
+
+## Check the registered evidence
+
+`check_reference_records()` checks the parent records, the reference-sibling labels, and
+whether each family label is genetically identifiable. A family with
+`assignment_ready = TRUE` may contribute a formal label to the assignment.
+
+```{r check}
+check <- check_reference_records(
+  genotype = sim$genotype,
+  parents = sim$parents,
+  ref_sibs = sim$ref_sibs,
+  error_rate = error_fit$marker_error,
+  min_effective_markers = 20L
+)
+
+check$families[, c(
+  "family_id",
+  "reference_composition",
+  "status",
+  "assignment_ready",
+  "family_identifiable"
+)]
+
+table(check$ref_sibs$status)
+```
+
+All four families pass this clean simulation, and all twelve reference siblings are
+confirmed. Passing the same check object to `assign_families()` freezes these
+conclusions: the test cohort is not used to re-check the reference records.
+
+## Run the Static assignment
+
+`assign_families()` compares each test individual with the registered families and
+returns either an accepted family or an explicit rejection.
+
+```{r assign}
+fit <- assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
+         ref_sibs, test_ids = test_ids, reference_check = check, error_rate = error_fit$
+         marker_error, top_k = 5L, backend = "cpp", control = list(
+         min_effective_markers = 20L, cluster_self_only = FALSE,
+         single_parent_cluster_check = FALSE))
+
+fit
+```
+
+The summary reports the number of assigned and rejected individuals. The
+decision is made against the frozen check, not against the composition of the
+test cohort.
+
+## Read the assignment
+
+`fit$assignment` has one row per test individual. The decision columns are
+`assigned_family`, `status`, and `reject_reason`. The remaining columns report
+the evidence behind the decision.
+
+```{r decisions}
+table(fit$assignment$status)
+
+head(fit$assignment[, c(
+  "individual_id",
+  "assigned_family",
+  "status",
+  "best_mode",
+  "top1_log_bf",
+  "family_gap_log_score",
+  "relation_gap_log_bf",
+  "top_alternative_relationship",
+  "effective_marker_count"
+)], 8)
+
+subset(
+  fit$assignment,
+  status == "REJECT",
+  select = c("individual_id", "reject_reason")
+)
+```
+
+In this simulation the twenty registered offspring are assigned and the four
+unknown-family individuals are rejected. A rejection is a result, not a
+failure: the individual did not pass the known-family, family-gap,
+relationship, marker, or conflict checks.
+
+`top1_log_bf` measures support for the leading family against the
+unsampled-family background. `family_gap_log_score` measures separation from the
+next genetically distinct family. `relation_gap_log_bf` measures full-sib
+support over the strongest half-sib or unknown alternative. The three checks
+answer different questions; a large leading score alone is not sufficient.
+
+## Inspect candidate-level evidence
+
+`fit$topk` keeps the ranked candidate evidence for each individual. It is a
+diagnostic table; it does not add assignments beyond the decision columns.
+
+```{r topk}
+first_id <- fit$assignment$individual_id[[1L]]
+
+fit$topk[[first_id]][, c(
+  "rank",
+  "family_id",
+  "log_bf",
+  "conflict",
+  "effective_marker_count",
+  "reference_family_status"
+)]
+```
+
+The `reference_family_status` column carries the check conclusion into the
+candidate table. A family that did not pass the check does not become
+assignable merely because it appears in the top-k list.
+
+## Check the result against the simulated truth
+
+Because this is a simulation, the true labels are known. The following summary
+separates known-family coverage, correctness among assigned known individuals,
+wrong assignment among known individuals, and false assignment of
+unknown-family individuals. These four quantities answer different questions
+and should be reported separately.
+
+```{r truth}
+truth <- unname(sim$true_labels[fit$assignment$individual_id])
+known <- truth != "UNKNOWN"
+accepted <- fit$assignment$status == "ASSIGNED"
+
+data.frame(
+  known_coverage = mean(accepted[known]),
+  known_correctness = mean(
+    fit$assignment$assigned_family[known & accepted] ==
+      truth[known & accepted]
+  ),
+  known_wrong_assignment_rate = mean(
+    accepted[known] &
+      fit$assignment$assigned_family[known] != truth[known]
+  ),
+  unknown_false_assignment_rate = mean(accepted[!known])
+)
+```
+
+In a real analysis the truth vector is unavailable. Use held-out families,
+independent labels, or a controlled-mating validation set to estimate these
+quantities; do not use the test cohort itself.
+
+## Result contracts and diagnostic boundaries
+
+Use `NA` for missing genotype calls. All supported entry points reject `NaN`;
+normalise `NaN` to `NA` before analysis. `population_af` is the dosage-allele
+frequency. An unnamed length-one value is broadcast to all markers in assignment
+and parent-pair discovery; a named scalar must name every marker or the call
+errors. Supply a full named vector when markers differ, and always use a full
+named vector for offspring-only reconstruction.
+
+`summary(fit)` returns a typed `sibswift_assignment_summary` with a readable
+printed form. `validate_result_object()` checks the result and
+`write_result_tables()` exports the documented tables.
+`result_dictionary()` describes the columns. The tables remain data
+frames; the typed summary objects are not a comprehensive typed accessor API.
+
+`error_rate = 0` means an error-free likelihood model. A genotype that is
+impossible under every candidate can then produce `-Inf` log evidence, a
+`-Inf` or `Inf` gap, or an `NA` gap when two `-Inf` values are subtracted. These are
+arithmetic boundary indicators, not posterior probabilities. Parent-pair
+discovery warns when a supplied rate is zero.
+
+`qc_filter()` stops if filtering would remove every marker or every individual;
+it does not return an empty matrix as a successful QC result.
+
+Preflight duplicate screening is a candidate search, not proof of no duplicates.
+The fingerprint groups records by exact 8-marker missing patterns, so pairs with
+different missing patterns may not be proposed. If the panel has fewer markers
+than `min_duplicate_markers`, the preflight records
+`DUPLICATE_PANEL_TOO_SHORT`; if missing calls affect the fingerprint, it records
+`DUPLICATE_FINGERPRINT_MISSING_PATTERN`. These are INFO issues, and an empty
+`duplicate_candidates` table should not be reported as a negative duplicate
+result.
+
+## Next steps
+
+- `reference-check-and-assignment.Rmd` explains how parent and reference-sibling problems
+  are diagnosed, and how the evidence modes are chosen.
+- `candidate-parents-and-sparse-families.Rmd` covers candidate-parent rosters,
+  new-cross and latent-parent diagnostics, and cluster-self-only evidence.
+- `performance-and-reuse.Rmd` covers backends, parallel execution, memory, and
+  frozen-check reuse.

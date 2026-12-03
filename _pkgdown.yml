@@ -1,0 +1,84 @@
+url: https://luansheng.github.io/sibswift/
+
+template:
+  bootstrap: 5
+  bootswatch: cosmo
+
+navbar:
+  structure:
+    left: [intro, reference, articles, news]
+    right: [search, github]
+
+reference:
+  - title: "Assignment Workflow"
+    desc: "Check the registered evidence, assign test individuals, and inspect results"
+    contents:
+      - check_reference_records
+      - assign_families
+      - classify_assignment_mode
+      - discover_parent_pairs
+      - print.sibswift_parent_pair_discovery
+      - summary.sibswift_parent_pair_discovery
+      - print.sibswift_preflight
+      - print.sibswift_reference_check
+      - print.sibswift_result
+      - summary.sibswift_result
+
+  - title: "Data and Quality Control"
+    desc: "Read, validate, filter, and simulate genotype data"
+    contents:
+      - assignment_preflight
+      - read_genotype
+      - read_parents
+      - read_ref_sibs
+      - read_candidate_parents
+      - qc_filter
+      - estimate_marker_error
+      - simulate_sibship_data
+
+  - title: "Result Export and Validation"
+    desc: "Validate result objects, inspect the output dictionary, and export public tables"
+    contents:
+      - as_pedigree
+      - validate_result_object
+      - result_dictionary
+      - write_result_tables
+
+  - title: "Offspring-only Reconstruction"
+    desc: "Reconstruct full-sib families and anonymous shared-parent groups from offspring genotypes"
+    contents:
+      - reconstruct_sibships
+      - print.sibswift_fs_reconstruction
+      - summary.sibswift_fs_reconstruction
+
+  - title: "Relationship Diagnostics"
+    desc: "Inspect parent-offspring compatibility, sibling similarity, and unknown-family evidence"
+    contents:
+      - mendelian_conflict
+      - ref_sib_ibs
+      - assignment_diagnostics
+
+  - title: "Additional Diagnostic Entry Points"
+    desc: "Specialized parentage, parent-record and reference-sibling diagnostics"
+    contents:
+      - parentage_log_likelihood
+      - parent_repair_candidates
+      - ref_sib_evidence
+
+  - title: "Visualization"
+    desc: "Plotting functions for exploring assignment results"
+    contents:
+      - plot_score_distribution
+      - plot_topk
+      - plot_rejection_diagnostics
+
+articles:
+  - title: "sibswift Tutorials"
+    contents:
+      - getting-started
+      - reference-check-and-assignment
+      - candidate-parents-and-sparse-families
+      - parent-pair-discovery
+      - performance-and-reuse
+      - offspring-only-reconstruction
+      - pedigree-export
