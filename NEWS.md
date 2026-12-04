@@ -1,4 +1,4 @@
-# Changes in version 0.8.0.9000 (development version)
+# Changes in version 0.8.0
 
 ## Breaking changes
 

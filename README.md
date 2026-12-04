@@ -3,9 +3,9 @@
 **Fast sibship reconstruction and parentage assignment from SNP data**
 
 [![License: GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://www.r-project.org/Licenses/GPL-3)
-[![Version](https://img.shields.io/badge/version-0.7.1-blue.svg)](https://github.com/luansheng/sibswift/releases/tag/v0.7.1)
+[![Version](https://img.shields.io/badge/version-0.8.0-blue.svg)](https://github.com/luansheng/sibswift/releases/tag/v0.8.0)
 [![Docs](https://img.shields.io/badge/docs-online-brightgreen.svg)](https://luansheng.github.io/sibswift/)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24768117.svg)](https://doi.org/10.5281/zenodo.24768117)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24768116.svg)](https://doi.org/10.5281/zenodo.24768116)
 
 ## Overview
 
@@ -112,7 +112,7 @@ and its [source documentation](https://github.com/luansheng/sibswift/blob/main/v
 
 ## Installation
 
-sibswift 0.7.1 is available from GitHub. It is not on CRAN.
+sibswift 0.8.0 is available from GitHub. It is not on CRAN.
 
 ```r
 # install.packages("pak")  # once
@@ -311,8 +311,8 @@ and output definitions.
 If you use sibswift in published work, cite the package:
 
 Luan, S. (2026). *sibswift: Fast sibship reconstruction and parentage assignment
-from SNP data* (Version 0.7.1). Zenodo.
-<https://doi.org/10.5281/zenodo.24768117>
+from SNP data* (Version 0.8.0). Zenodo.
+<https://doi.org/10.5281/zenodo.24768116>
 
 `citation("sibswift")` returns the citation for the installed version.
 

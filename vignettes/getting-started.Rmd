@@ -18,7 +18,7 @@ knitr::opts_chunk$set(
 
 ## Installation
 
-The current release is `0.7.1`. Install it from GitHub, or install a source checkout:
+The current release is `0.8.0`. Install it from GitHub, or install a source checkout:
 
 ```{r installation, eval = FALSE}
 # Install the GitHub release.
