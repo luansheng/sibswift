@@ -1,3 +1,68 @@
+# Changes in version 0.8.0.9000 (development version)
+
+## Breaking changes
+
+1. **Default genotype error rate**: When `error_rate` is omitted, the unified
+   genotype interpretation model now uses `0.01` instead of `0.001`. This
+   applies to `assign_families()`, `check_reference_records()`,
+   `discover_parent_pairs()` in both pair and single-parent modes,
+   `parentage_log_likelihood()`, `ref_sib_evidence()`, and
+   `parent_repair_candidates()`, plus their internal predictive entry points.
+   An explicit `error_rate` is used unchanged, and a `reference_check` object
+   continues to supply its frozen rate when `assign_families()` omits the
+   argument. `simulate_sibship_data()` keeps its `0.001` data-generation
+   default. Callers that need the previous default must pass
+   `error_rate = 0.001` explicitly.
+
+2. **Reconstruction genotype-error default**: `reconstruct_sibships()` now uses
+   `e = 0.01` for its genotype-error emission and keeps `delta = 0.001` for
+   dropout. It has no `error_rate` argument. The compiled pair and split
+   kernels admit `e = 0.01` at the certified `delta = 0.001` and finite floor;
+   other error-grid values continue on the documented pure-R path. The
+   seven-cell sensitivity grid keeps its `e` upper bound at `0.01`.
+
+## Bug fixes
+
+1. **Bounded posterior X eligibility**: The bounded posterior pass now reapplies
+   the same per-block absolute/relative gate as the full decision matrix before
+   accumulating X weights. Previously a gated-out near-best X candidate could
+   still enter the bounded posterior, so `top1_posterior` differed between the
+   full and bounded layouts. The gate is recomputed per block; no complete
+   test-by-candidate eligibility matrix is stored.
+
+2. **Native pair tail-column exactness**: The compiled pair kernel now also
+   writes the directed tail columns from a padded right-window `tcrossprod`,
+   then writes the tail rows last. Some BLAS kernels (for example the OpenBLAS
+   HASWELL/NEHALEM and AVX512 profiles) round a tail column and its transposed
+   row differently, so the previous row-only compensation left 1-ulp column
+   differences. The pure-R reference and the C++ kernel are unchanged; the
+   added work is O(n x tail) with tail at most 15, not a full n x n rebuild.
+   Floor-hit correction remains row-only and is not applied twice at
+   row/column intersections.
+
+## Improvements
+
+1. **Single-parent discovery**: `discover_parent_pairs()` gains
+   `parent_role = c("pair", "dam", "sire")`. With `"dam"` or `"sire"`, every
+   usable candidate of that role is scored as one candidate against each test
+   individual, with the other parent treated as unsampled and drawn from the
+   population allele frequencies; the catalog then needs no candidate of the
+   other role. This covers a genotyped dam roster whose sires were never
+   genotyped. The same complete scan, `log_n` multiplicity correction and
+   absolute evidence checks apply to the leading raw Bayes-factor candidate.
+   Relationship alternatives for retained candidates include first- or
+   second-degree relatives of the true parent and a full sib of the test
+   individual (new reason `offspring_full_sib_like`). The conflict check
+   evaluates opposite homozygotes using the error rates and marker overlap
+   of each parent-offspring comparison. A catalog with only one usable
+   parent requires supplied allele frequencies. Candidate IDs are `DAM:<dam_id>` or `SIRE:<sire_id>`, the
+   unsearched parent ID is `NA`, and `params$parent_role`, the summary, the
+   printed header and `run_summary.csv` record the searched role. With the same explicit `error_rate` and
+   other parameters, the default `"pair"` search and its results are
+   unchanged. Single-parent discovery does
+   not separate full sibs from half sibs that share the candidate; use
+   `reconstruct_sibships()` for that.
+
 # Changes in version 0.7.1
 
 ## Documentation

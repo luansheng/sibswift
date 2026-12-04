@@ -49,7 +49,18 @@
   te <- matrix(kern$TE, 4L, 9L)
   fs <- hs <- matrix(0, 16L, m)
   ff <- hf <- matrix(FALSE, 16L, m)
-  ef <- eh <- matrix(0, length(layout$rows), n)
+  rows <- layout$rows
+  ne <- length(rows)
+  ef <- eh <- matrix(0, ne, n)
+  cf <- ch <- matrix(0, n, ne)
+  if (ne) {
+    # A right window one 16-column tile wider than the true tail reproduces
+    # the full-block column rounding outside the tail rows. Only the true tail
+    # is kept; the padding never enters the result. The tail-row write in
+    # .fs_pair_lookup() owns the row/column intersection.
+    window <- seq.int(max(1L, n - 16L - ne + 1L), n)
+    take <- match(rows, window)
+  }
   delta <- c(FS = 0, HS = 0)
   symmetric <- TRUE
   same <- function(a, b) identical(a, b, num.eq = FALSE, single.NA = FALSE)
@@ -64,6 +75,18 @@
     fs[, k] <- log2(pmax(f, kern$tiny))
     hs[, k] <- log2(pmax(h, kern$tiny))
     symmetric <- symmetric && same(f, t(f)) && same(h, t(h))
+    if (ne) {
+      vfw <- vf[ck[window], , drop = FALSE]
+      vhw <- vh[ck[window], , drop = FALSE]
+      for (block in layout$blocks) {
+        mfw <- tcrossprod(vf[ck[block], , drop = FALSE], vfw)
+        mhw <- tcrossprod(vh[ck[block], , drop = FALSE], vhw)
+        cf[block, ] <- cf[block, , drop = FALSE] +
+          log2(pmax(mfw[, take, drop = FALSE], kern$tiny))
+        ch[block, ] <- ch[block, , drop = FALSE] +
+          log2(pmax(mhw[, take, drop = FALSE], kern$tiny))
+      }
+    }
     for (bi in seq_along(layout$blocks)) {
       block <- layout$blocks[[bi]]
       edge <- layout$edges[[bi]]
@@ -82,7 +105,10 @@
       delta <- delta + c(FS = sum(mf <= 0) - sum(ff[, k][cells]), HS = sum(mh <= 0) - sum(hf[, k][cells]))
     }
   }
-  list(fs = fs, hs = hs, ff = ff, hf = hf, lp = t(kern$lp), symmetric = symmetric, ef = ef, eh = eh, delta = delta)
+  list(
+    fs = fs, hs = hs, ff = ff, hf = hf, lp = t(kern$lp), symmetric = symmetric,
+    ef = ef, eh = eh, cf = cf, ch = ch, delta = delta
+  )
 }
 
 .fs_pair_fallback <- function(kern, idx, reason) {
@@ -135,7 +161,8 @@
   if (!is.null(idx)) {
     return(.fs_pair_fallback(kern, idx, "subset pair lookup"))
   }
-  if (!identical(kern$e, .001) || !identical(kern$delta, .001) || !identical(kern$floor_bits, 996)) {
+  if (!identical(kern$delta, .001) || !identical(kern$floor_bits, 996) ||
+      !kern$e %in% c(.001, .01)) {
     return(.fs_pair_fallback(kern, idx, "non-default error grid or floor"))
   }
   if (!isTRUE(tryCatch(.fs_pair_admitted(), error = function(e) FALSE))) {
@@ -179,6 +206,12 @@
     ))
   }
   if (length(layout$rows)) {
+    # Write the directed tail columns first and the tail rows last. At their
+    # intersection the row value comes from the full block-by-n tcrossprod and
+    # is the bitwise reference cell; a windowed column value may differ there
+    # on some BLAS kernels. The row write therefore owns the intersection.
+    value$llFS[, layout$rows] <- tab$cf
+    value$llHS[, layout$rows] <- tab$ch
     value$llFS[layout$rows, ] <- tab$ef
     value$llHS[layout$rows, ] <- tab$eh
   }

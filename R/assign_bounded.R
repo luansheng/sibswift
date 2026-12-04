@@ -101,6 +101,8 @@
     trailing_ids = trailing_ids,
     maximum = maximum,
     score_offset = x_state$score_offset,
+    gate_chunk = cross_competition$cross$posterior_gate,
+    gate_any_pass = cross_competition$cross$absolute_gate$any_pass,
     n_cores = n_cores
   )
   list(maximum = maximum, total = scan$number)

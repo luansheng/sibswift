@@ -64,6 +64,44 @@ test_that("guarded pair lookup preserves directed edge rows and complete matrice
   expect_null(.fs_fused_state$pointer)
 })
 
+test_that("the e = 0.01 default is admitted by native pair scoring", {
+  fs_test_require_reduction()
+  fs_test_require_pair()
+  force_native_siblings()
+  route <- .fs_pair_test_route()
+  set.seed(34019)
+  p <- rep(c(0, 1, .163, .417, .731, .99, .01), length.out = 7L)
+  .fs_fused_scope({
+    for (n in c(16L, 17L, 257L)) {
+      codes <- matrix(sample.int(4L, n * 7L, replace = TRUE), n, 7L)
+      kern <- .fs_kernels(p, n, .01, .001, 996, codes)
+      reference <- .fs_pair_matrices(kern)
+      before <- route$calls()
+      native <- route$score(kern)
+      expect_identical(route$calls(), before + 1L, info = paste("n", n))
+      expect_true(.fs_pair_test_exact(reference, native), info = paste("n", n))
+    }
+  })
+})
+
+test_that("padded tail columns match the R reference outside the tail rows", {
+  set.seed(34019)
+  n <- 33L
+  m <- 7L
+  codes <- matrix(sample.int(4L, n * m, replace = TRUE), n, m)
+  p <- rep(c(0, 1, .163, .417, .731, .99, .01), length.out = m)
+  kern <- .fs_kernels(p, n, .01, .001, 996, codes)
+  layout <- .fs_pair_layout(n)
+  tab <- .fs_pair_prepare(kern, layout)
+  reference <- .fs_pair_matrices(kern)
+  rows <- layout$rows
+  keep <- setdiff(seq_len(n), rows)
+  expect_identical(tab$ef, reference$llFS[rows, , drop = FALSE])
+  expect_identical(tab$eh, reference$llHS[rows, , drop = FALSE])
+  expect_identical(tab$cf[keep, , drop = FALSE], reference$llFS[keep, rows, drop = FALSE])
+  expect_identical(tab$ch[keep, , drop = FALSE], reference$llHS[keep, rows, drop = FALSE])
+})
+
 test_that("pair lookup uses the genuine R reference outside the admitted envelope", {
   make <- function(n = 24L) {
     .fs_kernels(c(.13, .77, .5), n, .001, .001, 996, matrix(rep(1:4, length.out = n * 3L), n, 3L))

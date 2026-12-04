@@ -118,8 +118,11 @@
 # dam records the scan can draw from. Every candidate column is at least one
 # block, so the scan's block axis never exceeds this product. An entry counts
 # it in its `axis_bound` so an early, narrow stage cannot size the one
-# persistent socket cluster too small for the scan that follows.
-.cross_scan_axis <- function(candidate_parents, parent_entries) {
+# persistent socket cluster too small for the scan that follows. A
+# single-parent scan (`parent_role = "dam"` or `"sire"`) has one column per
+# searched parent, so its bound is that role's count alone.
+.cross_scan_axis <- function(candidate_parents, parent_entries,
+                             parent_role = "pair") {
   # A `NULL` catalog is what turns the X scan off entirely
   # (`.assign_cross_setup()` returns `NULL`), so there is no axis to
   # bound. A zero-row catalog still runs the scan, which then pairs the
@@ -144,6 +147,9 @@
       .has_genetic_evidence(candidate_geno[parent_id, , drop = TRUE]) # nolint: object_usage_linter.
     }, logical(1))]
     length(unique(c(registered, catalog)))
+  }
+  if (!identical(parent_role, "pair")) {
+    return(as.integer(role_ids(parent_role)))
   }
   # The product is computed in double precision and capped: a large catalog
   # can multiply past the integer range, and an NA bound would read as
@@ -215,6 +221,37 @@
   candidates
 }
 
+# Single-parent discovery: one candidate per searched parent. The other
+# parent's ID is missing, so the X scorer draws that parent's gamete from the
+# population frequency. The key `DAM:<parent_id>` or `SIRE:<parent_id>` has no
+# sire-dam separator, so the parent ID is used without escaping. The roster
+# order of `records` is kept.
+.reg_single_parent_candidates <- function(records, role) {
+  records <- .complete_parent_fields(records)
+  if (nrow(records) == 0L) {
+    return(.empty_cross_candidates())
+  }
+  own <- function(field) as.character(records[[field]])
+  missing <- rep(NA_character_, nrow(records))
+  is_sire <- identical(role, "sire")
+  side <- function(field, sire_side) {
+    if (identical(is_sire, sire_side)) own(field) else missing
+  }
+  data.frame(
+    proposed_family_id = paste0(toupper(role), ":", own("parent_id")),
+    sire_id = side("parent_id", TRUE),
+    dam_id = side("parent_id", FALSE),
+    sire_source_family_ids = side("source_family_ids", TRUE),
+    dam_source_family_ids = side("source_family_ids", FALSE),
+    sire_source_statuses = side("source_statuses", TRUE),
+    dam_source_statuses = side("source_statuses", FALSE),
+    sire_reference_class = side("reference_class", TRUE),
+    dam_reference_class = side("reference_class", FALSE),
+    candidate_reference_class = own("reference_class"),
+    stringsAsFactors = FALSE
+  )
+}
+
 # A combination's reference class is the weaker of its two sides: one flagged
 # parent taints the pair, and only two supported parents make it supported. The
 # screened assembly builds the same column from the same rule.
@@ -266,6 +303,11 @@
 }
 
 .cross_parents <- function(candidates, genotype) {
+  # A single-parent candidate has one missing ID; its genotype stays NULL so
+  # the scorers treat that parent as unsampled.
+  parent_row <- function(parent_id) {
+    if (.has_id(parent_id)) .genotype_row(genotype, parent_id) else NULL # nolint: object_usage_linter.
+  }
   cross_parents <- lapply(seq_len(nrow(candidates)), function(index) {
     sire_id <- candidates$sire_id[[index]]
     dam_id <- candidates$dam_id[[index]]
@@ -273,8 +315,8 @@
       family_id = candidates$proposed_family_id[[index]],
       sire_id = sire_id,
       dam_id = dam_id,
-      sire_geno = .genotype_row(genotype, sire_id),
-      dam_geno = .genotype_row(genotype, dam_id)
+      sire_geno = parent_row(sire_id),
+      dam_geno = parent_row(dam_id)
     )
   })
   names(cross_parents) <- candidates$proposed_family_id

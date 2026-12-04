@@ -41,8 +41,9 @@ mendelian_conflict <- function(genotype, parents, test_ids = NULL,
 
 # Internal continuation of `mendelian_conflict()` after the genotype value
 # scan. The public entry always validates; the block loop may use this function
-# because `.run_cross_blocks()` scans its matrix once before any block
-# runs, and every matrix a block scores is that object or a row subset of it.
+# (through `.cross_conflict()`) because `.run_cross_blocks()` scans its matrix
+# once before any block runs, and every matrix a block scores is that object or
+# a row subset of it.
 # The other caller that used to re-scan the whole cohort,
 # `.pair_conflict_rate()`, now calls the public entry on the three rows it
 # reads instead, so its subset is still validated by the public path.
@@ -133,6 +134,105 @@ mendelian_conflict <- function(genotype, parents, test_ids = NULL,
   }
   attr(conflict_mat, "effective_marker_count") <- effective_marker_count
   conflict_mat
+}
+
+# Mendelian conflicts for one block of X candidates. A complete pair uses the
+# trio check of `.conflict_prepared()`. A single-parent candidate (one missing
+# parent ID) has no comparable trio marker, so it uses the parent-offspring
+# duo check of `.duo_conflict()`. Both keep the `effective_marker_count`
+# attribute contract, and a block of complete pairs is returned unchanged.
+.cross_conflict <- function(genotype, parents, test_ids, backend) {
+  complete <- vapply(parents, function(parent) {
+    .has_id(parent$sire_id) && .has_id(parent$dam_id)
+  }, logical(1))
+  if (all(complete)) {
+    return(.conflict_prepared(
+      genotype = genotype,
+      parents = parents,
+      test_ids = test_ids,
+      backend = backend
+    ))
+  }
+  rate <- matrix(
+    NA_real_, length(test_ids), length(parents),
+    dimnames = list(test_ids, names(parents))
+  )
+  effective <- matrix(0L, length(test_ids), length(parents), dimnames = dimnames(rate))
+  if (any(complete)) {
+    trio <- .conflict_prepared(
+      genotype = genotype,
+      parents = structure(parents[complete], class = class(parents)),
+      test_ids = test_ids,
+      backend = backend
+    )
+    rate[, complete] <- trio
+    effective[, complete] <- attr(trio, "effective_marker_count")
+  }
+  duo <- .duo_conflict(
+    genotype,
+    structure(parents[!complete], class = class(parents)),
+    test_ids
+  )
+  rate[, !complete] <- duo$rate
+  effective[, !complete] <- duo$effective
+  attr(rate, "effective_marker_count") <- effective
+  rate
+}
+
+# Parent-offspring duo conflicts. A marker is comparable when the candidate
+# parent and the test individual are both observed, and it conflicts when they
+# are opposite homozygotes (0 and 2), the only Mendelian inconsistency of a
+# duo. The counts are exact integer sums, so the R and C++ backends share this
+# path. Markers are processed in chunks that keep each indicator matrix near
+# one million cells.
+.duo_conflict <- function(genotype, parents, test_ids) {
+  parents <- .align_parents_to_markers(parents, colnames(genotype))
+  n_marker <- ncol(genotype)
+  parent_geno <- matrix(
+    vapply(parents, function(parent) {
+      geno <- if (.has_id(parent$sire_id)) parent$sire_geno else parent$dam_geno
+      as.numeric(geno)
+    }, numeric(n_marker)),
+    nrow = n_marker
+  )
+  test_geno <- genotype[test_ids, , drop = FALSE]
+  conflict <- matrix(0, length(test_ids), length(parents))
+  effective <- conflict
+  chunk <- max(1L, as.integer(2^20 / max(1L, length(test_ids), length(parents))))
+  for (first in seq.int(1L, n_marker, by = chunk)) {
+    columns <- first:min(n_marker, first + chunk - 1L)
+    test <- test_geno[, columns, drop = FALSE]
+    parent <- parent_geno[columns, , drop = FALSE]
+    test_observed <- !is.na(test)
+    parent_observed <- !is.na(parent)
+    effective <- effective + test_observed %*% parent_observed
+    conflict <- conflict +
+      (test_observed & test == 0) %*% (parent_observed & parent == 2) +
+      (test_observed & test == 2) %*% (parent_observed & parent == 0)
+  }
+  rate <- conflict / effective
+  rate[effective == 0] <- NA_real_
+  list(
+    rate = rate,
+    effective = matrix(as.integer(effective), nrow(effective), ncol(effective))
+  )
+}
+
+# Under true parentage an opposite homozygote requires at least one call
+# error. Use the binomial tail for equal bounds and a conservative Chernoff
+# bound for independent markers with different error rates.
+.duo_conflict_tail <- function(count, error_bound) {
+  if (count == 0L || !length(error_bound)) {
+    return(1)
+  }
+  if (all(error_bound == error_bound[[1L]])) {
+    return(stats::pbinom(count - 1, length(error_bound), error_bound[[1L]], lower.tail = FALSE))
+  }
+  expected <- sum(error_bound)
+  if (count <= expected) {
+    return(1)
+  }
+  exp(count - expected - count * log(count / expected))
 }
 
 #' Compute allowed offspring genotypes per locus

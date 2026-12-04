@@ -133,7 +133,7 @@ test_that("frequency alignment and realized model controls are explicit", {
   expect_identical(estimated$params$population_af, colMeans(g) / 2)
   expect_identical(a$params$population_af_source, "supplied")
   expect_identical(estimated$params$population_af_source, "offspring_estimate")
-  expect_identical(a$params$model$e, .001)
+  expect_identical(a$params$model$e, .01)
   expect_identical(a$params$model$delta, .001)
   expect_identical(a$params$model$floor_bits, 996)
   expect_identical(a$params$model$k_max, 1024L)

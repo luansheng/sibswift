@@ -1121,6 +1121,10 @@ test_that("UNKNOWN family posterior uses the background position in full and bou
   bounded <- run(FALSE)
 
   expect_true("UNKNOWN" %in% colnames(full$score_matrix))
+  # The near-best X candidates SYxDX and SYxDX2 are gated out of the full
+  # decision score matrix. The bounded second pass must reapply the same
+  # per-block eligibility rule; summing raw X scores here is the regression
+  # this comparison guards.
   expect_equal(
     full$assignment$top1_posterior,
     bounded$assignment$top1_posterior,

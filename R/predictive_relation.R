@@ -117,6 +117,56 @@
   out
 }
 
+# Predictive genotype table of a relative of the test individual, given the
+# candidate's observed genotype. Slice `[, , m]` has rows 0/1/2/missing of the
+# candidate call and columns 0/1/2 of the test individual's true genotype. The
+# default IBD is that of a full sib (design §4.6.8); IBD (0, 1, 0) reproduces
+# the one-parent column of `.relative_pair_loglik()`.
+.relative_offspring_table <- function(population_af, error_rate,
+                                      ibd = c(0.25, 0.5, 0.25)) {
+  n_marker <- length(population_af)
+  error_rate <- rep(error_rate, length.out = n_marker)
+  table <- array(0, c(4L, 3L, n_marker))
+  for (marker in seq_len(n_marker)) {
+    prior <- .hwe_probs(population_af[[marker]])
+    emission <- .genotype_emission(error_rate[[marker]])
+    posterior <- sweep(emission, 1L, prior, "*")
+    posterior <- sweep(posterior, 2L, colSums(posterior), "/")
+    transition <- .relative_transition(population_af[[marker]], ibd)
+    table[1:3, , marker] <- crossprod(posterior, transition)
+    table[4L, , marker] <- prior
+  }
+  table
+}
+
+# Log-likelihood of each test individual under "the candidate is this kind of
+# relative of the test individual", one column, NA for a test without calls.
+.relative_offspring_loglik <- function(candidate, test_genotype, table,
+                                       error_rate) {
+  marker <- seq_len(ncol(test_genotype))
+  n_marker <- length(marker)
+  n_test <- nrow(test_genotype)
+  error_rate <- rep(error_rate, length.out = n_marker)
+  candidate_index <- ifelse(is.na(candidate), 4L, candidate + 1L)
+  probability <- vapply(1:3, function(genotype) {
+    table[cbind(candidate_index, genotype, marker)]
+  }, numeric(n_marker))
+  probability <- matrix(probability, n_marker, 3L)
+  probability <- error_rate / 2 + (1 - 1.5 * error_rate) * probability
+  observed <- !is.na(test_genotype)
+  genotype_index <- test_genotype + 1L
+  genotype_index[!observed] <- 1L
+  log_values <- log(probability)[cbind(
+    rep(marker, each = n_test),
+    as.vector(genotype_index)
+  )]
+  dim(log_values) <- c(n_test, n_marker)
+  log_values[!observed] <- 0
+  out <- rowSums(log_values)
+  out[rowSums(observed) == 0L] <- NA_real_
+  matrix(out, n_test, 1L, dimnames = list(rownames(test_genotype), NULL))
+}
+
 .relationship_alternative <- function(full_sib_loglik,
                                            paternal_half_sib_loglik,
                                            maternal_half_sib_loglik,

@@ -278,7 +278,8 @@
 .fs_config <- function(exact_max = 7L, n = NULL, block_eval_budget = NULL,
                        split_exact_max = 16L,
                        max_individuals = .fs_capacity_max_individuals,
-                       working_bytes = .fs_capacity_working_bytes) {
+                       working_bytes = .fs_capacity_working_bytes,
+                       e = 0.01, delta = 0.001) {
   # Stage 1 needs at most n - 1 merges and examines at most
   # candidates_per_sweep candidates per merge. The 15000 floor preserves the
   # previous small-cohort behaviour; the 20 * n term lets the advertised
@@ -297,15 +298,15 @@
     screen_hs_per_individual = 8L, pool_cap = 40000L, candidates_per_sweep = 20L,
     block_eval_budget = budget, refine_candidates = 8L, coordinate_sweeps = 8L, closure_iteration_cap = 200L,
     coordinate_guard = 500L, closure_batch_size = 200L, reloc_iteration_cap = 20L,
-    band_bits = 1, floor_bits = 996, e = 0.001, delta = 0.001, exact_max = exact_max,
+    band_bits = 1, floor_bits = 996, e = e, delta = delta, exact_max = exact_max,
     split_exact_max = split_exact_max,
     cells = data.frame(cell = c(
       "default", "corner_e_min_delta_min", "corner_e_max_delta_min", "corner_e_min_delta_max",
       "corner_e_max_delta_max", "axis_e_max_delta_default", "axis_delta_max_e_default"
     ), e = c(
-      0.001,
-      0, 0.01, 0, 0.01, 0.01, 0.001
-    ), delta = c(0.001, 0, 0, 0.01, 0.01, 0.001, 0.01))
+      e,
+      0, 0.01, 0, 0.01, 0.01, e
+    ), delta = c(delta, 0, 0, 0.01, 0.01, delta, 0.01))
   )
 }
 
@@ -1166,10 +1167,12 @@
 #'   `write_result_tables()` exports its public tables.
 #' @details
 #' Assumes HWE founders, Mendelian transmission, independent markers conditional
-#' on parents, genotype error/dropout 0.001 and a Stirling/label description
+#' on parents, genotype error 0.01, dropout 0.001 and a Stirling/label description
 #' length with label bound `k_max = max(1024, n)`. Missing observations are
 #' marginalized without imputation. The inherited finite floor (996 bits) and
-#' seven unfloored error-grid models are retained. Model acceptance requires the
+#' seven unfloored error-grid models are retained; the grid spans `e` from 0 to
+#' 0.01 and `delta` from 0 to 0.01, and the `e` upper bound is not widened.
+#' Model acceptance requires the
 #' selected explanation to beat distinct alternatives by at least one bit in
 #' the default model and remain strictly positive across comparable grid
 #' models. All-impossible models are uninformative. Margins are in log2 bits

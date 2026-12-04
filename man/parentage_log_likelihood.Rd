@@ -8,7 +8,7 @@ parentage_log_likelihood(
   genotype,
   parents,
   test_ids = NULL,
-  error_rate = 0.001,
+  error_rate = 0.01,
   population_af = NULL,
   backend = c("cpp", "R")
 )
@@ -22,7 +22,8 @@ supported when one parent ID or genotype is missing.}
 \item{test_ids}{Character vector of individuals to score. If \code{NULL}, all
 non-parent individuals in \code{genotype} are used.}
 
-\item{error_rate}{Scalar or marker-length vector of genotyping error rates.}
+\item{error_rate}{Scalar or marker-length vector of genotyping error rates.
+Defaults to \code{0.01} when omitted; an explicit value is used unchanged.}
 
 \item{population_af}{Optional named numeric vector of dosage-allele
 frequencies (the allele counted by dosage \code{2}), one value per marker in
@@ -55,7 +56,7 @@ parent through population allele frequencies.
 }
 \examples{
 sim <- simulate_sibship_data(n_families = 2, n_snps = 50, error_rate = 0)
-ll <- parentage_log_likelihood(sim$genotype, sim$parents, error_rate = 0.001)
+ll <- parentage_log_likelihood(sim$genotype, sim$parents)
 dim(ll)
 }
 \seealso{

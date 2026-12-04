@@ -241,11 +241,15 @@ test_that("input helper exposes the agreed zero-registration contract", {
 
   expect_identical(
     names(defaults),
-    c("genotype", "candidate_parents", "test_ids", "population_af", "error_rate")
+    c(
+      "genotype", "candidate_parents", "test_ids", "population_af",
+      "error_rate", "parent_role"
+    )
   )
   expect_null(defaults$test_ids)
   expect_null(defaults$population_af)
-  expect_identical(defaults$error_rate, 0.001)
+  expect_identical(defaults$error_rate, 0.01)
+  expect_identical(defaults$parent_role, "pair")
 })
 
 test_that("prepares zero-registration inputs from genotype rows and candidates", {
@@ -273,7 +277,7 @@ test_that("prepares zero-registration inputs from genotype rows and candidates",
   )
   expect_identical(
     unname(prepared$error_rate),
-    rep(0.001, ncol(genotype))
+    rep(0.01, ncol(genotype))
   )
   expect_named(
     prepared$background_metadata,
@@ -696,6 +700,67 @@ test_that("a role with no observed calls is not usable", {
   expect_error(
     .prepare_parent_pair_input(no_dam, candidates),
     "No DAM candidate has an observed genotype call"
+  )
+})
+
+test_that("a single-parent role requires only that role and keeps the others", {
+  genotype <- discovery_genotype()
+  dams_only <- discovery_candidates(
+    genotype,
+    ids = paste0("DAM", 1:10),
+    roles = rep("DAM", 10L)
+  )
+  sires_only <- discovery_candidates(
+    genotype,
+    ids = paste0("SIRE", 1:10),
+    roles = rep("SIRE", 10L)
+  )
+
+  # Ten usable candidates also trigger the small-reference frequency warning.
+  prepared <- suppressWarnings(
+    .prepare_parent_pair_input(genotype, dams_only, parent_role = "dam")
+  )
+  expect_identical(prepared$candidate_parents$parent_id, paste0("DAM", 1:10))
+  prepared <- suppressWarnings(
+    .prepare_parent_pair_input(genotype, sires_only, parent_role = "sire")
+  )
+  expect_identical(prepared$candidate_parents$parent_id, paste0("SIRE", 1:10))
+  expect_error(
+    .prepare_parent_pair_input(genotype, sires_only, parent_role = "dam"),
+    "No DAM candidate has an observed genotype call"
+  )
+  expect_error(
+    .prepare_parent_pair_input(genotype, dams_only, parent_role = "sire"),
+    "No SIRE candidate has an observed genotype call"
+  )
+
+  candidates <- discovery_candidates(genotype)
+  expect_message(
+    prepared <- .prepare_parent_pair_input(
+      genotype, candidates,
+      parent_role = "dam"
+    ),
+    "10 candidate parents outside role DAM are not searched",
+    fixed = TRUE
+  )
+  expect_identical(prepared$candidate_parents$parent_id, candidates$parent_id)
+  expect_identical(
+    prepared$background_metadata$sample_ids,
+    c(paste0("SIRE", 1:10), paste0("DAM", 1:10))
+  )
+
+  no_dam <- genotype
+  no_dam[paste0("DAM", 1:10), ] <- NA_real_
+  expect_error(
+    suppressMessages(.prepare_parent_pair_input(
+      no_dam, discovery_candidates(no_dam),
+      parent_role = "dam"
+    )),
+    "No DAM candidate has an observed genotype call"
+  )
+  expect_error(
+    .prepare_parent_pair_input(genotype, candidates, parent_role = "both"),
+    "parent_role"
   )
 })
 

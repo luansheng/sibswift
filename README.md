@@ -127,7 +127,9 @@ implementations are also available for numerical verification.
 
 The example simulates four families with ten offspring per family, three
 reference siblings per family, one shared-sire pair of families, and four
-unknown-family offspring.
+unknown-family offspring. The simulation uses a 0.001 generation error rate, so
+the assignment and discovery calls pass that rate explicitly. When `error_rate`
+is omitted, the genotype interpretation model defaults to 0.01.
 
 ```r
 library(sibswift)
@@ -165,7 +167,8 @@ fit <- assign_families(
   genotype = sim$genotype,
   parents = sim$parents,
   ref_sibs = sim$ref_sibs,
-  test_ids = test_ids
+  test_ids = test_ids,
+  error_rate = 0.001
 )
 
 table(fit$assignment$status)
@@ -189,7 +192,8 @@ pairs <- discover_parent_pairs(
   genotype = sim$genotype,
   candidate_parents = catalog,
   test_ids = test_ids,
-  population_af = population_af
+  population_af = population_af,
+  error_rate = 0.001
 )
 
 table(pairs$discovery$discovery_status)

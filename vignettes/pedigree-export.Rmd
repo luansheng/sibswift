@@ -89,7 +89,7 @@ test_id <- grep("_OFF", rownames(sim$genotype), value = TRUE)[1]
 fit_discovery <- discover_parent_pairs(
   sim$genotype, catalog, test_ids = test_id,
   population_af = stats::setNames(rep(0.5, ncol(sim$genotype)), colnames(sim$genotype)),
-  min_effective_markers = 10, backend = "cpp", n_cores = 1L
+  error_rate = 0.001, min_effective_markers = 10, backend = "cpp", n_cores = 1L
 )
 ```
 
@@ -110,7 +110,7 @@ business family ID.
 ```{r reference-pedigree}
 ref_check <- check_reference_records(
   sim$genotype, sim$parents, sim$ref_sibs,
-  min_effective_markers = 10, n_cores = 1L
+  error_rate = 0.001, min_effective_markers = 10, n_cores = 1L
 )
 ped_registered <- as_pedigree(ref_check)
 ped_registered

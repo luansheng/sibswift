@@ -194,10 +194,10 @@ result_dictionary <- function() {
     .dictionary_rows(
       "sibswift_parent_pair_discovery", "run_summary",
       c(
-        "schema_version", "package_version", "model", "n_individuals",
-        "n_candidate", "n_uncertain", "n_examined", "n_pool_sire",
-        "n_pool_dam", "n_markers", "frequency_source", "backend",
-        "n_cores_requested", "n_cores"
+        "schema_version", "package_version", "model", "parent_role",
+        "n_individuals", "n_candidate", "n_uncertain", "n_examined",
+        "n_pool_sire", "n_pool_dam", "n_markers", "frequency_source",
+        "backend", "n_cores_requested", "n_cores"
       ),
       .discovery_run_descriptions()
     ),
@@ -313,7 +313,8 @@ result_dictionary <- function() {
   c(
     individual_id = "Test individual identifier.",
     candidate_id = paste0(
-      "Computational candidate-pair key `VIRTUAL:<sire_id>x<dam_id>`; not a ",
+      "Computational candidate key: `VIRTUAL:<sire_id>x<dam_id>` for a pair, ",
+      "`DAM:<dam_id>` or `SIRE:<sire_id>` in single-parent discovery; not a ",
       "registered family ID. NA when no supported pair was retained."
     ),
     sire_id = "Candidate sire ID for the leading pair; NA when no pair was retained.",
@@ -346,9 +347,15 @@ result_dictionary <- function() {
     ),
     relation_gap_log_bf = paste0(
       "Log Bayes-factor gap between the full-sib candidate pair and the ",
-      "strongest relationship alternative; natural-log units (nats)."
+      "strongest relationship alternative; natural-log units (nats). In ",
+      "single-parent discovery the candidate model is parent-offspring with ",
+      "the other parent unsampled."
     ),
-    top_alternative_relationship = "Strongest alternative relationship for the leading pair.",
+    top_alternative_relationship = paste0(
+      "Strongest alternative relationship for the leading pair. Single-parent ",
+      "discovery reports `<ROLE>_RELATIVE_PO_FS`, ",
+      "`<ROLE>_RELATIVE_SECOND_DEGREE` or `<ROLE>_FULL_SIB_OF_OFFSPRING`."
+    ),
     conflict_rate = paste0(
       "Mendelian conflict proportion for the leading pair; NA when no ",
       "informative marker supports a proportion. It is not a genotyping error ",
@@ -407,7 +414,8 @@ result_dictionary <- function() {
 .discovery_pair_descriptions <- function() {
   c(
     candidate_id = paste0(
-      "Computational candidate-pair key `VIRTUAL:<sire_id>x<dam_id>`; not a ",
+      "Computational candidate key: `VIRTUAL:<sire_id>x<dam_id>` for a pair, ",
+      "`DAM:<dam_id>` or `SIRE:<sire_id>` in single-parent discovery; not a ",
       "registered family ID."
     ),
     sire_id = "Candidate sire ID.",
@@ -427,7 +435,14 @@ result_dictionary <- function() {
   c(
     schema_version = "Output structure version.",
     package_version = "Package version that produced the result.",
-    model = "Candidate parent-pair discovery model identifier.",
+    model = paste0(
+      "Candidate discovery model identifier: `parent_pair_discovery_x_v1` ",
+      "for pairs, `single_parent_discovery_x_v1` for single parents."
+    ),
+    parent_role = paste0(
+      "Searched candidate unit: `pair`, or `dam`/`sire` for single-parent ",
+      "discovery, where the other parent is treated as unsampled."
+    ),
     n_individuals = "Number of test individuals in the discovery result.",
     n_candidate = paste0(
       "Number of individuals with discovery_status CANDIDATE; not an ",
@@ -437,9 +452,12 @@ result_dictionary <- function() {
       "Number of individuals with discovery_status UNCERTAIN; not an error ",
       "count or proof that the pair is absent."
     ),
-    n_examined = "Number of role-compatible candidate parent pairs examined.",
-    n_pool_sire = "Number of candidate sires in the searched pool.",
-    n_pool_dam = "Number of candidate dams in the searched pool.",
+    n_examined = paste0(
+      "Number of candidates examined: role-compatible parent pairs, or ",
+      "single parents of the searched role."
+    ),
+    n_pool_sire = "Number of candidate sires in the searched pool; 0 when only dams are searched.",
+    n_pool_dam = "Number of candidate dams in the searched pool; 0 when only sires are searched.",
     n_markers = "Number of markers scored.",
     frequency_source = "Source of the population allele frequencies.",
     backend = "Scoring backend used for candidate discovery.",
@@ -493,7 +511,7 @@ result_dictionary <- function() {
     rank = "integer", family_id = "character", score = "numeric",
     log_bf = "numeric", record_log_bf = "numeric",
     family_log_prior_odds = "numeric", conflict = "numeric",
-    x_topk_proven = "logical", model = "character",
+    x_topk_proven = "logical", model = "character", parent_role = "character",
     n_individuals = "integer", n_assigned = "integer", n_rejected = "integer",
     n_candidate = "integer", n_uncertain = "integer", n_examined = "integer",
     n_pool_sire = "integer", n_pool_dam = "integer", n_markers = "integer",
@@ -639,10 +657,16 @@ result_dictionary <- function() {
       "proportion; this is not a genotyping error rate."
     ))
   }
-  if (column %in% c("candidate_id", "sire_id", "dam_id")) {
+  if (identical(column, "candidate_id")) {
     return(paste0(
       "NA when no supported candidate pair was retained for that individual; ",
       "a candidate ID is not a registered family ID."
+    ))
+  }
+  if (column %in% c("sire_id", "dam_id")) {
+    return(paste0(
+      "NA when no supported candidate pair was retained for that individual. ",
+      "In single-parent discovery the unsearched parent's ID is always NA."
     ))
   }
   if (identical(column, "supporting_individual_ids")) {

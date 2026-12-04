@@ -49,8 +49,10 @@ The likelihood treats the data as:
 - unrelated founder individuals in Hardy-Weinberg equilibrium;
 - Mendelian transmission from the parental pair to each offspring;
 - markers conditionally independent given the parental genotypes;
-- a fixed genotype error/dropout model (`e = delta = 0.001`), with missing
-  genotypes marginalized rather than imputed.
+- a fixed genotype error/dropout model (`e = 0.01`, `delta = 0.001`), with missing
+  genotypes marginalized rather than imputed;
+- a seven-cell sensitivity grid spanning `e` from 0 to 0.01 and `delta` from 0
+  to 0.01.
 
 These are working assumptions, not tests that the function performs. Population
 structure, inbreeding, related founders, and strong linkage disequilibrium (LD)

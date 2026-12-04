@@ -414,16 +414,20 @@ test_that("the default unscreened search keeps the 40-SNP counterexample", {
     "FS", "HS"
   )
   observed <- table(truth, fit$pairs$relation_status)
-  expect_identical(unname(observed["FS", "FS"]), 9L)
-  expect_identical(unname(observed["HS", "HS"]), 12L)
+  # At the current e = 0.01 model this fixture retains seven FS pairs and
+  # abstains on the remaining pairs; the search must not change that outcome.
+  expect_identical(unname(observed["FS", "FS"]), 7L)
+  expect_identical(unname(observed["FS", "NOT_ASSERTED"]), 5L)
+  expect_identical(unname(observed["HS", "NOT_ASSERTED"]), 16L)
+  expect_false("HS" %in% colnames(observed))
 
   fast <- reconstruct_sibships(
     g, population_af = p, pairs = "all",
     control = list(search = "screened"), n_cores = 1L, verbose = FALSE
   )
   fast_observed <- table(truth, fast$pairs$relation_status)
-  expect_identical(unname(fast_observed["FS", "FS"]), 9L)
-  expect_identical(unname(fast_observed["HS", "HS"]), 12L)
-  expect_identical(unname(fast_observed["FS", "HS"]), 0L)
-  expect_identical(unname(fast_observed["HS", "FS"]), 0L)
+  expect_identical(unname(fast_observed["FS", "FS"]), 7L)
+  expect_identical(unname(fast_observed["FS", "NOT_ASSERTED"]), 5L)
+  expect_identical(unname(fast_observed["HS", "NOT_ASSERTED"]), 16L)
+  expect_false("HS" %in% colnames(fast_observed))
 })

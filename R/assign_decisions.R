@@ -149,8 +149,12 @@
       relationship_effective < min_effective_markers |
       abs(relation_gap) <= tolerance
   )
-  below_threshold <- has_candidate & !insufficient &
-    relation_gap < tau_relation_bf
+  threshold <- if (isTRUE(cross_competition$parent_role %in% c("dam", "sire"))) {
+    max(0, tau_relation_bf)
+  } else {
+    tau_relation_bf
+  }
+  below_threshold <- has_candidate & !insufficient & relation_gap < threshold
   failed <- insufficient | below_threshold
   reason <- rep(NA_character_, nrow(assignment))
   reason[insufficient] <- "insufficient_relationship_information"
@@ -164,6 +168,11 @@
     "one_parent_unsampled_like"
   relative <- below_threshold & grepl("_RELATIVE_", alternative_relationship, fixed = TRUE)
   reason[relative] <- "relative_parent_like"
+  # Single-parent discovery (design §4.6.8): the candidate parent looks like a
+  # full sib of the test individual rather than its parent.
+  offspring_sib <- below_threshold &
+    grepl("_FULL_SIB_OF_OFFSPRING", alternative_relationship, fixed = TRUE)
+  reason[offspring_sib] <- "offspring_full_sib_like"
   for (index in which(failed)) {
     token <- paste0(reason[[index]], ";")
     if (!grepl(token, assignment$reject_reason[[index]], fixed = TRUE)) {

@@ -439,7 +439,7 @@
   conflict_block <- NULL
   conflict_effective_block <- NULL
   if (!isTRUE(context$skip_conflict)) {
-    conflict_block <- .conflict_prepared(
+    conflict_block <- .cross_conflict(
       genotype = block_genotype,
       parents = cross_parents,
       test_ids = context$test_ids,
@@ -698,7 +698,7 @@
       conflict_block <- NULL
       conflict_effective_block <- NULL
       if (!isTRUE(skip_conflict)) {
-        conflict_block <- .conflict_prepared(
+        conflict_block <- .cross_conflict(
           genotype = genotype,
           parents = cross_parents,
           test_ids = test_ids,

@@ -8,7 +8,7 @@ parent_repair_candidates(
   genotype,
   parents,
   family_members,
-  error_rate = 0.001,
+  error_rate = 0.01,
   max_parent_pairs = 10000,
   population_af = NULL,
   min_parent_support = 2L,
@@ -26,7 +26,8 @@ data frame with \code{individual_id} and \code{family_id}, or a named list mappi
 families to member IDs. Do not select these members with the parent pair
 being checked.}
 
-\item{error_rate}{Scalar or marker-length vector of genotyping error rates.}
+\item{error_rate}{Scalar or marker-length vector of genotyping error rates.
+Defaults to \code{0.01} when omitted; an explicit value is used unchanged.}
 
 \item{max_parent_pairs}{Maximum number of alternative pairs to evaluate. A
 truncated comparison cannot confirm the recorded pair.}

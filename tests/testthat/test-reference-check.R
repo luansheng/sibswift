@@ -721,6 +721,7 @@ test_that("reference-sibling ref_check damping resolves a clean fixed-point two-
     sim$genotype,
     parents = NULL,
     ref_sibs = sim$ref_sibs,
+    error_rate = 0.001,
     min_effective_markers = 20
   ))
 

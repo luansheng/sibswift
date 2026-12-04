@@ -89,7 +89,7 @@
 
 .predictive_scores_cpp <- function(
   genotype, parents = NULL, ref_sibs = NULL,
-  test_ids, error_rate = 0.001,
+  test_ids, error_rate = 0.01,
   population_af = NULL,
   ref_sib_contamination = 0.01,
   return_model = FALSE,

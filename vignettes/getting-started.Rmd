@@ -294,6 +294,11 @@ printed form. `validate_result_object()` checks the result and
 `result_dictionary()` describes the columns. The tables remain data
 frames; the typed summary objects are not a comprehensive typed accessor API.
 
+When `error_rate` is omitted, assignment, reference checking and parent-pair
+discovery use the working default `0.01`; an explicit value, including the
+previous `0.001` default, is used unchanged. `simulate_sibship_data()` keeps its
+own `0.001` data-generation default.
+
 `error_rate = 0` means an error-free likelihood model. A genotype that is
 impossible under every candidate can then produce `-Inf` log evidence, a
 `-Inf` or `Inf` gap, or an `NA` gap when two `-Inf` values are subtracted. These are

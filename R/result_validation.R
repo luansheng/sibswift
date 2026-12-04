@@ -944,12 +944,30 @@ validate_result_object <- function(x) {
   }
   discovery <- .validate_discovery_table(x$discovery)
   ids <- as.character(discovery$individual_id)
-  candidates <- .validate_discovery_candidates(x$candidates, ids)
+  role <- .discovery_result_role(x$params)
+  candidates <- .validate_discovery_candidates(x$candidates, ids, role)
   .validate_discovery_topk(x$topk, ids, candidates)
   .validate_discovery_catalog(discovery, candidates)
   .validate_discovery_params(x$params, discovery, candidates)
   .validate_discovery_matrices(x, ids, candidates)
   invisible(NULL)
+}
+
+# The searched candidate unit (design §4.6.8). Results written before
+# single-parent discovery carry no `parent_role` and are pair searches.
+.discovery_result_role <- function(params) {
+  role <- if (is.list(params)) params$parent_role else NULL
+  if (is.null(role)) {
+    return("pair")
+  }
+  if (!is.character(role) || length(role) != 1L || is.na(role) ||
+      !role %in% c("pair", "dam", "sire")) {
+    .validate_result_abort(
+      "params$parent_role",
+      "Expected one of `pair`, `dam` or `sire`."
+    )
+  }
+  role
 }
 
 .validate_discovery_table <- function(discovery) {
@@ -1024,18 +1042,18 @@ validate_result_object <- function(x) {
   discovery
 }
 
-.validate_discovery_candidates <- function(candidates, ids) {
+.validate_discovery_candidates <- function(candidates, ids, role = "pair") {
   required <- c(
     "candidate_id", "sire_id", "dam_id", "candidate_reference_class",
     "n_candidate_support", "cohort_supported", "supporting_individual_ids"
   )
   .validate_result_frame(candidates, "candidates", required)
-  .discovery_candidate_cols(candidates)
+  .discovery_candidate_cols(candidates, role)
   .discovery_candidate_support(candidates, ids)
   candidates
 }
 
-.discovery_candidate_cols <- function(candidates) {
+.discovery_candidate_cols <- function(candidates, role = "pair") {
   list_columns <- names(candidates)[vapply(candidates, is.list, logical(1))]
   if (!identical(list_columns, "supporting_individual_ids")) {
     .validate_result_abort(
@@ -1059,14 +1077,7 @@ validate_result_object <- function(x) {
       "Candidate IDs must be unique, non-missing and nonblank."
     )
   }
-  sire <- as.character(candidates$sire_id)
-  dam <- as.character(candidates$dam_id)
-  if (anyNA(sire) || any(!nzchar(sire)) || anyNA(dam) || any(!nzchar(dam))) {
-    .validate_result_abort(
-      "candidates",
-      "Candidate sire and dam IDs must be non-missing and nonblank."
-    )
-  }
+  .validate_discovery_parent_ids(candidates, role)
   support <- as.integer(candidates$n_candidate_support)
   if (anyNA(support) || any(support < 0L)) {
     .validate_result_abort(
@@ -1080,6 +1091,33 @@ validate_result_object <- function(x) {
       "candidates$cohort_supported",
       "Cohort support flags must not be missing."
     )
+  }
+  invisible(NULL)
+}
+
+.validate_discovery_parent_ids <- function(candidates, role) {
+  sire <- as.character(candidates$sire_id)
+  dam <- as.character(candidates$dam_id)
+  if (identical(role, "pair")) {
+    if (anyNA(sire) || any(!nzchar(sire)) || anyNA(dam) || any(!nzchar(dam))) {
+      .validate_result_abort(
+        "candidates",
+        "Candidate sire and dam IDs must be non-missing and nonblank."
+      )
+    }
+  } else {
+    # A single-parent candidate names the searched parent only.
+    searched <- if (identical(role, "sire")) sire else dam
+    other <- if (identical(role, "sire")) dam else sire
+    if (anyNA(searched) || any(!nzchar(searched)) || !all(is.na(other))) {
+      .validate_result_abort(
+        "candidates",
+        sprintf(
+          "A `%s` candidate must name a non-missing, nonblank %s ID and no %s ID.",
+          role, role, if (identical(role, "sire")) "dam" else "sire"
+        )
+      )
+    }
   }
   invisible(NULL)
 }
@@ -1342,8 +1380,16 @@ validate_result_object <- function(x) {
 
 .discovery_param_conflict <- function(params) {
   max_conflict <- params$max_conflict
-  if (!is.numeric(max_conflict) || length(max_conflict) != 1L ||
-      is.na(max_conflict) || max_conflict < 0 || max_conflict > 1) {
+  calibration <- params$conflict_calibration
+  if (is.null(max_conflict) && isTRUE(params$parent_role %in% c("sire", "dam")) &&
+      is.list(calibration) && identical(calibration$method, "duo_marker_error_tail")) {
+    tail <- calibration$tail_probability
+    if (!checkmate::test_number(tail, finite = TRUE) || !isTRUE(tail > 0 & tail < 1)) {
+      .validate_result_abort("params$conflict_calibration", "Expected a tail probability in (0, 1).")
+    }
+    return(invisible(NULL))
+  }
+  if (!checkmate::test_number(max_conflict, lower = 0, upper = 1)) {
     .validate_result_abort(
       "params$max_conflict",
       "Expected one numeric conflict limit in [0, 1]."

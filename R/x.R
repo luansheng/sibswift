@@ -87,6 +87,7 @@ classify_assignment_mode <- function(genotype = NULL, parents = NULL, ref_sibs =
 #' @param test_ids Character vector of individuals to score. If `NULL`, all
 #'   non-parent individuals in `genotype` are used.
 #' @param error_rate Scalar or marker-length vector of genotyping error rates.
+#'   Defaults to `0.01` when omitted; an explicit value is used unchanged.
 #' @param population_af Optional named numeric vector of dosage-allele
 #'   frequencies (the allele counted by dosage `2`), one value per marker in
 #'   `[0, 1]`. Named values are aligned by marker ID; unnamed values follow
@@ -109,11 +110,11 @@ classify_assignment_mode <- function(genotype = NULL, parents = NULL, ref_sibs =
 #' @family scoring
 #' @examples
 #' sim <- simulate_sibship_data(n_families = 2, n_snps = 50, error_rate = 0)
-#' ll <- parentage_log_likelihood(sim$genotype, sim$parents, error_rate = 0.001)
+#' ll <- parentage_log_likelihood(sim$genotype, sim$parents)
 #' dim(ll)
 #' @export
 parentage_log_likelihood <- function(genotype, parents, test_ids = NULL,
-                                   error_rate = 0.001,
+                                   error_rate = 0.01,
                                    population_af = NULL,
                                    backend = c("cpp", "R")) {
   backend <- match.arg(backend)
@@ -341,6 +342,7 @@ assignment_diagnostics <- function(score_mat, background = 0) { # nolint: object
 #' @param parents Optional parent table or parent list used for parent
 #'   likelihood consistency.
 #' @param error_rate Scalar or marker-length vector of genotyping error rates.
+#'   Defaults to `0.01` when omitted; an explicit value is used unchanged.
 #' @param population_af Optional named numeric vector of dosage-allele
 #'   frequencies (the allele counted by dosage `2`), one value per marker,
 #'   in `[0, 1]`. An unnamed scalar is broadcast to every marker; a named
@@ -371,7 +373,7 @@ assignment_diagnostics <- function(score_mat, background = 0) { # nolint: object
 #' head(trust)
 #' @export
 ref_sib_evidence <- function(genotype, ref_sibs, parents = NULL,
-                              error_rate = 0.001, population_af = NULL,
+                              error_rate = 0.01, population_af = NULL,
                               ref_sib_mislabel_prior = 0.05,
                               min_effective_markers = 20L, n_cores = 1L) {
   checkmate::assert_count(n_cores, positive = TRUE)
@@ -402,6 +404,7 @@ ref_sib_evidence <- function(genotype, ref_sibs, parents = NULL,
 #'   families to member IDs. Do not select these members with the parent pair
 #'   being checked.
 #' @param error_rate Scalar or marker-length vector of genotyping error rates.
+#'   Defaults to `0.01` when omitted; an explicit value is used unchanged.
 #' @param max_parent_pairs Maximum number of alternative pairs to evaluate. A
 #'   truncated comparison cannot confirm the recorded pair.
 #' @param population_af Optional named numeric vector of dosage-allele
@@ -430,7 +433,7 @@ ref_sib_evidence <- function(genotype, ref_sibs, parents = NULL,
 #' head(repair)
 #' @export
 parent_repair_candidates <- function(genotype, parents, family_members,
-                               error_rate = 0.001,
+                               error_rate = 0.01,
                                max_parent_pairs = 10000,
                                population_af = NULL,
                                min_parent_support = 2L,
