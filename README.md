@@ -3,9 +3,9 @@
 **Fast sibship reconstruction and parentage assignment from SNP data**
 
 [![License: GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://www.r-project.org/Licenses/GPL-3)
-[![Version](https://img.shields.io/badge/version-0.7.1-blue.svg)](https://github.com/luansheng/sibswift/releases/tag/v0.7.1)
+[![Version](https://img.shields.io/badge/version-0.8.0-blue.svg)](https://github.com/luansheng/sibswift/releases/tag/v0.8.0)
 [![Docs](https://img.shields.io/badge/docs-online-brightgreen.svg)](https://luansheng.github.io/sibswift/)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24768117.svg)](https://doi.org/10.5281/zenodo.24768117)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24823961.svg)](https://doi.org/10.5281/zenodo.24823961)
 
 ## Overview
 
@@ -112,7 +112,7 @@ and its [source documentation](https://github.com/luansheng/sibswift/blob/main/v
 
 ## Installation
 
-sibswift 0.7.1 is available from GitHub. It is not on CRAN.
+sibswift 0.8.0 is available from GitHub. It is not on CRAN.
 
 ```r
 # install.packages("pak")  # once
@@ -127,7 +127,9 @@ implementations are also available for numerical verification.
 
 The example simulates four families with ten offspring per family, three
 reference siblings per family, one shared-sire pair of families, and four
-unknown-family offspring.
+unknown-family offspring. The simulation uses a 0.001 generation error rate, so
+the assignment and discovery calls pass that rate explicitly. When `error_rate`
+is omitted, the genotype interpretation model defaults to 0.01.
 
 ```r
 library(sibswift)
@@ -165,7 +167,8 @@ fit <- assign_families(
   genotype = sim$genotype,
   parents = sim$parents,
   ref_sibs = sim$ref_sibs,
-  test_ids = test_ids
+  test_ids = test_ids,
+  error_rate = 0.001
 )
 
 table(fit$assignment$status)
@@ -189,7 +192,8 @@ pairs <- discover_parent_pairs(
   genotype = sim$genotype,
   candidate_parents = catalog,
   test_ids = test_ids,
-  population_af = population_af
+  population_af = population_af,
+  error_rate = 0.001
 )
 
 table(pairs$discovery$discovery_status)
@@ -307,8 +311,8 @@ and output definitions.
 If you use sibswift in published work, cite the package:
 
 Luan, S. (2026). *sibswift: Fast sibship reconstruction and parentage assignment
-from SNP data* (Version 0.7.1). Zenodo.
-<https://doi.org/10.5281/zenodo.24768117>
+from SNP data* (Version 0.8.0). Zenodo.
+<https://doi.org/10.5281/zenodo.24823961>
 
 `citation("sibswift")` returns the citation for the installed version.
 

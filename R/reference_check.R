@@ -32,7 +32,8 @@
 #' @param parents Optional parent information accepted by [assign_families()].
 #' @param ref_sibs Optional reference-sibling information accepted by [assign_families()].
 #' @param error_rate Scalar or marker-length vector of genotype error rates in
-#'   `[0, 1]`. `0` requests an error-free likelihood model. Zero-probability
+#'   `[0, 1]`. Defaults to `0.01` when omitted; an explicit value is used
+#'   unchanged. `0` requests an error-free likelihood model. Zero-probability
 #'   observations can make a log likelihood or Bayes factor `-Inf`; a difference
 #'   can be `-Inf` or `Inf`, and `-Inf - (-Inf)` is `NA`. These are boundary diagnostics,
 #'   not posterior probabilities.
@@ -214,7 +215,7 @@
 #' ref_check$families[, c("family_id", "status", "assignment_ready")]
 #' @export
 check_reference_records <- function(genotype, parents = NULL, ref_sibs = NULL,
-                                  error_rate = 0.001, population_af = NULL,
+                                  error_rate = 0.01, population_af = NULL,
                                   ref_sib_contamination = 0.01,
                                   ref_sib_mislabel_prior = 0.05,
                                   parent_error_prior = 0.01,

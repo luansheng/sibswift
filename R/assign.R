@@ -97,7 +97,9 @@
 #'   After QC, subset the vector by the retained marker names.
 #'
 #' @param error_rate Scalar or marker-length vector of genotype error rates in
-#'   `[0, 1]`. `0` requests an error-free likelihood model, not a missing value.
+#'   `[0, 1]`. Defaults to `0.01` when omitted; an explicit value, including
+#'   `0.001`, is used unchanged. `0` requests an error-free likelihood model,
+#'   not a missing value.
 #'   With zero error an observed genotype can be impossible under every
 #'   candidate, so a log likelihood or Bayes factor can be `-Inf`; a gap can be
 #'   `-Inf` or `Inf`, and `-Inf - (-Inf)` is `NA`. These are arithmetic boundary values,
@@ -273,7 +275,7 @@ assign_families <- function(genotype, parents = NULL, ref_sibs = NULL,
                             candidate_parents = NULL,
                             mating_system = NULL,
                             population_af = NULL,
-                            error_rate = 0.001,
+                            error_rate = 0.01,
                             family_prior = NULL,
                             unknown_prior = NULL,
                             top_k = 5,

@@ -309,6 +309,7 @@ write_result_tables <- function(x, directory, overwrite = FALSE) {
     schema_version = x$schema_version,
     package_version = x$package_version,
     model = x$params$model,
+    parent_role = .discovery_parent_role(x$params),
     n_individuals = nrow(x$discovery),
     n_candidate = sum(status == "CANDIDATE"),
     n_uncertain = sum(status == "UNCERTAIN"),

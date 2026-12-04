@@ -25,7 +25,13 @@
 #'   the call errors. When `NULL`, frequencies are estimated from
 #'   candidate-parent rows only. This is not the `reference_allele` or folded
 #'   minor-allele frequency.
-#' @param error_rate A scalar or one value per marker in `[0, 1)`.
+#' @param error_rate A scalar or one value per marker in `[0, 1)`. Defaults to
+#'   `0.01` when omitted.
+#' @param parent_role `"pair"` requires at least one usable `SIRE` and one
+#'   usable `DAM` candidate. `"dam"` or `"sire"` (single-parent discovery,
+#'   design §4.6.8) requires at least one usable candidate of that role only;
+#'   catalog rows of the other role are kept, are not searched, and still
+#'   contribute to estimated frequencies when `population_af = NULL`.
 #' @return A list with `test_ids`, `candidate_parents`, `population_af`,
 #'   `error_rate`, and `background_metadata`. `candidate_parents` is returned
 #'   with character `parent_id` and its original `geno` row order. The metadata contains
@@ -55,7 +61,9 @@
 .prepare_parent_pair_input <- function(genotype, candidate_parents, # nolint: object_length_linter.
                                             test_ids = NULL,
                                             population_af = NULL,
-                                            error_rate = 0.001) {
+                                            error_rate = 0.01,
+                                            parent_role = "pair") {
+  checkmate::assert_choice(parent_role, c("pair", "dam", "sire"))
   .validate_genotype_matrix(genotype)
   marker_ids <- colnames(genotype)
   n_markers <- ncol(genotype)
@@ -106,18 +114,7 @@
 
   roles <- as.character(candidate_parents$role)
   usable <- .x_rankable_parents(genotype, candidate_ids) # nolint: object_usage_linter.
-  if (!any(roles == "SIRE" & usable)) {
-    cli::cli_abort(c(
-      "At least one usable {.val SIRE} candidate is required.",
-      "x" = "No SIRE candidate has an observed genotype call."
-    ))
-  }
-  if (!any(roles == "DAM" & usable)) {
-    cli::cli_abort(c(
-      "At least one usable {.val DAM} candidate is required.",
-      "x" = "No DAM candidate has an observed genotype call."
-    ))
-  }
+  .check_parent_pair_roles(roles, usable, parent_role)
 
   if (is.null(test_ids)) {
     test_ids <- setdiff(rownames(genotype), candidate_ids)
@@ -172,6 +169,12 @@
 
   if (is.null(population_af)) {
     reference_ids <- candidate_ids[usable]
+    if (!identical(parent_role, "pair") && length(reference_ids) == 1L) {
+      cli::cli_abort(c(
+        "Single-parent discovery requires `population_af` with only one usable parent in the catalog.",
+        "i" = "Supply allele frequencies estimated from an independent population reference."
+      ))
+    }
     reference_geno <- genotype[reference_ids, , drop = FALSE]
     population_af <- .population_af(reference_geno)
     zero_observation_markers <- marker_ids[candidate_observation_counts == 0L]
@@ -224,4 +227,58 @@
     error_rate = error_rate,
     background_metadata = background_metadata
   )
+}
+
+#' Check that the searched candidate roles are usable
+#'
+#' `"pair"` requires one usable `SIRE` and one usable `DAM`. A single-parent
+#' role (design §4.6.8) requires only its own role and announces how many
+#' catalog rows of the other role are kept but not searched.
+#'
+#' @param roles Character catalog roles, `SIRE` or `DAM`.
+#' @param usable Logical; whether each catalog row has an observed call.
+#' @param parent_role One of `"pair"`, `"dam"`, or `"sire"`.
+#' @return `NULL`, invisibly; aborts when a searched role has no usable row.
+#' @noRd
+.check_parent_pair_roles <- function(roles, usable, parent_role) {
+  if (identical(parent_role, "pair")) {
+    if (!any(roles == "SIRE" & usable)) {
+      cli::cli_abort(c(
+        "At least one usable {.val SIRE} candidate is required.",
+        "x" = "No SIRE candidate has an observed genotype call."
+      ))
+    }
+    if (!any(roles == "DAM" & usable)) {
+      cli::cli_abort(c(
+        "At least one usable {.val DAM} candidate is required.",
+        "x" = "No DAM candidate has an observed genotype call."
+      ))
+    }
+  } else {
+    searched <- toupper(parent_role)
+    if (!any(roles == searched & usable)) {
+      cli::cli_abort(c(
+        sprintf(
+          "At least one usable {.val %s} candidate is required for `parent_role = \"%s\"`.",
+          searched, parent_role
+        ),
+        "x" = sprintf("No %s candidate has an observed genotype call.", searched)
+      ))
+    }
+    n_other <- sum(roles != searched)
+    if (n_other > 0L) {
+      cli::cli_inform(c(
+        "i" = sprintf(
+          "%d candidate parent%s outside role %s %s not searched.",
+          n_other, if (n_other == 1L) "" else "s", searched,
+          if (n_other == 1L) "is" else "are"
+        ),
+        " " = paste0(
+          "With `population_af = NULL` their calls still contribute to the ",
+          "estimated allele frequencies."
+        )
+      ))
+    }
+  }
+  invisible(NULL)
 }

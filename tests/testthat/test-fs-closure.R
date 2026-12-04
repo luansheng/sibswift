@@ -55,14 +55,15 @@ test_that("closure rejects worker failures and incomplete or duplicated batches"
 test_that("closure matches under serial, fork and PSOCK and refuses nested dispatch", {
   testthat::skip_on_cran()
   reference <- .fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 1L)
+  lanes <- test_lanes(4L)
   withr::local_options(sibswift.parallel_backend = "serial")
-  expect_identical(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 4L), reference)
+  expect_identical(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, lanes), reference)
   if (.parallel_can_fork()) {
     withr::local_options(sibswift.parallel_backend = "fork")
-    expect_identical(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 4L), reference)
+    expect_identical(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, lanes), reference)
   }
   withr::local_options(sibswift.parallel_backend = "psock")
-  expect_identical(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 4L), reference)
+  expect_identical(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, lanes), reference)
   local_mocked_bindings(.parallel_can_fork = function(...) FALSE, .package = "sibswift")
   withr::local_options(sibswift.parallel_backend = "fork")
   expect_error(
@@ -70,7 +71,8 @@ test_that("closure matches under serial, fork and PSOCK and refuses nested dispa
     "not supported on this platform"
   )
   local_mocked_bindings(.parallel_worker_active = function() TRUE, .package = "sibswift")
-  expect_error(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 2L), "inside.*worker")
+  expect_error(.fs_closure_dispatch(1:11, .fs_closure_test_score, 0, 2L),
+               "inside.*worker")
 })
 
 .fs_closure_native_score <- function(q) {
@@ -111,7 +113,7 @@ test_that("weak joint evidence admits the reference merge without a cross-block 
   codes <- t(vapply(1:8, function(i) {
     1L + stats::rbinom(16L, 1L, dad / 2) + stats::rbinom(16L, 1L, mum / 2)
   }, integer(16L)))
-  cfg <- .fs_config()
+  cfg <- .fs_config(e = .001, delta = .001)
   tab <- .fs_stirling_table(8L, cfg$k_max)
   kern <- .fs_kernels(p, 8L, cfg$e, cfg$delta, cfg$floor_bits, codes)
   pm <- .fs_pair_matrices(kern)
@@ -185,7 +187,7 @@ test_that("screened closure retains canonical ties across merges and worker coun
   expect_identical(answers[[1L]]$applied[[1L]]$members_i, 1:3)
   expect_identical(answers[[1L]]$applied[[1L]]$members_j, 4:6)
   for (answer in answers) expect_true(identical(answer, answers[[1L]], num.eq = FALSE, single.NA = FALSE))
-  cfg$closure_workers <- 3L
+  cfg$closure_workers <- test_lanes(3L)
   three <- .fs_closure_pass(
     blocks, kern, sub, cfg, tab, 12L, .fs_single_ll(kern), pool = pool
   )

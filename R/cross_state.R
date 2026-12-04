@@ -796,7 +796,7 @@
       candidates[candidate, , drop = FALSE],
       genotype
     )
-    conflict <- .conflict_prepared(
+    conflict <- .cross_conflict(
       genotype = genotype,
       parents = parent,
       test_ids = test_ids[rows],
@@ -912,7 +912,8 @@
                                        error_rate, population_af, backend,
                                        cross_block_bytes, blocks, score_mat,
                                        registered_ids, trailing_ids, maximum,
-                                       score_offset = 0, n_cores = 1L) {
+                                       score_offset = 0, gate_chunk = NULL,
+                                       gate_any_pass = NULL, n_cores = 1L) {
   n_test <- length(test_ids)
   total <- numeric(n_test)
   compensation <- numeric(n_test)
@@ -972,11 +973,20 @@
     cross_block_bytes = cross_block_bytes,
     layout = "bounded",
     blocks = reused,
-    skip_conflict = TRUE,
+    # The posterior gate reuses the calibration rule, which reads the
+    # candidate-test conflict. Recompute it when a gate is present; without a
+    # gate the second pass only needs the scores.
+    skip_conflict = is.null(gate_chunk),
     n_cores = n_cores,
     callback = function(block, index, family_ids, scored, conflict, # nolint
                         conflict_effective) {
       x_scores <- scored$log_bf
+      gate <- if (!is.null(gate_chunk)) {
+        gate_chunk(block, index, family_ids, scored, conflict,
+                   conflict_effective)
+      } else {
+        NULL
+      }
       column_order <- .cross_posterior_order(ncol(x_scores))
       if (!identical(column_order, seq_len(ncol(x_scores)))) {
         cli::cli_abort(c(
@@ -986,8 +996,12 @@
         ))
       }
       for (column in column_order) {
+        value <- x_scores[, column]
+        if (!is.null(gate) && !is.null(gate_any_pass)) {
+          value[gate_any_pass & !gate$pass[, column] & !is.na(value)] <- -Inf
+        }
         add_column(
-          x_scores[, column],
+          value,
           family_ids[[column]],
           "x",
           block = block,

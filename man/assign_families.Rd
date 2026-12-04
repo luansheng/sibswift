@@ -14,7 +14,7 @@ assign_families(
   candidate_parents = NULL,
   mating_system = NULL,
   population_af = NULL,
-  error_rate = 0.001,
+  error_rate = 0.01,
   family_prior = NULL,
   unknown_prior = NULL,
   top_k = 5,
@@ -85,7 +85,9 @@ from non-test genotype records and marked as an unvalidated background.
 After QC, subset the vector by the retained marker names.}
 
 \item{error_rate}{Scalar or marker-length vector of genotype error rates in
-\verb{[0, 1]}. \code{0} requests an error-free likelihood model, not a missing value.
+\verb{[0, 1]}. Defaults to \code{0.01} when omitted; an explicit value, including
+\code{0.001}, is used unchanged. \code{0} requests an error-free likelihood model,
+not a missing value.
 With zero error an observed genotype can be impossible under every
 candidate, so a log likelihood or Bayes factor can be \code{-Inf}; a gap can be
 \code{-Inf} or \code{Inf}, and \code{-Inf - (-Inf)} is \code{NA}. These are arithmetic boundary values,

@@ -8,7 +8,7 @@ check_reference_records(
   genotype,
   parents = NULL,
   ref_sibs = NULL,
-  error_rate = 0.001,
+  error_rate = 0.01,
   population_af = NULL,
   ref_sib_contamination = 0.01,
   ref_sib_mislabel_prior = 0.05,
@@ -42,7 +42,8 @@ and dosage encoding \code{0/1/2/NA}.}
 \item{ref_sibs}{Optional reference-sibling information accepted by \code{\link[=assign_families]{assign_families()}}.}
 
 \item{error_rate}{Scalar or marker-length vector of genotype error rates in
-\verb{[0, 1]}. \code{0} requests an error-free likelihood model. Zero-probability
+\verb{[0, 1]}. Defaults to \code{0.01} when omitted; an explicit value is used
+unchanged. \code{0} requests an error-free likelihood model. Zero-probability
 observations can make a log likelihood or Bayes factor \code{-Inf}; a difference
 can be \code{-Inf} or \code{Inf}, and \code{-Inf - (-Inf)} is \code{NA}. These are boundary diagnostics,
 not posterior probabilities.}

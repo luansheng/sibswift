@@ -10,7 +10,7 @@
 # lane no matter what `n_cores` says. Passing the argument is still accepted on
 # that arm -- it is a stage that does not split, not an error.
 .family_predictive_scores <- function(genotype, parents = NULL, ref_sibs = NULL,
-                                           test_ids, error_rate = 0.001,
+                                           test_ids, error_rate = 0.01,
                                            population_af = NULL,
                                            ref_sib_contamination = 0.01,
                                            backend = c("cpp", "R"),
@@ -51,7 +51,7 @@
 }
 
 .predictive_scores_r <- function(genotype, parents = NULL, ref_sibs = NULL,
-                                      test_ids, error_rate = 0.001,
+                                      test_ids, error_rate = 0.01,
                                       population_af = NULL,
                                       ref_sib_contamination = 0.01,
                                       return_model = FALSE,

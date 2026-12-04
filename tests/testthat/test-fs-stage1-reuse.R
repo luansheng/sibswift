@@ -32,6 +32,9 @@ test_that("stage-1 reuse matches unmodified main and retires stale entries", {
   fixture <- .fs_stage1_reuse_fixture()
   prepared <- .fs_prepare(fixture$g, fixture$p, list())
   cfg <- prepared$cfg
+  # The checked-in fixture was generated at the old e/delta = 0.001 model.
+  cfg$e <- .001
+  cfg$delta <- .001
   tab <- .fs_stirling_table(8L, cfg$k_max)
   kern <- .fs_kernels(
     prepared$p, 8L, cfg$e, cfg$delta, cfg$floor_bits, prepared$codes

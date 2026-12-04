@@ -88,7 +88,14 @@
                                           mating_system = NULL,
                                           n_cores = 1L,
                                           x_scope = "full",
-                                          tau_pair_gap = NULL) {
+                                          tau_pair_gap = NULL,
+                                          parent_role = "pair") {
+  # Single-parent discovery (design §4.6.8) scans one role's parents in full;
+  # the screened pair universe has no single-parent form.
+  single <- !identical(parent_role, "pair")
+  if (single && identical(x_scope, "screened")) {
+    cli::cli_abort("Single-parent discovery supports only the full X scope.")
+  }
   pool <- .cross_candidate_pool(
     genotype = genotype,
     parent_entries = parent_entries,
@@ -121,11 +128,18 @@
       multiplicity_correction = multiplicity_correction
     ))
   }
-  candidates <- .reg_cross_candidates(
-    pool[pool$role == "sire", , drop = FALSE],
-    pool[pool$role == "dam", , drop = FALSE],
-    parent_entries
-  )
+  candidates <- if (single) {
+    .reg_single_parent_candidates(
+      pool[pool$role == parent_role, , drop = FALSE],
+      parent_role
+    )
+  } else {
+    .reg_cross_candidates(
+      pool[pool$role == "sire", , drop = FALSE],
+      pool[pool$role == "dam", , drop = FALSE],
+      parent_entries
+    )
+  }
   if (nrow(candidates) == 0L) {
     return(NULL)
   }
@@ -155,8 +169,8 @@
   if (isTRUE(bounded)) {
     # The bounded layout keeps only exact per-test summary state: no
     # `N_t x C` matrix is allocated, and the X columns never enter
-    # `predictive`. The first scan also carries conflict and effective
-    # counts, which the public top-k rows need per retained candidate.
+    # `predictive`. The state keeps conflict and effective-marker counts
+    # for the candidates that can appear in the public top-k.
     # `max(top_k, 2)` because the global second distinct equivalence class is
     # needed even when `top_k = 1` (design §4.6.4.4).
     groups <- .cross_resolution_groups(
@@ -175,11 +189,10 @@
     state_peak_bytes <- .cross_state_peak_bytes(
       length(test_ids), top_k, n_x, n_groups = n_groups
     )
-    # The first prototype is explicitly serial R: only that combination
-    # defers its first-pass conflicts. Full layout, screened X, CPP and every
-    # parallel dispatch keep the original first pass unchanged.
-    defer_first_conflict <- identical(backend, "R") &&
-      identical(as.integer(n_cores), 1L)
+    # Single-parent discovery needs conflicts for the retained ranking.
+    # Pair scans also defer conflicts on the serial R first pass.
+    defer_first_conflict <- single ||
+      (identical(backend, "R") && identical(as.integer(n_cores), 1L))
     # A prior enables the second posterior pass, whose accumulators and
     # per-column working set stay live beside a block's scored matrices. The
     # first pass freezes one plan that includes them and the second pass reuses
@@ -300,15 +313,22 @@
     )
     cross$layout <- "full"
   }
+  n_parents <- if (single) 1L else 2L
   predictive <- .cross_attach_nodes(
-    predictive, x_ids, registered_family_ids
+    predictive, x_ids, registered_family_ids, n_parents = n_parents
   )
   tables <- .cross_extend_tables(
-    mode_table, reference_family_table, prior, candidates
+    mode_table, reference_family_table, prior, candidates,
+    parent_role = parent_role
   )
   mode_table <- tables$mode_table
   reference_family_table <- tables$reference_family_table
   prior <- tables$prior
+  # A single-parent scan searches one role; the other role's pool is not
+  # examined and is reported as zero.
+  pool_count <- function(role) {
+    if (parent_role %in% c("pair", role)) sum(pool$role == role) else 0L
+  }
 
   list(
     predictive = predictive,
@@ -320,9 +340,10 @@
     x_ids = x_ids,
     registered_family_ids = registered_family_ids,
     n_examined = nrow(candidates),
-    n_pool_sire = sum(pool$role == "sire"),
-    n_pool_dam = sum(pool$role == "dam"),
-    multiplicity_correction = multiplicity_correction
+    n_pool_sire = pool_count("sire"),
+    n_pool_dam = pool_count("dam"),
+    multiplicity_correction = multiplicity_correction,
+    parent_role = parent_role
   )
 }
 
@@ -347,6 +368,40 @@
     trio_error_bound = error_bound,
     n_calibration = sum(observed)
   )
+}
+
+# Relative and one-parent alternatives of one X candidate. A pair keeps the six
+# `.relative_pair_loglik()` columns. Once the other parent is missing, four of
+# them coincide with the candidate model or with the unsampled background, so
+# a single-parent candidate keeps only its role's two relative columns and
+# adds the full sib of the test individual (design §4.6.8).
+.cross_alternative_loglik <- function(sire_id, dam_id, genotype, test_genotype,
+                                      model) {
+  role <- model$parent_role
+  if (is.null(role) || identical(role, "pair")) {
+    return(.relative_pair_loglik(
+      genotype[sire_id, ],
+      genotype[dam_id, ],
+      test_genotype, model
+    ))
+  }
+  is_sire <- identical(role, "sire")
+  parent <- genotype[if (is_sire) sire_id else dam_id, ]
+  unsampled <- rep(NA_real_, ncol(genotype))
+  computed <- if (is_sire) {
+    .relative_pair_loglik(parent, unsampled, test_genotype, model)
+  } else {
+    .relative_pair_loglik(unsampled, parent, test_genotype, model)
+  }
+  prefix <- toupper(role)
+  out <- cbind(
+    computed[, paste0(prefix, c("_RELATIVE_PO_FS", "_RELATIVE_SECOND_DEGREE")), drop = FALSE],
+    .relative_offspring_loglik( # nolint: object_usage_linter.
+      parent, test_genotype, model$offspring_full_sib, model$error_rate
+    )
+  )
+  colnames(out)[[3L]] <- paste0(prefix, "_FULL_SIB_OF_OFFSPRING")
+  out
 }
 
 .cross_pair_alternative <- function(candidates, genotype, test_ids, model, base,
@@ -374,9 +429,10 @@
     if (length(rows) == 0L) {
       next
     }
-    computed <- .relative_pair_loglik(
-      genotype[candidates$sire_id[[column]], ],
-      genotype[candidates$dam_id[[column]], ],
+    computed <- .cross_alternative_loglik(
+      candidates$sire_id[[column]],
+      candidates$dam_id[[column]],
+      genotype,
       genotype[test_ids[rows], , drop = FALSE], model
     )
     for (i in seq_along(rows)) {
@@ -392,6 +448,90 @@
     }
   }
   list(loglik = alternative, relationship = relationship, family = family)
+}
+
+# Score all relationship alternatives for every publicly retained single parent.
+# Group rows by their candidate so each chunk can share the predictive table.
+.cross_add_single_alternatives <- function(competition, topk, genotype,
+                                          population_af, error_rate) {
+  candidate <- lapply(topk, function(current) current$family_id)
+  candidate_index <- match(unlist(candidate, use.names = FALSE), competition$x_ids)
+  if (!length(candidate_index)) {
+    return(competition)
+  }
+  row_groups <- split(rep.int(seq_along(topk), lengths(candidate)), candidate_index)
+  bounded <- identical(competition$cross$layout, "bounded")
+  state <- if (bounded) .cross_calibrate_init_payload(competition$cross$state) else NULL
+  predictive <- competition$predictive
+  base <- list(
+    alternative_loglik = predictive$background_loglik,
+    relationship = rep.int("U", length(topk)),
+    family_id = rep.int(NA_character_, length(topk))
+  )
+  model <- .relative_parent_model(population_af, error_rate)
+  model$parent_role <- competition$parent_role
+  model$offspring_full_sib <- .relative_offspring_table(population_af, error_rate)
+  chunk_rows <- max(1L, as.integer(2^20 / ncol(genotype)))
+
+  for (group in names(row_groups)) {
+    index <- as.integer(group)
+    candidate_id <- competition$x_ids[[index]]
+    group_rows <- row_groups[[group]]
+    for (first in seq.int(1L, length(group_rows), by = chunk_rows)) {
+      rows <- group_rows[first:min(length(group_rows), first + chunk_rows - 1L)]
+      alternative <- .cross_pair_alternative(
+        competition$candidates[index, , drop = FALSE], genotype, names(topk)[rows], model,
+        lapply(base, function(values) values[rows])
+      )
+      if (bounded) {
+        slots <- vapply(rows, function(row) .cross_state_slot(state, row, index), integer(1))
+        cells <- cbind(rows, slots)
+        state$slot_alternative_loglik[cells] <- alternative$loglik[, 1L]
+        state$slot_alternative_relationship[cells] <- alternative$relationship[, 1L]
+      } else {
+        predictive$relationship_alternative_loglik[rows, candidate_id] <- alternative$loglik[, 1L]
+        predictive$top_alternative_relationship[rows, candidate_id] <- alternative$relationship[, 1L]
+        predictive$relation_gap_matrix[rows, candidate_id] <-
+          predictive$predictive_loglik_matrix[rows, candidate_id] - alternative$loglik[, 1L]
+      }
+    }
+  }
+  if (bounded) {
+    competition$cross$state <- state
+  } else {
+    competition$predictive <- predictive
+  }
+  competition
+}
+
+# The ranked leader's automatic conflict check uses its own comparable markers
+# and the conflict proportion already calculated for its top-k row.
+.apply_duo_conflict_decision <- function(decisions, competition, genotype,
+                                         error_rate, min_effective_markers, tail_probability) {
+  assignment <- decisions$assignment
+  leading <- match(assignment$top1_family, competition$x_ids)
+  parent_ids <- competition$candidates[[paste0(competition$parent_role, "_id")]]
+  error_bound <- error_rate * (2 - error_rate)
+  for (row in which(!is.na(leading))) {
+    conflict <- decisions$topk[[row]]$conflict[[1L]]
+    if (!is.finite(conflict) || conflict == 0) {
+      next
+    }
+    comparable <- !is.na(genotype[assignment$individual_id[[row]], ]) &
+      !is.na(genotype[parent_ids[[leading[[row]]]], ])
+    n_comparable <- sum(comparable)
+    if (n_comparable < min_effective_markers) {
+      next
+    }
+    count <- round(conflict * n_comparable)
+    if (.duo_conflict_tail(count, error_bound[comparable]) < tail_probability) {
+      assignment$reject_reason[[row]] <- paste0(assignment$reject_reason[[row]], "conflict_too_high;")
+      assignment$assigned_family[[row]] <- "REJECT"
+      assignment$status[[row]] <- "REJECT"
+    }
+  }
+  decisions$assignment <- assignment
+  decisions
 }
 
 .cross_gate_absorb <- function(state, index, ids, scored, alternative) {
@@ -669,12 +809,22 @@
       competition, cross, state, genotype, test_ids, model, base, calibration
     ))
   }
+  posterior_gate <- bounded && isTRUE(competition$prior$enabled)
   eligible <- if (bounded) {
     NULL
   } else {
     matrix(FALSE, length(test_ids), length(competition$x_ids))
   }
+  eligible_max <- if (posterior_gate) rep(-Inf, length(test_ids)) else NULL
   any_pass <- rep(FALSE, length(test_ids))
+  gate_chunk <- function(block, index, family_ids, scored, conflict,
+                         conflict_effective) {
+    .cross_calibrate_consume_gate(
+      block, index, family_ids, scored, conflict, conflict_effective,
+      competition, genotype, test_ids, model, base, evaluate_all,
+      tau_known_bf, tau_relation_bf, min_effective_markers, calibration
+    )
+  }
   # For small candidate sets the relative likelihood is cheap and evaluating
   # every cell keeps the public matrices complete. For large scans, evaluate
   # it only where the cheap absolute gates already passed; a pair that fails
@@ -683,12 +833,15 @@
   if (bounded) {
     consume <- function(block, index, family_ids, scored, conflict,
                         conflict_effective) {
-      gate <- .cross_calibrate_consume_gate(
-        block, index, family_ids, scored, conflict, conflict_effective,
-        competition, genotype, test_ids, model, base, evaluate_all,
-        tau_known_bf, tau_relation_bf, min_effective_markers, calibration
-      )
+      gate <- gate_chunk(block, index, family_ids, scored, conflict,
+                         conflict_effective)
       any_pass <<- any_pass | rowSums(gate$pass) > 0L
+      if (!is.null(eligible_max)) {
+        passed <- gate$scored$log_bf
+        passed[!gate$pass] <- -Inf
+        block_max <- .finite_row_max(passed) + state$score_offset
+        eligible_max <<- pmax(eligible_max, block_max)
+      }
       gated <<- .cross_gate_absorb(
         gated, index, family_ids, gate$scored, gate$alternative
       )
@@ -699,11 +852,8 @@
   } else {
     consume <- function(block, index, family_ids, scored, conflict,
                         conflict_effective) {
-      gate <- .cross_calibrate_consume_gate(
-        block, index, family_ids, scored, conflict, conflict_effective,
-        competition, genotype, test_ids, model, base, evaluate_all,
-        tau_known_bf, tau_relation_bf, min_effective_markers, calibration
-      )
+      gate <- gate_chunk(block, index, family_ids, scored, conflict,
+                         conflict_effective)
       any_pass <<- any_pass | rowSums(gate$pass) > 0L
       gated <<- .cross_gate_absorb(
         gated, index, family_ids, gate$scored, gate$alternative
@@ -728,6 +878,14 @@
     for (key in names(gated)[startsWith(names(gated), "slot_")]) {
       state[[key]][any_pass, ] <- gated[[key]][any_pass, , drop = FALSE]
     }
+    if (!is.null(eligible_max)) {
+      # With no passing X candidate the full decision matrix leaves the raw X
+      # scores in place; only rows with a passing candidate are gated. The
+      # score offset is part of the X decision score, so the bound carries it.
+      raw_finite_max <- state$finite_max + state$score_offset
+      state$finite_max <- ifelse(any_pass, eligible_max, raw_finite_max)
+    }
+    cross$posterior_gate <- if (posterior_gate) gate_chunk else NULL
     cross$state <- state
   } else {
     consume(1L, seq_along(competition$x_ids), competition$x_ids, list(
@@ -766,7 +924,8 @@
   score
 }
 
-.cross_attach_nodes <- function(predictive, x_ids, registered_family_ids) {
+.cross_attach_nodes <- function(predictive, x_ids, registered_family_ids,
+                                n_parents = 2L) {
   n_x <- length(x_ids)
   predictive$relation_gate_scope <- c(
     predictive$relation_gate_scope,
@@ -785,7 +944,7 @@
   )
   predictive$parent_support <- c(
     predictive$parent_support,
-    stats::setNames(rep.int(2L, n_x), x_ids)
+    stats::setNames(rep.int(as.integer(n_parents), n_x), x_ids)
   )
   predictive$ref_sib_support <- c(
     predictive$ref_sib_support,
@@ -797,7 +956,7 @@
 # The family-level tables get one row per X node, whatever set of X nodes the
 # run decided to keep.
 .cross_extend_tables <- function(mode_table, reference_family_table,
-                                      prior, candidates) {
+                                      prior, candidates, parent_role = "pair") {
   x_ids <- candidates$proposed_family_id
   n_x <- nrow(candidates)
   if (n_x == 0L) {
@@ -815,11 +974,19 @@
   mode_class <- class(mode_table)
   mode_rows <- mode_table[rep.int(1L, n_x), , drop = FALSE]
   mode_rows$family_id <- x_ids
-  mode_rows$has_sire <- TRUE
-  mode_rows$has_dam <- TRUE
-  mode_rows$n_known_parents <- 2L
-  mode_rows$n_ref_sibs <- 0L
-  mode_rows$mode <- "trio_no_ref_sib"
+  if (identical(parent_role, "pair")) {
+    mode_rows$has_sire <- TRUE
+    mode_rows$has_dam <- TRUE
+    mode_rows$n_known_parents <- 2L
+    mode_rows$n_ref_sibs <- 0L
+    mode_rows$mode <- "trio_no_ref_sib"
+  } else {
+    mode_rows$has_sire <- identical(parent_role, "sire")
+    mode_rows$has_dam <- identical(parent_role, "dam")
+    mode_rows$n_known_parents <- 1L
+    mode_rows$n_ref_sibs <- 0L
+    mode_rows$mode <- "duo_no_ref_sib"
+  }
   mode_table <- rbind(mode_table, mode_rows)
   class(mode_table) <- mode_class
   rownames(mode_table) <- NULL
@@ -827,7 +994,8 @@
   reference_class <- class(reference_family_table)
   reference_rows <- .cross_reference_rows(
     reference_family_table,
-    candidates
+    candidates,
+    n_parents = if (identical(parent_role, "pair")) 2L else 1L
   )
   reference_family_table <- rbind(reference_family_table, reference_rows)
   class(reference_family_table) <- reference_class
@@ -886,7 +1054,8 @@
   rows
 }
 
-.cross_reference_rows <- function(reference_family_table, candidates) {
+.cross_reference_rows <- function(reference_family_table, candidates,
+                                  n_parents = 2L) {
   rows <- .reference_row_template(
     reference_family_table,
     nrow(candidates)
@@ -894,7 +1063,7 @@
   rows$family_id <- candidates$proposed_family_id
   rows$status <- "UNREGISTERED_CROSS"
   rows$parent_status <- candidates$candidate_reference_class
-  rows$n_usable_parents <- 2L
+  rows$n_usable_parents <- as.integer(n_parents)
   rows$n_confirmed_ref_sibs <- 0L
   rows$equivalence_id <- candidates$proposed_family_id
   rows$equivalence_set <- candidates$proposed_family_id

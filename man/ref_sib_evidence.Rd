@@ -8,7 +8,7 @@ ref_sib_evidence(
   genotype,
   ref_sibs,
   parents = NULL,
-  error_rate = 0.001,
+  error_rate = 0.01,
   population_af = NULL,
   ref_sib_mislabel_prior = 0.05,
   min_effective_markers = 20L,
@@ -23,7 +23,8 @@ ref_sib_evidence(
 \item{parents}{Optional parent table or parent list used for parent
 likelihood consistency.}
 
-\item{error_rate}{Scalar or marker-length vector of genotyping error rates.}
+\item{error_rate}{Scalar or marker-length vector of genotyping error rates.
+Defaults to \code{0.01} when omitted; an explicit value is used unchanged.}
 
 \item{population_af}{Optional named numeric vector of dosage-allele
 frequencies (the allele counted by dosage \code{2}), one value per marker,

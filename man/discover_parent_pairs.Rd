@@ -9,7 +9,7 @@ discover_parent_pairs(
   candidate_parents,
   test_ids = NULL,
   population_af = NULL,
-  error_rate = 0.001,
+  error_rate = 0.01,
   top_k = 5L,
   tau_known_bf = log(100),
   tau_gap_bf = log(10),
@@ -20,7 +20,8 @@ discover_parent_pairs(
   n_cores = 1L,
   store_full_matrices = FALSE,
   cross_multiplicity_correction = c("log_n", "none"),
-  cross_block_bytes = NULL
+  cross_block_bytes = NULL,
+  parent_role = c("pair", "dam", "sire")
 )
 }
 \arguments{
@@ -44,11 +45,14 @@ every marker; a named scalar is not broadcast and must name every marker
 or the call errors. If \code{NULL}, frequencies are estimated only from
 candidate-parent rows; test individuals and other genotype rows are
 excluded. The candidate roster is then an unvalidated and potentially
-unrepresentative frequency reference. After QC, subset by retained marker
-names.}
+unrepresentative frequency reference. Single-parent discovery requires
+supplied frequencies when only one catalog parent has observed calls.
+After QC, subset by retained marker names.}
 
 \item{error_rate}{Scalar or marker-length vector of genotyping error rates in
-\verb{[0, 1]}. \code{0} requests an error-free likelihood model. In that mode an
+\verb{[0, 1]}. Defaults to \code{0.01} when omitted for both \code{parent_role = "pair"}
+and \code{"dam"}/\code{"sire"}; an explicit value is used unchanged. \code{0} requests
+an error-free likelihood model. In that mode an
 observed genotype that is impossible under every candidate can make a log
 likelihood or Bayes factor \code{-Inf}. A gap can then be \code{-Inf} or \code{Inf}, while
 \code{-Inf - (-Inf)} is \code{NA}. These are arithmetic boundary indicators, not
@@ -69,10 +73,12 @@ population background, one-parent-unsampled hypotheses, and
 IBD-marginalized first- and second-degree relative hypotheses.}
 
 \item{max_conflict}{Maximum allowable Mendelian conflict rate when enough
-informative markers are available. \code{NULL} (the default) derives the limit
-from \code{error_rate} and the robust cohort distribution of best-pair conflict
-rates. A numeric value overrides the calibration. The derived limit is a
-discovery check, not a calibrated false-positive probability.}
+informative markers are available. For parent pairs, \code{NULL} derives the
+limit from \code{error_rate} and the distribution of best-pair conflict rates.
+For a single parent, \code{NULL} checks whether the observed conflict count
+has an upper-tail probability bound below 0.01, using the error rates
+on markers typed in both individuals and assuming independent marker
+errors. A numeric value sets a fixed rate limit.}
 
 \item{min_effective_markers}{Minimum number of informative markers required
 for a clean candidate.}
@@ -105,6 +111,21 @@ adjustment, not a calibrated false-positive probability.}
 bytes. The default follows \code{options(sibswift.cross_block_bytes = )}. Blocking
 limits working storage; it does not reduce the complete search's
 \code{O(N_test * N_pair * N_marker)} scoring work.}
+
+\item{parent_role}{Candidate unit of the search. \code{"pair"} (the default)
+scores every role-compatible sire-dam pair. \code{"dam"} or \code{"sire"} runs
+single-parent discovery: each usable candidate of that role is one
+candidate, the other parent is treated as unsampled and drawn from the
+population frequencies, and the catalog needs no candidate of the other
+role. Single parents are ranked by their raw log Bayes factors. The leader
+must pass the evidence checks to be proposed, and the \code{log_n} correction
+applies to the gap between the two highest-scoring candidates. The relative
+alternatives are a first- or second-degree relative of the true parent and
+a full sib of the test individual. They are evaluated for every retained
+candidate. The conflict check uses parent-offspring opposite homozygotes.
+With fewer informative markers, a correct parent is more often left
+\code{UNCERTAIN}. Use \code{\link[=reconstruct_sibships]{reconstruct_sibships()}} to distinguish full sibs from
+half sibs sharing the candidate parent.}
 }
 \value{
 An object of class \code{sibswift_parent_pair_discovery}, containing:
@@ -133,8 +154,10 @@ are always in \code{discovery} and \code{topk}; the complete matrix is retained
 only when full matrices are requested.}
 \item{params}{Input frequencies and their reference metadata, thresholds,
 candidate and block counts, backend, parallel run record, complete
-search status, and the \code{conflict_calibration} record describing how
-the conflict limit was derived.}
+search status, the searched \code{parent_role}, and the
+\code{conflict_calibration} record describing the conflict check. Automatic
+single-parent runs record method \code{duo_marker_error_tail} and its
+\code{tail_probability}, with \code{max_conflict = NULL}.}
 }
 }
 \description{
@@ -166,6 +189,14 @@ indistinguishable from the true parent at the observed markers (for example,
 an identical on-roster genotype copy), genotype-only inference cannot detect
 the substitution; such a pair may still pass as \code{CANDIDATE}. Verify parent
 identity and roster uniqueness with external records.
+
+With \code{parent_role = "dam"} or \code{"sire"}, the same engine searches single
+parents instead of pairs (for example a genotyped dam roster with no
+genotyped sires). A candidate's ID is \verb{DAM:<dam_id>} or \verb{SIRE:<sire_id>},
+and the unsearched side's \code{sire_id} or \code{dam_id} is \code{NA}. The pair-named
+output columns (\code{pair_gap_log_bf}, \code{n_pool_sire}, ...) keep their names and
+then refer to single-parent candidates; the unsearched role's pool count is
+\code{0}.
 }
 \examples{
 sim <- simulate_sibship_data(n_families = 2, n_snps = 100, seed = 1)
@@ -188,6 +219,19 @@ pairs <- discover_parent_pairs(
 )
 pairs$discovery
 pairs$topk[[1]]
+
+# Single-parent discovery from a dam-only roster.
+dams <- candidates[candidates$role == "DAM", , drop = FALSE]
+attr(dams, "geno") <- sim$genotype[dams$parent_id, , drop = FALSE]
+dam_hits <- discover_parent_pairs(
+  sim$genotype,
+  dams,
+  test_ids = sim$ref_sibs$individual_id[1],
+  population_af = rep(0.5, ncol(sim$genotype)),
+  min_effective_markers = 10,
+  parent_role = "dam"
+)
+dam_hits$discovery
 }
 \seealso{
 Other assignment: 

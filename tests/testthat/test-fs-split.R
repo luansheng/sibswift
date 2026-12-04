@@ -1,7 +1,7 @@
 testthat::skip_on_cran()
-.fs_split_fixture <- function(size = 8L, markers = 5L) {
+.fs_split_fixture <- function(size = 8L, markers = 5L, e = .001, delta = .001) {
   codes <- matrix(rep(1:4, length.out = size * markers), size, markers)
-  list(kern = .fs_kernels(rep(.5, markers), size, .001, .001, 996, codes),
+  list(kern = .fs_kernels(rep(.5, markers), size, e, delta, 996, codes),
     f = seq_len(size), other_fams = list(), cnt1 = lapply(seq_len(size), function(i) .fs_counts(codes, i)),
     stirling = .fs_stirling_table(size, 1024L), nb = size, max_size = 16L)
 }
@@ -21,6 +21,22 @@ test_that("standalone binary scoring retains the R path and no split pointer is 
   expect_false(exists(".fs_split_state", asNamespace("sibswift"), inherits = FALSE))
   local_mocked_bindings(.fs_best_binary_split_r = function(...) stop("R_SPLIT_SENTINEL"), .package = "sibswift")
   expect_error(do.call(.fs_best_binary_split, input), "R_SPLIT_SENTINEL")
+})
+
+test_that("verified native split dispatch admits the e = 0.01 default", {
+  fs_test_require_reduction()
+  force_native_siblings()
+  .fs_fused_scope({
+    fs_test_require_split()
+    for (size in c(8L, 16L)) {
+      input <- .fs_split_fixture(size, e = .01, delta = .001)
+      input$f <- setNames(rev(input$f), paste0("member", seq_len(size)))
+      expected <- do.call(.fs_best_binary_split_r, input)
+      expect_true(.fs_split_same(do.call(.fs_best_binary_split, input), expected))
+    }
+    expect_gt(.fs_fused_state$calls$split, 0L)
+  })
+  expect_null(.fs_fused_state$pointer)
 })
 
 test_that("verified native dispatch preserves boundaries and labelled split outputs", {

@@ -52,7 +52,7 @@
 
 .fs_split_kern_valid <- function(kern) {
   all(c(
-    identical(kern$e, .001), identical(kern$delta, .001),
+    kern$e %in% c(.001, .01), identical(kern$delta, .001),
     identical(kern$floor_bits, 996),
     is.matrix(kern$lh), typeof(kern$lh) == "double",
     identical(dim(kern$lh), c(as.integer(kern$m), 3L)),

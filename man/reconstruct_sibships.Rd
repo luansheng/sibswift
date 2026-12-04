@@ -215,10 +215,12 @@ symbol or unsafe build stops the call with toolchain guidance. The explicit
 }
 \details{
 Assumes HWE founders, Mendelian transmission, independent markers conditional
-on parents, genotype error/dropout 0.001 and a Stirling/label description
+on parents, genotype error 0.01, dropout 0.001 and a Stirling/label description
 length with label bound \code{k_max = max(1024, n)}. Missing observations are
 marginalized without imputation. The inherited finite floor (996 bits) and
-seven unfloored error-grid models are retained. Model acceptance requires the
+seven unfloored error-grid models are retained; the grid spans \code{e} from 0 to
+0.01 and \code{delta} from 0 to 0.01, and the \code{e} upper bound is not widened.
+Model acceptance requires the
 selected explanation to beat distinct alternatives by at least one bit in
 the default model and remain strictly positive across comparable grid
 models. All-impossible models are uninformative. Margins are in log2 bits
