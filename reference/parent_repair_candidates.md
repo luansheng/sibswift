@@ -11,7 +11,7 @@ parent_repair_candidates(
   genotype,
   parents,
   family_members,
-  error_rate = 0.001,
+  error_rate = 0.01,
   max_parent_pairs = 10000,
   population_af = NULL,
   min_parent_support = 2L,
@@ -39,7 +39,8 @@ parent_repair_candidates(
 
 - error_rate:
 
-  Scalar or marker-length vector of genotyping error rates.
+  Scalar or marker-length vector of genotyping error rates. Defaults to
+  `0.01` when omitted; an explicit value is used unchanged.
 
 - max_parent_pairs:
 
@@ -104,23 +105,23 @@ members <- split(offspring, sim$true_labels[offspring])
 repair <- parent_repair_candidates(sim$genotype, sim$parents, members)
 head(repair)
 #>   family_id recorded_sire_id recorded_dam_id    status recorded_loglik
-#> 1    FAM001          SIRE001          DAM001 SUPPORTED       -160.4947
-#> 2    FAM002          SIRE002          DAM002 SUPPORTED       -172.4099
+#> 1    FAM001          SIRE001          DAM001 SUPPORTED       -160.5937
+#> 2    FAM002          SIRE002          DAM002 SUPPORTED       -174.0759
 #>   recorded_posterior best_alternative_type best_alternative_sire
 #> 1                  1 half_sib_missing_sire                  <NA>
 #> 2                  1 half_sib_missing_sire                  <NA>
 #>   best_alternative_dam best_alternative_loglik best_alternative_posterior
-#> 1               DAM001               -205.5939               4.364139e-23
-#> 2               DAM002               -221.7950               6.005833e-25
+#> 1               DAM001               -204.7150               1.160243e-22
+#> 2               DAM002               -222.6691               1.325785e-24
 #>   delta_loglik support_n required_support_n effective_ref_sib_n
-#> 1    -45.09916         4                  2                   4
-#> 2    -49.38502         4                  2                   4
+#> 1    -44.12136         4                  2                   4
+#> 2    -48.59316         4                  2                   4
 #>   min_marker_count support_weight loo_support_weight bundle_log_bf
-#> 1               78              4                  4      70.60856
-#> 2               79              4                  4      72.63127
+#> 1               78              4                  4      71.45803
+#> 2               79              4                  4      71.68243
 #>   bundle_gap_log_bf unsampled_gap_log_bf bundle_effective_marker_count
-#> 1          70.60856             45.09916                            80
-#> 2          72.63127             49.38502                            80
+#> 1          71.45803             44.12136                            80
+#> 2          71.68243             48.59316                            80
 #>   reference_composition state_count state_space_exceeded candidate_count
 #> 1                 2P+4O           1                FALSE               7
 #> 2                 2P+4O           1                FALSE               7

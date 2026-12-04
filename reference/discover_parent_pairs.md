@@ -16,7 +16,7 @@ discover_parent_pairs(
   candidate_parents,
   test_ids = NULL,
   population_af = NULL,
-  error_rate = 0.001,
+  error_rate = 0.01,
   top_k = 5L,
   tau_known_bf = log(100),
   tau_gap_bf = log(10),
@@ -27,7 +27,8 @@ discover_parent_pairs(
   n_cores = 1L,
   store_full_matrices = FALSE,
   cross_multiplicity_correction = c("log_n", "none"),
-  cross_block_bytes = NULL
+  cross_block_bytes = NULL,
+  parent_role = c("pair", "dam", "sire")
 )
 ```
 
@@ -62,19 +63,22 @@ discover_parent_pairs(
   errors. If `NULL`, frequencies are estimated only from
   candidate-parent rows; test individuals and other genotype rows are
   excluded. The candidate roster is then an unvalidated and potentially
-  unrepresentative frequency reference. After QC, subset by retained
-  marker names.
+  unrepresentative frequency reference. Single-parent discovery requires
+  supplied frequencies when only one catalog parent has observed calls.
+  After QC, subset by retained marker names.
 
 - error_rate:
 
   Scalar or marker-length vector of genotyping error rates in `[0, 1]`.
-  `0` requests an error-free likelihood model. In that mode an observed
-  genotype that is impossible under every candidate can make a log
-  likelihood or Bayes factor `-Inf`. A gap can then be `-Inf` or `Inf`,
-  while `-Inf - (-Inf)` is `NA`. These are arithmetic boundary
-  indicators, not posterior probabilities or evidence that the search
-  failed. The call emits a warning when any supplied rate is zero. Use a
-  positive rate or marker-error estimates for finite diagnostics.
+  Defaults to `0.01` when omitted for both `parent_role = "pair"` and
+  `"dam"`/`"sire"`; an explicit value is used unchanged. `0` requests an
+  error-free likelihood model. In that mode an observed genotype that is
+  impossible under every candidate can make a log likelihood or Bayes
+  factor `-Inf`. A gap can then be `-Inf` or `Inf`, while
+  `-Inf - (-Inf)` is `NA`. These are arithmetic boundary indicators, not
+  posterior probabilities or evidence that the search failed. The call
+  emits a warning when any supplied rate is zero. Use a positive rate or
+  marker-error estimates for finite diagnostics.
 
 - top_k:
 
@@ -99,10 +103,12 @@ discover_parent_pairs(
 - max_conflict:
 
   Maximum allowable Mendelian conflict rate when enough informative
-  markers are available. `NULL` (the default) derives the limit from
-  `error_rate` and the robust cohort distribution of best-pair conflict
-  rates. A numeric value overrides the calibration. The derived limit is
-  a discovery check, not a calibrated false-positive probability.
+  markers are available. For parent pairs, `NULL` derives the limit from
+  `error_rate` and the distribution of best-pair conflict rates. For a
+  single parent, `NULL` checks whether the observed conflict count has
+  an upper-tail probability bound below 0.01, using the error rates on
+  markers typed in both individuals and assuming independent marker
+  errors. A numeric value sets a fixed rate limit.
 
 - min_effective_markers:
 
@@ -146,6 +152,24 @@ discover_parent_pairs(
   follows `options(sibswift.cross_block_bytes = )`. Blocking limits
   working storage; it does not reduce the complete search's
   `O(N_test * N_pair * N_marker)` scoring work.
+
+- parent_role:
+
+  Candidate unit of the search. `"pair"` (the default) scores every
+  role-compatible sire-dam pair. `"dam"` or `"sire"` runs single-parent
+  discovery: each usable candidate of that role is one candidate, the
+  other parent is treated as unsampled and drawn from the population
+  frequencies, and the catalog needs no candidate of the other role.
+  Single parents are ranked by their raw log Bayes factors. The leader
+  must pass the evidence checks to be proposed, and the `log_n`
+  correction applies to the gap between the two highest-scoring
+  candidates. The relative alternatives are a first- or second-degree
+  relative of the true parent and a full sib of the test individual.
+  They are evaluated for every retained candidate. The conflict check
+  uses parent-offspring opposite homozygotes. With fewer informative
+  markers, a correct parent is more often left `UNCERTAIN`. Use
+  [`reconstruct_sibships()`](https://luansheng.github.io/sibswift/reference/reconstruct_sibships.md)
+  to distinguish full sibs from half sibs sharing the candidate parent.
 
 ## Value
 
@@ -207,8 +231,10 @@ An object of class `sibswift_parent_pair_discovery`, containing:
 
   Input frequencies and their reference metadata, thresholds, candidate
   and block counts, backend, parallel run record, complete search
-  status, and the `conflict_calibration` record describing how the
-  conflict limit was derived.
+  status, the searched `parent_role`, and the `conflict_calibration`
+  record describing the conflict check. Automatic single-parent runs
+  record method `duo_marker_error_tail` and its `tail_probability`, with
+  `max_conflict = NULL`.
 
 ## Details
 
@@ -233,6 +259,14 @@ observed markers (for example, an identical on-roster genotype copy),
 genotype-only inference cannot detect the substitution; such a pair may
 still pass as `CANDIDATE`. Verify parent identity and roster uniqueness
 with external records.
+
+With `parent_role = "dam"` or `"sire"`, the same engine searches single
+parents instead of pairs (for example a genotyped dam roster with no
+genotyped sires). A candidate's ID is `DAM:<dam_id>` or
+`SIRE:<sire_id>`, and the unsearched side's `sire_id` or `dam_id` is
+`NA`. The pair-named output columns (`pair_gap_log_bf`, `n_pool_sire`,
+...) keep their names and then refer to single-parent candidates; the
+unsearched role's pool count is `0`.
 
 ## See also
 
@@ -277,9 +311,9 @@ pairs$discovery
 #>   individual_id           candidate_id sire_id dam_id discovery_status
 #> 1   FAM001_ANC1 VIRTUAL:SIRE001xDAM001 SIRE001 DAM001        CANDIDATE
 #>   clean_new_mating_candidate candidate_reference_class cross_vs_unknown_log_bf
-#> 1                       TRUE                UNVERIFIED                62.90445
+#> 1                       TRUE                UNVERIFIED                 61.3623
 #>   pair_gap_log_bf pair_gap_corrected_log_bf relation_gap_log_bf
-#> 1        111.1587                  109.7724            13.49304
+#> 1        67.47459                  66.08829            13.23981
 #>   top_alternative_relationship conflict_rate effective_marker_count
 #> 1           DAM_RELATIVE_PO_FS             0                     87
 #>   relationship_effective_marker_count n_candidate_support cohort_supported
@@ -288,18 +322,43 @@ pairs$discovery
 #> 1 new_mating_candidate;      COMPLETE
 pairs$topk[[1]]
 #>   rank           candidate_id sire_id dam_id     log_bf conflict_rate
-#> 1    1 VIRTUAL:SIRE001xDAM001 SIRE001 DAM001   62.90445     0.0000000
-#> 2    2 VIRTUAL:SIRE001xDAM002 SIRE001 DAM002  -48.25422     0.2043011
-#> 3    3 VIRTUAL:SIRE002xDAM001 SIRE002 DAM001  -59.10995     0.2000000
-#> 4    4 VIRTUAL:SIRE002xDAM002 SIRE002 DAM002 -122.67420     0.3085106
+#> 1    1 VIRTUAL:SIRE001xDAM001 SIRE001 DAM001  61.362298     0.0000000
+#> 2    2 VIRTUAL:SIRE001xDAM002 SIRE001 DAM002  -6.112291     0.2043011
+#> 3    3 VIRTUAL:SIRE002xDAM001 SIRE002 DAM001 -16.711208     0.2000000
+#> 4    4 VIRTUAL:SIRE002xDAM002 SIRE002 DAM002 -57.113720     0.3085106
 #>   effective_marker_count relation_gap_log_bf
-#> 1                     87            13.49304
-#> 2                     81           -81.67780
-#> 3                     81           -87.54303
-#> 4                     79          -122.67420
+#> 1                     87            13.23981
+#> 2                     81           -38.74082
+#> 3                     81           -44.47100
+#> 4                     79           -57.11372
 #>   relationship_effective_marker_count top_alternative_relationship
 #> 1                                  87           DAM_RELATIVE_PO_FS
 #> 2                                  81   DAM_RELATIVE_SECOND_DEGREE
 #> 3                                  81  SIRE_RELATIVE_SECOND_DEGREE
 #> 4                                  79                            U
+
+# Single-parent discovery from a dam-only roster.
+dams <- candidates[candidates$role == "DAM", , drop = FALSE]
+attr(dams, "geno") <- sim$genotype[dams$parent_id, , drop = FALSE]
+dam_hits <- discover_parent_pairs(
+  sim$genotype,
+  dams,
+  test_ids = sim$ref_sibs$individual_id[1],
+  population_af = rep(0.5, ncol(sim$genotype)),
+  min_effective_markers = 10,
+  parent_role = "dam"
+)
+dam_hits$discovery
+#>   individual_id candidate_id sire_id dam_id discovery_status
+#> 1   FAM001_ANC1   DAM:DAM001    <NA> DAM001        CANDIDATE
+#>   clean_new_mating_candidate candidate_reference_class cross_vs_unknown_log_bf
+#> 1                       TRUE                UNVERIFIED                26.92992
+#>   pair_gap_log_bf pair_gap_corrected_log_bf relation_gap_log_bf
+#> 1        37.72462                  37.03147            2.706681
+#>   top_alternative_relationship conflict_rate effective_marker_count
+#> 1    DAM_FULL_SIB_OF_OFFSPRING             0                     58
+#>   relationship_effective_marker_count n_candidate_support cohort_supported
+#> 1                                  58                   1            FALSE
+#>           reject_reason search_status
+#> 1 new_mating_candidate;      COMPLETE
 ```

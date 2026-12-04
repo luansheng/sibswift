@@ -49,7 +49,7 @@ recorded side is wrong (design §6.2/§6.3)."><meta property="og:image" content=
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -106,7 +106,7 @@ recorded side is wrong (design §6.2/§6.3).</p>
 <span>  <span class="va">genotype</span>,</span>
 <span>  parents <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  ref_sibs <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  error_rate <span class="op">=</span> <span class="fl">0.001</span>,</span>
+<span>  error_rate <span class="op">=</span> <span class="fl">0.01</span>,</span>
 <span>  population_af <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  ref_sib_contamination <span class="op">=</span> <span class="fl">0.01</span>,</span>
 <span>  ref_sib_mislabel_prior <span class="op">=</span> <span class="fl">0.05</span>,</span>
@@ -151,7 +151,8 @@ and dosage encoding <code>0/1/2/NA</code>.</p></dd>
 
 <dt id="arg-error-rate">error_rate<a class="anchor" aria-label="anchor" href="#arg-error-rate"></a></dt>
 <dd><p>Scalar or marker-length vector of genotype error rates in
-<code>[0, 1]</code>. <code>0</code> requests an error-free likelihood model. Zero-probability
+<code>[0, 1]</code>. Defaults to <code>0.01</code> when omitted; an explicit value is used
+unchanged. <code>0</code> requests an error-free likelihood model. Zero-probability
 observations can make a log likelihood or Bayes factor <code>-Inf</code>; a difference
 can be <code>-Inf</code> or <code>Inf</code>, and <code>-Inf - (-Inf)</code> is <code>NA</code>. These are boundary diagnostics,
 not posterior probabilities.</p></dd>

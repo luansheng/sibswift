@@ -12,7 +12,7 @@ parentage_log_likelihood(
   genotype,
   parents,
   test_ids = NULL,
-  error_rate = 0.001,
+  error_rate = 0.01,
   population_af = NULL,
   backend = c("cpp", "R")
 )
@@ -36,7 +36,8 @@ parentage_log_likelihood(
 
 - error_rate:
 
-  Scalar or marker-length vector of genotyping error rates.
+  Scalar or marker-length vector of genotyping error rates. Defaults to
+  `0.01` when omitted; an explicit value is used unchanged.
 
 - population_af:
 
@@ -79,7 +80,7 @@ Other scoring:
 sim <- simulate_sibship_data(n_families = 2, n_snps = 50, error_rate = 0)
 #> ℹ Simulating data: 2 families, 50 SNPs
 #> ✔ Simulated 33 individuals x 50 markers
-ll <- parentage_log_likelihood(sim$genotype, sim$parents, error_rate = 0.001)
+ll <- parentage_log_likelihood(sim$genotype, sim$parents)
 dim(ll)
 #> [1] 29  2
 ```

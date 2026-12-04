@@ -159,12 +159,12 @@ sim <- simulate_sibship_data(n_families = 2, n_snps = 80, seed = 1)
 tmp_parents <- tempfile(fileext = ".csv")
 write.csv(sim$parents, tmp_parents, row.names = FALSE)
 parents <- read_parents(tmp_parents, sim$genotype)
-#> ℹ Reading parents file: /tmp/Rtmpe76QL1/file1bf7468f19c3.csv
+#> ℹ Reading parents file: /tmp/RtmpnMyn2f/file1bc75542c7b7.csv
 #> ✔ Read 2 candidate families
 tmp_ref_sibs <- tempfile(fileext = ".csv")
 write.csv(sim$ref_sibs, tmp_ref_sibs, row.names = FALSE)
 ref_sibs <- read_ref_sibs(tmp_ref_sibs, sim$genotype)
-#> ℹ Reading reference-sibling file: /tmp/Rtmpe76QL1/file1bf7e8de704.csv
+#> ℹ Reading reference-sibling file: /tmp/RtmpnMyn2f/file1bc763731d18.csv
 #> ✔ Read 4 reference siblings from 2 families
 result <- assign_families(sim$genotype, parents, ref_sibs)
 #> ℹ Step 1/5: Freezing the parent and reference-sibling reference check...
@@ -183,40 +183,40 @@ str(result$error_consistency)
 #>   ..$ n_informative_families: int 2
 #>   ..$ n_calls               : num 1543
 #>   ..$ n_conflicts           : num 0
-#>   ..$ expected_conflicts    : num 1.13
+#>   ..$ expected_conflicts    : num 11.3
 #>   ..$ observed_rate         : num 0
-#>   ..$ expected_rate         : num 0.000733
-#>   ..$ excess                : num -0.000733
+#>   ..$ expected_rate         : num 0.00732
+#>   ..$ excess                : num -0.00732
 #>   ..$ ratio                 : num NA
 #>   ..$ ci_low                : num NA
 #>   ..$ ci_high               : num NA
 #>   ..$ ci_method             : chr NA
 #>   ..$ status                : chr "INSUFFICIENT"
-#>   ..$ note                  : chr "expected_conflicts_below_5"
+#>   ..$ note                  : chr "insufficient_informative_families"
 #>  $ by_family:'data.frame':   2 obs. of  14 variables:
 #>   ..$ family_id         : chr [1:2] "FAM001" "FAM002"
 #>   ..$ n_included        : int [1:2] 10 10
 #>   ..$ n_calls           : num [1:2] 782 761
 #>   ..$ n_conflicts       : num [1:2] 0 0
-#>   ..$ expected_conflicts: num [1:2] 0.639 0.493
+#>   ..$ expected_conflicts: num [1:2] 6.37 4.93
 #>   ..$ observed_rate     : num [1:2] 0 0
-#>   ..$ expected_rate     : num [1:2] 0.000817 0.000647
-#>   ..$ excess            : num [1:2] -0.000817 -0.000647
-#>   ..$ ratio             : num [1:2] NA NA
-#>   ..$ ci_low            : num [1:2] NA NA
-#>   ..$ ci_high           : num [1:2] NA NA
-#>   ..$ ci_method         : chr [1:2] NA NA
-#>   ..$ status            : chr [1:2] "INSUFFICIENT" "INSUFFICIENT"
-#>   ..$ note              : chr [1:2] "expected_conflicts_below_5" "expected_conflicts_below_5"
+#>   ..$ expected_rate     : num [1:2] 0.00814 0.00647
+#>   ..$ excess            : num [1:2] -0.00814 -0.00647
+#>   ..$ ratio             : num [1:2] 0 NA
+#>   ..$ ci_low            : num [1:2] 0 NA
+#>   ..$ ci_high           : num [1:2] 0.579 NA
+#>   ..$ ci_method         : chr [1:2] "poisson_working_approximation" NA
+#>   ..$ status            : chr [1:2] "WITHIN_ASSUMED" "INSUFFICIENT"
+#>   ..$ note              : chr [1:2] NA "expected_conflicts_below_5"
 #>  $ by_marker: NULL
 #>  $ settings :List of 17
 #>   ..$ error_rate_source            : chr "params$error_rate"
 #>   ..$ error_rate_mode              : chr "scalar"
 #>   ..$ error_rate_mode_note         : chr NA
 #>   ..$ error_rate_summary           :List of 3
-#>   .. ..$ min   : num 0.001
-#>   .. ..$ median: num 0.001
-#>   .. ..$ max   : num 0.001
+#>   .. ..$ min   : num 0.01
+#>   .. ..$ median: num 0.01
+#>   .. ..$ max   : num 0.01
 #>   ..$ n_assigned_total             : int 20
 #>   ..$ parent_source                : chr "raw_scoring_parents"
 #>   ..$ conflict_matrix_source       : chr "raw"

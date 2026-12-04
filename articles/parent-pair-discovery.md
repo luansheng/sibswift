@@ -30,6 +30,11 @@ conflict checks, and top-k machinery that
 uses for unregistered crosses. It does not invent a second scoring
 model.
 
+When only one parental sex is genotyped, `parent_role = "dam"` or
+`parent_role = "sire"` asks the single-parent version of the same
+question: which genotyped dam (or sire) is supported as the offspring’s
+parent. See *Single-parent discovery* below.
+
 ## Inputs
 
 The genotype matrix has one row per sample and one column per marker.
@@ -71,7 +76,7 @@ roles <- data.frame(
 catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmpQ7Gma2/file20b057a366f4.csv
+#> ℹ Reading candidate parents file: /tmp/Rtmpcs49pd/file20898f6a28a.csv
 #> ✔ Read 6 candidate parents
 catalog
 #>   parent_id role
@@ -390,19 +395,235 @@ checks failed, not that the function knows the true parent is absent.
 Add the missing parent to the catalog and rerun the discovery, and
 validate any proposed pair independently before drawing a conclusion.
 
+## Single-parent discovery
+
+Some programmes genotype only one parental sex. A hatchery may genotype
+a few hundred candidate dams while the sires are unrecorded or untyped,
+and the offspring of one dam may be full sibs or maternal half sibs.
+There is then no sire-by-dam pair to search. `parent_role = "dam"` (or
+`"sire"` for the mirror case) runs the same engine with single parents
+as the candidates:
+
+- every usable dam in the catalog is one candidate, scored against every
+  test offspring;
+- the candidate hypothesis is “this dam is the offspring’s dam and the
+  sire’s gamete is drawn from `population_af`”; the background is “both
+  gametes are drawn from `population_af`”;
+- the catalog needs no candidate of the other role. Rows of the other
+  role are kept but not searched, and a message reports how many; with
+  `population_af = NULL` they still contribute to the estimated
+  frequencies.
+
+Both layouts scan the complete roster. In a single-parent search, the
+leading parent and the separation from the next parent follow the raw
+log Bayes-factor ranking. When the leader fails an evidence check, the
+result retains it as `UNCERTAIN`. The `topk` tables report the
+relationship alternatives and conflict rate for every retained
+candidate.
+
+The example builds a dam-only roster from the same simulation, as if the
+sires had never been genotyped:
+
+``` r
+
+dam_file <- tempfile(fileext = ".csv")
+dam_roles <- roles[roles$role == "DAM", , drop = FALSE]
+write.csv(dam_roles, dam_file, row.names = FALSE)
+dam_catalog <- read_candidate_parents(dam_file, sim$genotype)
+#> ℹ Reading candidate parents file: /tmp/Rtmpcs49pd/file2089267ab5b0.csv
+#> ✔ Read 3 candidate parents
+
+reference_ids <- c(sim$true_parents$sire_id, sim$true_parents$dam_id)
+reference_genotype <- sim$genotype[reference_ids, , drop = FALSE]
+reference_af <- colMeans(reference_genotype, na.rm = TRUE) / 2
+
+fit_dam <- discover_parent_pairs(
+  genotype = sim$genotype,
+  candidate_parents = dam_catalog,
+  test_ids = test_ids,
+  population_af = reference_af,
+  error_rate = 0.001,
+  parent_role = "dam"
+)
+```
+
+The unsampled sire’s gamete is drawn from `population_af`, so the
+frequency reference matters more here than in the pair search. A roster
+of a few hundred dams that represents the breeding population can serve
+as its own reference with `population_af = NULL`. This toy roster has
+only three dams, so the example passes frequencies from an external
+reference instead; the six simulated parents stand in for it. Supply
+independent `population_af` when only one catalog parent has genotype
+calls. Its own estimated frequencies make the parent and background
+predictions identical.
+
+``` r
+
+dam_columns <- c(
+  "individual_id", "discovery_status", "candidate_id", "sire_id",
+  "cross_vs_unknown_log_bf", "pair_gap_corrected_log_bf",
+  "relation_gap_log_bf", "top_alternative_relationship", "conflict_rate"
+)
+dam_columns <- intersect(dam_columns, names(fit_dam$discovery))
+fit_dam$discovery[, dam_columns, drop = FALSE]
+#>    individual_id discovery_status candidate_id sire_id cross_vs_unknown_log_bf
+#> 1    FAM001_OFF1        CANDIDATE   DAM:DAM001    <NA>                26.13530
+#> 2    FAM001_OFF2        CANDIDATE   DAM:DAM001    <NA>                27.75504
+#> 3    FAM001_OFF3        CANDIDATE   DAM:DAM001    <NA>                25.79478
+#> 4    FAM001_OFF4        CANDIDATE   DAM:DAM001    <NA>                38.89088
+#> 5    FAM002_OFF1        CANDIDATE   DAM:DAM002    <NA>                25.18651
+#> 6    FAM002_OFF2        CANDIDATE   DAM:DAM002    <NA>                33.22103
+#> 7    FAM002_OFF3        CANDIDATE   DAM:DAM002    <NA>                21.50171
+#> 8    FAM002_OFF4        CANDIDATE   DAM:DAM002    <NA>                21.94065
+#> 9    FAM003_OFF1        CANDIDATE   DAM:DAM003    <NA>                31.48587
+#> 10   FAM003_OFF2        CANDIDATE   DAM:DAM003    <NA>                25.20050
+#> 11   FAM003_OFF3        CANDIDATE   DAM:DAM003    <NA>                27.71615
+#> 12   FAM003_OFF4        CANDIDATE   DAM:DAM003    <NA>                30.14909
+#>    pair_gap_corrected_log_bf relation_gap_log_bf top_alternative_relationship
+#> 1                   140.3517            6.361419           DAM_RELATIVE_PO_FS
+#> 2                   128.1791            9.440569           DAM_RELATIVE_PO_FS
+#> 3                   145.5571            8.193087           DAM_RELATIVE_PO_FS
+#> 4                   160.8652            9.607616    DAM_FULL_SIB_OF_OFFSPRING
+#> 5                   183.2178            7.881805           DAM_RELATIVE_PO_FS
+#> 6                   167.2133            3.185504    DAM_FULL_SIB_OF_OFFSPRING
+#> 7                   173.6613            6.072572           DAM_RELATIVE_PO_FS
+#> 8                   176.9895            6.173999           DAM_RELATIVE_PO_FS
+#> 9                   170.1318            3.926411    DAM_FULL_SIB_OF_OFFSPRING
+#> 10                  134.3529            7.565681    DAM_FULL_SIB_OF_OFFSPRING
+#> 11                  140.8109            9.277406           DAM_RELATIVE_PO_FS
+#> 12                  150.1572           10.121268           DAM_RELATIVE_PO_FS
+#>    conflict_rate
+#> 1    0.003389831
+#> 2    0.000000000
+#> 3    0.000000000
+#> 4    0.000000000
+#> 5    0.000000000
+#> 6    0.000000000
+#> 7    0.000000000
+#> 8    0.000000000
+#> 9    0.003355705
+#> 10   0.000000000
+#> 11   0.000000000
+#> 12   0.000000000
+```
+
+### Reading a single-parent result
+
+The object class, tables, and columns are the same as in the pair
+search:
+
+- `candidate_id` is `DAM:<dam_id>` (or `SIRE:<sire_id>`), and the
+  unsearched side’s `sire_id` (or `dam_id`) is `NA`;
+- the pair-named columns keep their names. `pair_gap_log_bf` is the gap
+  between the best and the next-best dam, `n_examined` counts the usable
+  dams, and the `log_n` correction subtracts `log(n_examined)`. The
+  unsearched role’s pool count, here `n_pool_sire`, is `0`;
+- `params$parent_role` records the role, and `params$model` is
+  `"single_parent_discovery_x_v1"`.
+
+The simulation knows each offspring’s dam, so the example can check the
+leading dam against the truth:
+
+``` r
+
+true_family <- sim$true_labels[fit_dam$discovery$individual_id]
+true_dam <- sim$true_parents$dam_id[
+  match(true_family, sim$true_parents$family_id)
+]
+table(
+  leading_dam_is_true_dam = fit_dam$discovery$dam_id == true_dam,
+  status = fit_dam$discovery$discovery_status
+)
+#>                        status
+#> leading_dam_is_true_dam CANDIDATE
+#>                    TRUE        12
+str(fit_dam$params[c(
+  "model", "parent_role", "n_examined", "n_pool_sire", "n_pool_dam",
+  "conflict_calibration"
+)])
+#> List of 6
+#>  $ model               : chr "single_parent_discovery_x_v1"
+#>  $ parent_role         : chr "dam"
+#>  $ n_examined          : int 3
+#>  $ n_pool_sire         : int 0
+#>  $ n_pool_dam          : int 3
+#>  $ conflict_calibration:List of 2
+#>   ..$ method          : chr "duo_marker_error_tail"
+#>   ..$ tail_probability: num 0.01
+```
+
+A three-dam simulation with unrelated dams is an easy case. It shows the
+call and the output layout, not the accuracy on a real roster.
+
+### Relationship alternatives and the conflict check
+
+With the other parent unsampled, the leading dam competes with the
+unsampled-population background and with three relative alternatives,
+each defined by the identity-by-descent (IBD) probabilities
+`(k0, k1, k2)` that the candidate shares with the offspring:
+
+- `DAM_RELATIVE_PO_FS`, `(1/2, 1/2, 0)`: for example a full sister or
+  the mother of the true dam;
+- `DAM_RELATIVE_SECOND_DEGREE`, `(3/4, 1/4, 0)`: for example a half
+  sister of the true dam;
+- `DAM_FULL_SIB_OF_OFFSPRING`, `(1/4, 1/2, 1/4)`: a retained full sib of
+  the test offspring.
+
+The relation gap is the leading dam’s log likelihood minus the strongest
+of the background and these alternatives. A proposal requires a positive
+gap that reaches `tau_relation_bf`. When it does not and a relative
+alternative leads, `reject_reason` carries `relative_parent_like`; when
+the full-sib alternative leads, it carries `offspring_full_sib_like`.
+The column names say how the alternative was computed; they are not a
+pedigree conclusion. On a dam roster, `(1/2, 1/2, 0)` can also come from
+the sire’s side, for example a sister of the sire. Genotypes of one
+offspring also cannot tell a dam from the dam’s daughter; generation
+order and duplicate samples must be excluded with external records.
+
+The conflict rate is the parent-offspring opposite-homozygote rate (dam
+`0` with offspring `2`, or the reverse) over the markers typed in both.
+With `max_conflict = NULL`, marker error rates give conflict-probability
+bounds `1 - (1 - error_rate)^2`. The check uses a binomial tail when
+those bounds are equal and a conservative upper bound when they vary,
+assuming independent marker errors. An upper tail below 0.01 is flagged
+as `conflict_too_high`. The result records `duo_marker_error_tail` and
+`tail_probability` in `params$conflict_calibration`. A numeric
+`max_conflict` sets a fixed rate limit.
+
+### Limits of single-parent discovery
+
+- One parent carries less parentage evidence than a pair. With the same
+  markers, a correct dam is more often `UNCERTAIN`, and the full-sib
+  alternative costs recall when markers are few or the error rate is
+  high. Add markers rather than lowering thresholds.
+- The search names a dam. It does not infer the sire and does not
+  separate full sibs from maternal half sibs among the offspring of one
+  dam; `n_candidate_support` counts offspring that share the dam, not
+  full-sib families. Use
+  [`reconstruct_sibships()`](https://luansheng.github.io/sibswift/reference/reconstruct_sibships.md)
+  for the sibship structure.
+- The result is still a discovery, not an assignment. `DAM:<dam_id>` is
+  not a family label, and the `log(n_examined)` correction is not a
+  calibrated false-proposal rate.
+
 ## No screened performance claim
 
 This interface has no screened layout. Every sire-by-dam candidate in
-the catalog is scored. `cross_block_bytes` changes how many candidates
-are processed in one memory block; it does not reduce the candidate set
-and does not turn the search into a screened search. Performance
-statements therefore apply to the full candidate search only.
+the catalog is scored; with `parent_role = "dam"` or `"sire"`, every
+usable candidate of that role is scored. `cross_block_bytes` changes how
+many candidates are processed in one memory block; it does not reduce
+the candidate set and does not turn the search into a screened search.
+Performance statements therefore apply to the full candidate search
+only.
 
 For timing and memory evidence, use the scripts under
 `benchmarks/parent_pair_discovery/`. They record roster sizes, candidate
 counts, test and marker counts, cores, backend, layout, wall time, peak
 memory, and a full-versus-bounded equality check. They do not claim
-production accuracy.
+production accuracy. The single-parent stress script under
+`benchmarks/single_parent_discovery/` records false proposals against
+related rosters, the recall cost of the relative alternatives, and the
+same timing and memory fields.
 
 ## From discovery to a registered family
 
@@ -429,8 +650,10 @@ The example uses a fixed seed and simulated data. The behavior probe
 under `benchmarks/parent_pair_discovery/` uses a fixed seed and a small
 poultry-style layout with shared parents, an exact duplicate, true
 unregistered pairs, and an off-roster parent. The performance script
-uses a fixed seed and records the scenario fingerprint. Neither script
-is a production accuracy study.
+uses a fixed seed and records the scenario fingerprint. The
+single-parent stress script under `benchmarks/single_parent_discovery/`
+uses a fixed seed and a dam roster with related and off-roster dams.
+None of these scripts is a production accuracy study.
 
 ``` r
 
@@ -456,7 +679,7 @@ sessionInfo()
 #> [1] stats     graphics  grDevices utils     datasets  methods   base     
 #> 
 #> other attached packages:
-#> [1] sibswift_0.7.1
+#> [1] sibswift_0.8.0
 #> 
 #> loaded via a namespace (and not attached):
 #>  [1] cli_3.6.6           knitr_1.52          rlang_1.3.0        
@@ -465,7 +688,7 @@ sessionInfo()
 #> [10] htmltools_0.5.9     ragg_1.5.2          sass_0.5.0         
 #> [13] rmarkdown_2.32      evaluate_1.0.5      jquerylib_0.1.4    
 #> [16] fastmap_1.2.0       yaml_2.3.12         lifecycle_1.0.5    
-#> [19] compiler_4.6.2      fs_2.1.0            systemfonts_1.3.4  
+#> [19] compiler_4.6.2      fs_2.1.0            systemfonts_1.3.5  
 #> [22] digest_0.6.39       R6_2.6.1            parallel_4.6.2     
 #> [25] bslib_0.12.0        checkmate_2.3.4     tools_4.6.2        
 #> [28] pkgdown_2.2.1       cachem_1.1.0        desc_1.4.3

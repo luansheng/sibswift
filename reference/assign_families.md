@@ -23,7 +23,7 @@ assign_families(
   candidate_parents = NULL,
   mating_system = NULL,
   population_af = NULL,
-  error_rate = 0.001,
+  error_rate = 0.01,
   family_prior = NULL,
   unknown_prior = NULL,
   top_k = 5,
@@ -120,12 +120,13 @@ assign_families(
 - error_rate:
 
   Scalar or marker-length vector of genotype error rates in `[0, 1]`.
-  `0` requests an error-free likelihood model, not a missing value. With
-  zero error an observed genotype can be impossible under every
-  candidate, so a log likelihood or Bayes factor can be `-Inf`; a gap
-  can be `-Inf` or `Inf`, and `-Inf - (-Inf)` is `NA`. These are
-  arithmetic boundary values, not posterior probabilities. Use a
-  positive rate or marker-error estimates for finite diagnostics.
+  Defaults to `0.01` when omitted; an explicit value, including `0.001`,
+  is used unchanged. `0` requests an error-free likelihood model, not a
+  missing value. With zero error an observed genotype can be impossible
+  under every candidate, so a log likelihood or Bayes factor can be
+  `-Inf`; a gap can be `-Inf` or `Inf`, and `-Inf - (-Inf)` is `NA`.
+  These are arithmetic boundary values, not posterior probabilities. Use
+  a positive rate or marker-error estimates for finite diagnostics.
 
 - family_prior:
 
@@ -384,13 +385,13 @@ sim <- simulate_sibship_data(n_families = 3, n_snps = 100, seed = 1)
 tmp_parents <- tempfile(fileext = ".csv")
 write.csv(sim$parents, tmp_parents, row.names = FALSE)
 parents <- read_parents(tmp_parents, sim$genotype)
-#> ℹ Reading parents file: /tmp/Rtmpe76QL1/file1bf78e9126.csv
+#> ℹ Reading parents file: /tmp/RtmpnMyn2f/file1bc72a5b11ff.csv
 #> ✔ Read 3 candidate families
 
 tmp_ref_sibs <- tempfile(fileext = ".csv")
 write.csv(sim$ref_sibs, tmp_ref_sibs, row.names = FALSE)
 ref_sibs <- read_ref_sibs(tmp_ref_sibs, sim$genotype)
-#> ℹ Reading reference-sibling file: /tmp/Rtmpe76QL1/file1bf71c8f3300.csv
+#> ℹ Reading reference-sibling file: /tmp/RtmpnMyn2f/file1bc7b5438be.csv
 #> ✔ Read 6 reference siblings from 3 families
 
 result <- assign_families(sim$genotype, parents, ref_sibs)

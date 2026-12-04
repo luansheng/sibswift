@@ -11,7 +11,7 @@ suggestions and never modifies the supplied parent records."><meta property="og:
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -49,7 +49,7 @@ suggestions and never modifies the supplied parent records.</p>
 <span>  <span class="va">genotype</span>,</span>
 <span>  <span class="va">parents</span>,</span>
 <span>  <span class="va">family_members</span>,</span>
-<span>  error_rate <span class="op">=</span> <span class="fl">0.001</span>,</span>
+<span>  error_rate <span class="op">=</span> <span class="fl">0.01</span>,</span>
 <span>  max_parent_pairs <span class="op">=</span> <span class="fl">10000</span>,</span>
 <span>  population_af <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  min_parent_support <span class="op">=</span> <span class="fl">2L</span>,</span>
@@ -78,7 +78,8 @@ being checked.</p></dd>
 
 
 <dt id="arg-error-rate">error_rate<a class="anchor" aria-label="anchor" href="#arg-error-rate"></a></dt>
-<dd><p>Scalar or marker-length vector of genotyping error rates.</p></dd>
+<dd><p>Scalar or marker-length vector of genotyping error rates.
+Defaults to <code>0.01</code> when omitted; an explicit value is used unchanged.</p></dd>
 
 
 <dt id="arg-max-parent-pairs">max_parent_pairs<a class="anchor" aria-label="anchor" href="#arg-max-parent-pairs"></a></dt>
@@ -145,23 +146,23 @@ required to flag a possible parent error.</p></dd>
 <span class="r-in"><span><span class="va">repair</span> <span class="op">&lt;-</span> <span class="fu">parent_repair_candidates</span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span>, <span class="va">sim</span><span class="op">$</span><span class="va">parents</span>, <span class="va">members</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">repair</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   family_id recorded_sire_id recorded_dam_id    status recorded_loglik</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1    FAM001          SIRE001          DAM001 SUPPORTED       -160.4947</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2    FAM002          SIRE002          DAM002 SUPPORTED       -172.4099</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    FAM001          SIRE001          DAM001 SUPPORTED       -160.5937</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2    FAM002          SIRE002          DAM002 SUPPORTED       -174.0759</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   recorded_posterior best_alternative_type best_alternative_sire</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1                  1 half_sib_missing_sire                  &lt;NA&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2                  1 half_sib_missing_sire                  &lt;NA&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   best_alternative_dam best_alternative_loglik best_alternative_posterior</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               DAM001               -205.5939               4.364139e-23</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2               DAM002               -221.7950               6.005833e-25</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               DAM001               -204.7150               1.160243e-22</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2               DAM002               -222.6691               1.325785e-24</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   delta_loglik support_n required_support_n effective_ref_sib_n</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1    -45.09916         4                  2                   4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2    -49.38502         4                  2                   4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    -44.12136         4                  2                   4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2    -48.59316         4                  2                   4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   min_marker_count support_weight loo_support_weight bundle_log_bf</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               78              4                  4      70.60856</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2               79              4                  4      72.63127</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               78              4                  4      71.45803</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2               79              4                  4      71.68243</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   bundle_gap_log_bf unsampled_gap_log_bf bundle_effective_marker_count</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1          70.60856             45.09916                            80</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2          72.63127             49.38502                            80</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          71.45803             44.12136                            80</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2          71.68243             48.59316                            80</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   reference_composition state_count state_space_exceeded candidate_count</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1                 2P+4O           1                FALSE               7</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2                 2P+4O           1                FALSE               7</span>

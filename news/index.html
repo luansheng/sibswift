@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -32,6 +32,24 @@
       <small>Source: <a href="https://github.com/luansheng/sibswift/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.8.0" id="changes-in-version-080">Changes in version 0.8.0<a class="anchor" aria-label="anchor" href="#changes-in-version-080"></a></h2>
+<div class="section level3">
+<h3 id="breaking-changes-0-8-0">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-0-8-0"></a></h3>
+<ol style="list-style-type: decimal"><li><p><strong>Default genotype error rate</strong>: When <code>error_rate</code> is omitted, the unified genotype interpretation model now uses <code>0.01</code> instead of <code>0.001</code>. This applies to <code><a href="../reference/assign_families.html">assign_families()</a></code>, <code><a href="../reference/check_reference_records.html">check_reference_records()</a></code>, <code><a href="../reference/discover_parent_pairs.html">discover_parent_pairs()</a></code> in both pair and single-parent modes, <code><a href="../reference/parentage_log_likelihood.html">parentage_log_likelihood()</a></code>, <code><a href="../reference/ref_sib_evidence.html">ref_sib_evidence()</a></code>, and <code><a href="../reference/parent_repair_candidates.html">parent_repair_candidates()</a></code>, plus their internal predictive entry points. An explicit <code>error_rate</code> is used unchanged, and a <code>reference_check</code> object continues to supply its frozen rate when <code><a href="../reference/assign_families.html">assign_families()</a></code> omits the argument. <code><a href="../reference/simulate_sibship_data.html">simulate_sibship_data()</a></code> keeps its <code>0.001</code> data-generation default. Callers that need the previous default must pass <code>error_rate = 0.001</code> explicitly.</p></li>
+<li><p><strong>Reconstruction genotype-error default</strong>: <code><a href="../reference/reconstruct_sibships.html">reconstruct_sibships()</a></code> now uses <code>e = 0.01</code> for its genotype-error emission and keeps <code>delta = 0.001</code> for dropout. It has no <code>error_rate</code> argument. The compiled pair and split kernels admit <code>e = 0.01</code> at the certified <code>delta = 0.001</code> and finite floor; other error-grid values continue on the documented pure-R path. The seven-cell sensitivity grid keeps its <code>e</code> upper bound at <code>0.01</code>.</p></li>
+</ol></div>
+<div class="section level3">
+<h3 id="bug-fixes-0-8-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-8-0"></a></h3>
+<ol style="list-style-type: decimal"><li><p><strong>Bounded posterior X eligibility</strong>: The bounded posterior pass now reapplies the same per-block absolute/relative gate as the full decision matrix before accumulating X weights. Previously a gated-out near-best X candidate could still enter the bounded posterior, so <code>top1_posterior</code> differed between the full and bounded layouts. The gate is recomputed per block; no complete test-by-candidate eligibility matrix is stored.</p></li>
+<li><p><strong>Native pair tail-column exactness</strong>: The compiled pair kernel now also writes the directed tail columns from a padded right-window <code>tcrossprod</code>, then writes the tail rows last. Some BLAS kernels (for example the OpenBLAS HASWELL/NEHALEM and AVX512 profiles) round a tail column and its transposed row differently, so the previous row-only compensation left 1-ulp column differences. The pure-R reference and the C++ kernel are unchanged; the added work is O(n x tail) with tail at most 15, not a full n x n rebuild. Floor-hit correction remains row-only and is not applied twice at row/column intersections.</p></li>
+</ol></div>
+<div class="section level3">
+<h3 id="improvements-0-8-0">Improvements<a class="anchor" aria-label="anchor" href="#improvements-0-8-0"></a></h3>
+<ol style="list-style-type: decimal"><li>
+<strong>Single-parent discovery</strong>: <code><a href="../reference/discover_parent_pairs.html">discover_parent_pairs()</a></code> gains <code>parent_role = c("pair", "dam", "sire")</code>. With <code>"dam"</code> or <code>"sire"</code>, every usable candidate of that role is scored as one candidate against each test individual, with the other parent treated as unsampled and drawn from the population allele frequencies; the catalog then needs no candidate of the other role. This covers a genotyped dam roster whose sires were never genotyped. The same complete scan, <code>log_n</code> multiplicity correction and absolute evidence checks apply to the leading raw Bayes-factor candidate. Relationship alternatives for retained candidates include first- or second-degree relatives of the true parent and a full sib of the test individual (new reason <code>offspring_full_sib_like</code>). The conflict check evaluates opposite homozygotes using the error rates and marker overlap of each parent-offspring comparison. A catalog with only one usable parent requires supplied allele frequencies. Candidate IDs are <code>DAM:&lt;dam_id&gt;</code> or <code>SIRE:&lt;sire_id&gt;</code>, the unsearched parent ID is <code>NA</code>, and <code>params$parent_role</code>, the summary, the printed header and <code>run_summary.csv</code> record the searched role. With the same explicit <code>error_rate</code> and other parameters, the default <code>"pair"</code> search and its results are unchanged. Single-parent discovery does not separate full sibs from half sibs that share the candidate; use <code><a href="../reference/reconstruct_sibships.html">reconstruct_sibships()</a></code> for that.</li>
+</ol></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.7.1" id="changes-in-version-071">Changes in version 0.7.1<a class="anchor" aria-label="anchor" href="#changes-in-version-071"></a></h2>
 <div class="section level3">

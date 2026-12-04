@@ -265,16 +265,17 @@ exports its public tables.
 ## Details
 
 Assumes HWE founders, Mendelian transmission, independent markers
-conditional on parents, genotype error/dropout 0.001 and a
+conditional on parents, genotype error 0.01, dropout 0.001 and a
 Stirling/label description length with label bound
 `k_max = max(1024, n)`. Missing observations are marginalized without
 imputation. The inherited finite floor (996 bits) and seven unfloored
-error-grid models are retained. Model acceptance requires the selected
-explanation to beat distinct alternatives by at least one bit in the
-default model and remain strictly positive across comparable grid
-models. All-impossible models are uninformative. Margins are in log2
-bits and are not posterior probabilities, confidence levels or error
-rates.
+error-grid models are retained; the grid spans `e` from 0 to 0.01 and
+`delta` from 0 to 0.01, and the `e` upper bound is not widened. Model
+acceptance requires the selected explanation to beat distinct
+alternatives by at least one bit in the default model and remain
+strictly positive across comparable grid models. All-impossible models
+are uninformative. Margins are in log2 bits and are not posterior
+probabilities, confidence levels or error rates.
 
 Native use is selected by symbol availability, a compile-time safe
 floating-point build, and the documented input contract. Runtime

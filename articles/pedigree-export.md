@@ -95,13 +95,13 @@ roles <- data.frame(
 catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmptnAMfF/file20ec44e216f4.csv
+#> ℹ Reading candidate parents file: /tmp/RtmpAZDx0x/file20c7c5755bf.csv
 #> ✔ Read 4 candidate parents
 test_id <- grep("_OFF", rownames(sim$genotype), value = TRUE)[1]
 fit_discovery <- discover_parent_pairs(
   sim$genotype, catalog, test_ids = test_id,
   population_af = stats::setNames(rep(0.5, ncol(sim$genotype)), colnames(sim$genotype)),
-  min_effective_markers = 10, backend = "cpp", n_cores = 1L
+  error_rate = 0.001, min_effective_markers = 10, backend = "cpp", n_cores = 1L
 )
 ```
 
@@ -129,7 +129,7 @@ a business family ID.
 
 ref_check <- check_reference_records(
   sim$genotype, sim$parents, sim$ref_sibs,
-  min_effective_markers = 10, n_cores = 1L
+  error_rate = 0.001, min_effective_markers = 10, n_cores = 1L
 )
 #> ℹ Checking complete reference bundles before reference-sibling LOO...
 #> ℹ Localizing reference-sibling records with conditional leave-one-out models...

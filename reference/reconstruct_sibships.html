@@ -21,7 +21,7 @@ symbol or unsafe build stops the call with toolchain guidance. The explicit
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -299,10 +299,12 @@ counts. <code><a href="validate_result_object.html">validate_result_object()</a>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Assumes HWE founders, Mendelian transmission, independent markers conditional
-on parents, genotype error/dropout 0.001 and a Stirling/label description
+on parents, genotype error 0.01, dropout 0.001 and a Stirling/label description
 length with label bound <code>k_max = max(1024, n)</code>. Missing observations are
 marginalized without imputation. The inherited finite floor (996 bits) and
-seven unfloored error-grid models are retained. Model acceptance requires the
+seven unfloored error-grid models are retained; the grid spans <code>e</code> from 0 to
+0.01 and <code>delta</code> from 0 to 0.01, and the <code>e</code> upper bound is not widened.
+Model acceptance requires the
 selected explanation to beat distinct alternatives by at least one bit in
 the default model and remain strictly positive across comparable grid
 models. All-impossible models are uninformative. Margins are in log2 bits

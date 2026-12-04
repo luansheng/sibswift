@@ -2,7 +2,7 @@
 
 ## Installation
 
-The current release is `0.7.1`. Install it from GitHub, or install a
+The current release is `0.8.0`. Install it from GitHub, or install a
 source checkout:
 
 ``` r
@@ -402,6 +402,12 @@ exports the documented tables.
 [`result_dictionary()`](https://luansheng.github.io/sibswift/reference/result_dictionary.md)
 describes the columns. The tables remain data frames; the typed summary
 objects are not a comprehensive typed accessor API.
+
+When `error_rate` is omitted, assignment, reference checking and
+parent-pair discovery use the working default `0.01`; an explicit value,
+including the previous `0.001` default, is used unchanged.
+[`simulate_sibship_data()`](https://luansheng.github.io/sibswift/reference/simulate_sibship_data.md)
+keeps its own `0.001` data-generation default.
 
 `error_rate = 0` means an error-free likelihood model. A genotype that
 is impossible under every candidate can then produce `-Inf` log

@@ -13,7 +13,7 @@ ref_sib_evidence(
   genotype,
   ref_sibs,
   parents = NULL,
-  error_rate = 0.001,
+  error_rate = 0.01,
   population_af = NULL,
   ref_sib_mislabel_prior = 0.05,
   min_effective_markers = 20L,
@@ -38,7 +38,8 @@ ref_sib_evidence(
 
 - error_rate:
 
-  Scalar or marker-length vector of genotyping error rates.
+  Scalar or marker-length vector of genotyping error rates. Defaults to
+  `0.01` when omitted; an explicit value is used unchanged.
 
 - population_af:
 
@@ -114,20 +115,20 @@ head(trust)
 #> 3   FAM002_ANC1          FAM002               1 CONFIRMED
 #> 4   FAM002_ANC2          FAM002               1 CONFIRMED
 #>   recorded_family_log_bf recorded_family_posterior best_hypothesis best_log_bf
-#> 1               17.06710                         1          FAM001    17.06710
-#> 2               26.64173                         1          FAM001    26.64173
-#> 3               19.90083                         1          FAM002    19.90083
-#> 4               14.87451                         1          FAM002    14.87451
+#> 1               16.83756                         1          FAM001    16.83756
+#> 2               26.09770                         1          FAM001    26.09770
+#> 3               19.69017                         1          FAM002    19.69017
+#> 4               14.83182                         1          FAM002    14.83182
 #>   best_posterior best_alternative best_alternative_log_bf
 #> 1              1          UNKNOWN                       0
 #> 2              1          UNKNOWN                       0
 #> 3              1          UNKNOWN                       0
 #> 4              1          UNKNOWN                       0
 #>   own_vs_alternative_gap_log_bf unknown_posterior suggested_family
-#> 1                      20.70468      1.018756e-09             <NA>
-#> 2                      30.27932      7.077184e-14             <NA>
-#> 3                      23.53842      5.989546e-11             <NA>
-#> 4                      18.51209      9.126401e-09             <NA>
+#> 1                      20.47514      1.281616e-09             <NA>
+#> 2                      29.73528      1.219358e-13             <NA>
+#> 3                      23.32776      7.394051e-11             <NA>
+#> 4                      18.46940      9.524441e-09             <NA>
 #>   effective_marker_count best_effective_marker_count peer_ref_sib_count
 #> 1                     73                          73                  1
 #> 2                     73                          73                  1

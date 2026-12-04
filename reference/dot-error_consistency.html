@@ -13,7 +13,7 @@ no error rate back, and never starts a re-ref_check or a re-assignment."><meta p
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -199,12 +199,12 @@ used for a formal test.</p>
 <span class="r-in"><span><span class="va">tmp_parents</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">parents</span>, <span class="va">tmp_parents</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">parents</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_parents.html">read_parents</a></span><span class="op">(</span><span class="va">tmp_parents</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading parents file: <span style="color: #0000BB;">/tmp/Rtmpe76QL1/file1bf7468f19c3.csv</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading parents file: <span style="color: #0000BB;">/tmp/RtmpnMyn2f/file1bc75542c7b7.csv</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Read 2 candidate families</span>
 <span class="r-in"><span><span class="va">tmp_ref_sibs</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">ref_sibs</span>, <span class="va">tmp_ref_sibs</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">ref_sibs</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_ref_sibs.html">read_ref_sibs</a></span><span class="op">(</span><span class="va">tmp_ref_sibs</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading reference-sibling file: <span style="color: #0000BB;">/tmp/Rtmpe76QL1/file1bf7e8de704.csv</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading reference-sibling file: <span style="color: #0000BB;">/tmp/RtmpnMyn2f/file1bc763731d18.csv</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Read 4 reference siblings from 2 families</span>
 <span class="r-in"><span><span class="va">result</span> <span class="op">&lt;-</span> <span class="fu"><a href="assign_families.html">assign_families</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span>, <span class="va">parents</span>, <span class="va">ref_sibs</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Step 1/5: Freezing the parent and reference-sibling reference check...</span>
@@ -223,40 +223,40 @@ used for a formal test.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ n_informative_families: int 2</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ n_calls               : num 1543</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ n_conflicts           : num 0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ expected_conflicts    : num 1.13</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ expected_conflicts    : num 11.3</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ observed_rate         : num 0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ expected_rate         : num 0.000733</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ excess                : num -0.000733</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ expected_rate         : num 0.00732</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ excess                : num -0.00732</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ratio                 : num NA</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ci_low                : num NA</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ci_high               : num NA</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ci_method             : chr NA</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ status                : chr "INSUFFICIENT"</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ note                  : chr "expected_conflicts_below_5"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ note                  : chr "insufficient_informative_families"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  $ by_family:'data.frame':	2 obs. of  14 variables:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ family_id         : chr [1:2] "FAM001" "FAM002"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ n_included        : int [1:2] 10 10</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ n_calls           : num [1:2] 782 761</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ n_conflicts       : num [1:2] 0 0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ expected_conflicts: num [1:2] 0.639 0.493</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ expected_conflicts: num [1:2] 6.37 4.93</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ observed_rate     : num [1:2] 0 0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ expected_rate     : num [1:2] 0.000817 0.000647</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ excess            : num [1:2] -0.000817 -0.000647</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ratio             : num [1:2] NA NA</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ci_low            : num [1:2] NA NA</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ci_high           : num [1:2] NA NA</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ci_method         : chr [1:2] NA NA</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ status            : chr [1:2] "INSUFFICIENT" "INSUFFICIENT"</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ note              : chr [1:2] "expected_conflicts_below_5" "expected_conflicts_below_5"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ expected_rate     : num [1:2] 0.00814 0.00647</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ excess            : num [1:2] -0.00814 -0.00647</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ratio             : num [1:2] 0 NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ci_low            : num [1:2] 0 NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ci_high           : num [1:2] 0.579 NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ ci_method         : chr [1:2] "poisson_working_approximation" NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ status            : chr [1:2] "WITHIN_ASSUMED" "INSUFFICIENT"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ note              : chr [1:2] NA "expected_conflicts_below_5"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  $ by_marker: NULL</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  $ settings :List of 17</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ error_rate_source            : chr "params$error_rate"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ error_rate_mode              : chr "scalar"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ error_rate_mode_note         : chr NA</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ error_rate_summary           :List of 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ min   : num 0.001</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ median: num 0.001</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ max   : num 0.001</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ min   : num 0.01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ median: num 0.01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   .. ..$ max   : num 0.01</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ n_assigned_total             : int 20</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ parent_source                : chr "raw_scoring_parents"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..$ conflict_matrix_source       : chr "raw"</span>

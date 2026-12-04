@@ -31,7 +31,7 @@ check_reference_records(
   genotype,
   parents = NULL,
   ref_sibs = NULL,
-  error_rate = 0.001,
+  error_rate = 0.01,
   population_af = NULL,
   ref_sib_contamination = 0.01,
   ref_sib_mislabel_prior = 0.05,
@@ -77,6 +77,7 @@ check_reference_records(
 - error_rate:
 
   Scalar or marker-length vector of genotype error rates in `[0, 1]`.
+  Defaults to `0.01` when omitted; an explicit value is used unchanged.
   `0` requests an error-free likelihood model. Zero-probability
   observations can make a log likelihood or Bayes factor `-Inf`; a
   difference can be `-Inf` or `Inf`, and `-Inf - (-Inf)` is `NA`. These

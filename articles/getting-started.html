@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -66,7 +66,7 @@
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>The current release is <code>0.7.1</code>. Install it from GitHub, or
+<p>The current release is <code>0.8.0</code>. Install it from GitHub, or
 install a source checkout:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Install the GitHub release.</span></span>
@@ -462,6 +462,12 @@ reconstruction.</p>
 <code><a href="../reference/result_dictionary.html">result_dictionary()</a></code> describes the columns. The tables
 remain data frames; the typed summary objects are not a comprehensive
 typed accessor API.</p>
+<p>When <code>error_rate</code> is omitted, assignment, reference
+checking and parent-pair discovery use the working default
+<code>0.01</code>; an explicit value, including the previous
+<code>0.001</code> default, is used unchanged.
+<code><a href="../reference/simulate_sibship_data.html">simulate_sibship_data()</a></code> keeps its own <code>0.001</code>
+data-generation default.</p>
 <p><code>error_rate = 0</code> means an error-free likelihood model. A
 genotype that is impossible under every candidate can then produce
 <code>-Inf</code> log evidence, a <code>-Inf</code> or <code>Inf</code>

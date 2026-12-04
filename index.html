@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -58,7 +58,7 @@
 </h1>
 </div>
 <p><strong>Fast sibship reconstruction and parentage assignment from SNP data</strong></p>
-<p><a href="https://www.r-project.org/Licenses/GPL-3" class="external-link"><img src="https://img.shields.io/badge/license-GPL--3-blue.svg" alt="License: GPL-3"></a> <a href="https://github.com/luansheng/sibswift/releases/tag/v0.7.1" class="external-link"><img src="https://img.shields.io/badge/version-0.7.1-blue.svg" alt="Version"></a> <a href="https://luansheng.github.io/sibswift/"><img src="https://img.shields.io/badge/docs-online-brightgreen.svg" alt="Docs"></a> <a href="https://doi.org/10.5281/zenodo.24768117" class="external-link"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24768117.svg" alt="DOI"></a></p>
+<p><a href="https://www.r-project.org/Licenses/GPL-3" class="external-link"><img src="https://img.shields.io/badge/license-GPL--3-blue.svg" alt="License: GPL-3"></a> <a href="https://github.com/luansheng/sibswift/releases/tag/v0.8.0" class="external-link"><img src="https://img.shields.io/badge/version-0.8.0-blue.svg" alt="Version"></a> <a href="https://luansheng.github.io/sibswift/"><img src="https://img.shields.io/badge/docs-online-brightgreen.svg" alt="Docs"></a> <a href="https://doi.org/10.5281/zenodo.24823961" class="external-link"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24823961.svg" alt="DOI"></a></p>
 <div class="section level2">
 <h2 id="overview">Overview<a class="anchor" aria-label="anchor" href="#overview"></a>
 </h2>
@@ -187,7 +187,7 @@
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>sibswift 0.7.1 is available from GitHub. It is not on CRAN.</p>
+<p>sibswift 0.8.0 is available from GitHub. It is not on CRAN.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("pak")  # once</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"luansheng/sibswift"</span><span class="op">)</span></span></code></pre></div>
@@ -196,7 +196,7 @@
 <div class="section level2">
 <h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
 </h2>
-<p>The example simulates four families with ten offspring per family, three reference siblings per family, one shared-sire pair of families, and four unknown-family offspring.</p>
+<p>The example simulates four families with ten offspring per family, three reference siblings per family, one shared-sire pair of families, and four unknown-family offspring. The simulation uses a 0.001 generation error rate, so the assignment and discovery calls pass that rate explicitly. When <code>error_rate</code> is omitted, the genotype interpretation model defaults to 0.01.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/luansheng/sibswift" class="external-link">sibswift</a></span><span class="op">)</span></span>
 <span></span>
@@ -232,7 +232,8 @@
 <span>  genotype <span class="op">=</span> <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span>,</span>
 <span>  parents <span class="op">=</span> <span class="va">sim</span><span class="op">$</span><span class="va">parents</span>,</span>
 <span>  ref_sibs <span class="op">=</span> <span class="va">sim</span><span class="op">$</span><span class="va">ref_sibs</span>,</span>
-<span>  test_ids <span class="op">=</span> <span class="va">test_ids</span></span>
+<span>  test_ids <span class="op">=</span> <span class="va">test_ids</span>,</span>
+<span>  error_rate <span class="op">=</span> <span class="fl">0.001</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">assignment</span><span class="op">$</span><span class="va">status</span><span class="op">)</span></span></code></pre></div>
@@ -255,7 +256,8 @@
 <span>  genotype <span class="op">=</span> <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span>,</span>
 <span>  candidate_parents <span class="op">=</span> <span class="va">catalog</span>,</span>
 <span>  test_ids <span class="op">=</span> <span class="va">test_ids</span>,</span>
-<span>  population_af <span class="op">=</span> <span class="va">population_af</span></span>
+<span>  population_af <span class="op">=</span> <span class="va">population_af</span>,</span>
+<span>  error_rate <span class="op">=</span> <span class="fl">0.001</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">pairs</span><span class="op">$</span><span class="va">discovery</span><span class="op">$</span><span class="va">discovery_status</span><span class="op">)</span></span></code></pre></div>
@@ -399,7 +401,7 @@
 <h2 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
 </h2>
 <p>If you use sibswift in published work, cite the package:</p>
-<p>Luan, S. (2026). <em>sibswift: Fast sibship reconstruction and parentage assignment from SNP data</em> (Version 0.7.1). Zenodo. <a href="https://doi.org/10.5281/zenodo.24768117" class="external-link uri">https://doi.org/10.5281/zenodo.24768117</a></p>
+<p>Luan, S. (2026). <em>sibswift: Fast sibship reconstruction and parentage assignment from SNP data</em> (Version 0.8.0). Zenodo. <a href="https://doi.org/10.5281/zenodo.24823961" class="external-link uri">https://doi.org/10.5281/zenodo.24823961</a></p>
 <p><code>citation("sibswift")</code> returns the citation for the installed version.</p>
 </div>
 <div class="section level2">

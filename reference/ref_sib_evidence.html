@@ -11,7 +11,7 @@ competing families, and the unknown background are normalized jointly."><meta pr
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.7.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -49,7 +49,7 @@ competing families, and the unknown background are normalized jointly.</p>
 <span>  <span class="va">genotype</span>,</span>
 <span>  <span class="va">ref_sibs</span>,</span>
 <span>  parents <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  error_rate <span class="op">=</span> <span class="fl">0.001</span>,</span>
+<span>  error_rate <span class="op">=</span> <span class="fl">0.01</span>,</span>
 <span>  population_af <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  ref_sib_mislabel_prior <span class="op">=</span> <span class="fl">0.05</span>,</span>
 <span>  min_effective_markers <span class="op">=</span> <span class="fl">20L</span>,</span>
@@ -75,7 +75,8 @@ likelihood consistency.</p></dd>
 
 
 <dt id="arg-error-rate">error_rate<a class="anchor" aria-label="anchor" href="#arg-error-rate"></a></dt>
-<dd><p>Scalar or marker-length vector of genotyping error rates.</p></dd>
+<dd><p>Scalar or marker-length vector of genotyping error rates.
+Defaults to <code>0.01</code> when omitted; an explicit value is used unchanged.</p></dd>
 
 
 <dt id="arg-population-af">population_af<a class="anchor" aria-label="anchor" href="#arg-population-af"></a></dt>
@@ -148,20 +149,20 @@ probabilities, suggested labels, responsibilities, and ref_check statuses.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 3   FAM002_ANC1          FAM002               1 CONFIRMED</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 4   FAM002_ANC2          FAM002               1 CONFIRMED</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   recorded_family_log_bf recorded_family_posterior best_hypothesis best_log_bf</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               17.06710                         1          FAM001    17.06710</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2               26.64173                         1          FAM001    26.64173</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3               19.90083                         1          FAM002    19.90083</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4               14.87451                         1          FAM002    14.87451</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               16.83756                         1          FAM001    16.83756</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2               26.09770                         1          FAM001    26.09770</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3               19.69017                         1          FAM002    19.69017</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4               14.83182                         1          FAM002    14.83182</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   best_posterior best_alternative best_alternative_log_bf</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1              1          UNKNOWN                       0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2              1          UNKNOWN                       0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 3              1          UNKNOWN                       0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 4              1          UNKNOWN                       0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   own_vs_alternative_gap_log_bf unknown_posterior suggested_family</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                      20.70468      1.018756e-09             &lt;NA&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2                      30.27932      7.077184e-14             &lt;NA&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3                      23.53842      5.989546e-11             &lt;NA&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4                      18.51209      9.126401e-09             &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                      20.47514      1.281616e-09             &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2                      29.73528      1.219358e-13             &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3                      23.32776      7.394051e-11             &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4                      18.46940      9.524441e-09             &lt;NA&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   effective_marker_count best_effective_marker_count peer_ref_sib_count</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1                     73                          73                  1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2                     73                          73                  1</span>
