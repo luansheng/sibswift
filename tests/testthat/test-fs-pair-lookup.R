@@ -359,7 +359,7 @@ test_that("pair lookup and public reconstruction follow admission in a base-only
   fs_test_require_reduction()
   fs_test_require_pair()
   directory <- withr::local_tempdir()
-  package_path <- normalizePath(getNamespaceInfo(asNamespace("sibswift"), "path"), winslash = "/")
+  package_path <- test_installed_package_path()
   genotype <- matrix(c(0L, 0L, 2L, 2L, 0L, 0L, 2L, 2L), 4L, 2L,
                      dimnames = list(paste0("O", 1:4), c("SNP1", "SNP2")))
   config_path <- file.path(directory, "config.rds")

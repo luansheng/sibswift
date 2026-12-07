@@ -193,11 +193,10 @@ skip_without_fork <- function() {
 # Returns the library it installed into, or `NULL` when there was nothing to
 # install. A failed install stops the test rather than leaving the socket
 # backend silently untested.
-test_socket_library <- local({
+.test_ensure_installed_lib <- local({
   installed <- NULL
   attempted <- FALSE
   function() {
-    testthat::skip_on_covr()
     if (attempted) {
       return(installed)
     }
@@ -224,7 +223,7 @@ test_socket_library <- local({
         paste(
           c(
             "the package could not be installed into a temporary library, so",
-            "the socket backend cannot be tested from a source tree:",
+            "child-process tests cannot be run from a source tree:",
             utils::tail(log, 20)
           ),
           collapse = "\n"
@@ -237,6 +236,21 @@ test_socket_library <- local({
     installed
   }
 })
+
+test_socket_library <- function() {
+  testthat::skip_on_covr()
+  .test_ensure_installed_lib()
+}
+
+test_installed_package_path <- function() {
+  lib <- .test_ensure_installed_lib()
+  root <- if (is.null(lib)) {
+    getNamespaceInfo(asNamespace(test_pkg_name()), "path")
+  } else {
+    file.path(lib, test_pkg_name())
+  }
+  normalizePath(root, winslash = "/")
+}
 
 # R's check environment caps simultaneous children at two: `R CMD check
 # --as-cran` sets `_R_CHECK_LIMIT_CORES_`, and `parallel::mclapply()` -- which

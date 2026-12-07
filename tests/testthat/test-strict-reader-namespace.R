@@ -1,6 +1,6 @@
 test_that("strict reading works in a fresh base-only process without attaching utils", {
   directory <- withr::local_tempdir()
-  package_path <- normalizePath(getNamespaceInfo(asNamespace("sibswift"), "path"), winslash = "/")
+  package_path <- test_installed_package_path()
   expected <- matrix(c(0L, 1L, NA_integer_, 2L), 2L,
                      dimnames = list(c("002", "001"), c("M2", "M1")))
   headerless <- expected
