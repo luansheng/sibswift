@@ -70,9 +70,9 @@ local to one result; use distinct short prefixes when combining analyses.
 They must not be interpreted as observed parents or unrelated founders.
 
 Candidate discovery retains every test individual only after explicit
-provisional export is enabled. \code{CANDIDATE} rows retain their typed candidate
-sire and dam; \code{UNCERTAIN} rows receive missing parents even if a leading
-pair remains in the discovery table. \code{source_group_id} is the computational
+provisional export is enabled. Clean \code{CANDIDATE} rows retain their typed candidate
+sire and dam. Candidates flagged for review and \code{UNCERTAIN} rows receive
+missing parents even if a leading pair remains in the discovery table. \code{source_group_id} is the computational
 \code{candidate_id}, never a registered family ID.
 
 Reference checks export the original maps frozen in \code{contract}, not the

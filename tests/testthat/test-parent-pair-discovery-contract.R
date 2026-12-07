@@ -331,3 +331,46 @@ test_that("the output dictionary covers every discovery export column", {
     "run_summary"
   ) %in% dict$table[dict$result_class == "sibswift_parent_pair_discovery"]))
 })
+
+test_that("default trio conflict review retains candidates without supporting their pedigree", {
+  fixture <- .q3b_discovery_fixture(n_snps = 550L)
+  id <- fixture$test_ids[[1L]]
+  fixture$test_ids <- id
+  genotype <- fixture$sim$genotype
+  sire <- fixture$sim$parents$sire_id[[1L]]
+  dam <- fixture$sim$parents$dam_id[[1L]]
+  homozygous <- which(genotype[sire, ] == genotype[dam, ] & genotype[sire, ] %in% c(0, 2))
+  altered <- homozygous[seq_len(18L)]
+  fixture$sim$genotype[id, altered] <- 2 - genotype[sire, altered]
+
+  result <- .q3b_discover(fixture)
+  row <- result$discovery
+  expect_identical(result$params$conflict_action, "flag")
+  expect_identical(row$discovery_status, "CANDIDATE")
+  expect_identical(row$review_reason, "CONFLICT_EXCESS")
+  expect_true(row$conflict_flag)
+  expect_false(row$clean_new_mating_candidate)
+  expect_lt(row$conflict_tail_p, 0.001)
+  expect_identical(row$n_candidate_support, 0L)
+  expect_true(all(result$candidates$n_candidate_support == 0L))
+  pedigree <- as_pedigree(result, allow_provisional = TRUE)
+  expect_identical(pedigree$parent1_id, NA_character_)
+  expect_identical(pedigree$evidence_status, "CANDIDATE")
+  expect_identical(validate_result_object(result), result)
+  expect_identical(summary(result)$n_candidate, 0L)
+  expect_identical(summary(result)$n_flagged_candidate, 1L)
+  exported <- write_result_tables(result, withr::local_tempdir())
+  reasons <- utils::read.csv(exported[["rejection_reasons.csv"]])
+  expect_true("CONFLICT_EXCESS" %in% reasons$reason)
+  run <- utils::read.csv(exported[["run_summary.csv"]])
+  expect_identical(run$n_candidate, 0L)
+  expect_identical(run$n_flagged_candidate, 1L)
+
+  strict <- .q3b_discover(fixture, conflict_action = "reject")
+  expect_identical(strict$discovery$discovery_status, "UNCERTAIN")
+  expect_identical(strict$discovery$reject_reason, "conflict_too_high;")
+  off <- .q3b_discover(fixture, conflict_action = "off")
+  expect_true(off$discovery$clean_new_mating_candidate)
+  expect_true(is.na(off$discovery$conflict_flag))
+  expect_identical(result$topk, off$topk)
+})

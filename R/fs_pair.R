@@ -161,9 +161,8 @@
   if (!is.null(idx)) {
     return(.fs_pair_fallback(kern, idx, "subset pair lookup"))
   }
-  if (!identical(kern$delta, .001) || !identical(kern$floor_bits, 996) ||
-      !kern$e %in% c(.001, .01)) {
-    return(.fs_pair_fallback(kern, idx, "non-default error grid or floor"))
+  if (!identical(kern$delta, .001) || !identical(kern$floor_bits, 996)) {
+    return(.fs_pair_fallback(kern, idx, "non-default dropout rate or floor"))
   }
   if (!isTRUE(tryCatch(.fs_pair_admitted(), error = function(e) FALSE))) {
     return(.fs_pair_fallback(kern, idx, "pair backend not admitted"))

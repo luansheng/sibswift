@@ -155,6 +155,7 @@ result_dictionary <- function() {
         "candidate_reference_class", "cross_vs_unknown_log_bf",
         "pair_gap_log_bf", "pair_gap_corrected_log_bf", "relation_gap_log_bf",
         "top_alternative_relationship", "conflict_rate",
+        "conflict_expected", "conflict_tail_p", "conflict_flag", "review_reason",
         "effective_marker_count", "relationship_effective_marker_count",
         "n_candidate_support", "cohort_supported", "reject_reason",
         "search_status"
@@ -183,11 +184,12 @@ result_dictionary <- function() {
       "sibswift_parent_pair_discovery", "rejection_reasons",
       c("individual_id", "reason"),
       c(
-        individual_id = "Test individual with discovery status UNCERTAIN.",
+        individual_id = "Test individual with an UNCERTAIN or flagged CANDIDATE row.",
         reason = paste0(
-          "One reason token for UNCERTAIN; an individual can have several ",
-          "rows. UNCERTAIN means evidence insufficient for a clean candidate, ",
-          "not proof that the pair is absent or unrelated."
+          "One rejection or conflict-review token; an individual can have several ",
+          "rows. UNCERTAIN means evidence insufficient for a clean candidate; ",
+          "CONFLICT_EXCESS marks a CANDIDATE for review. Neither proves that ",
+          "the pair is absent or unrelated."
         )
       )
     ),
@@ -195,7 +197,7 @@ result_dictionary <- function() {
       "sibswift_parent_pair_discovery", "run_summary",
       c(
         "schema_version", "package_version", "model", "parent_role",
-        "n_individuals", "n_candidate", "n_uncertain", "n_examined",
+        "n_individuals", "n_candidate", "n_flagged_candidate", "n_uncertain", "n_examined",
         "n_pool_sire", "n_pool_dam", "n_markers", "frequency_source",
         "backend", "n_cores_requested", "n_cores"
       ),
@@ -320,13 +322,13 @@ result_dictionary <- function() {
     sire_id = "Candidate sire ID for the leading pair; NA when no pair was retained.",
     dam_id = "Candidate dam ID for the leading pair; NA when no pair was retained.",
     discovery_status = paste0(
-      "CANDIDATE when every evidence check passed; UNCERTAIN otherwise. ",
+      "CANDIDATE when the candidate passes the discovery checks, including candidates flagged for review. ",
+      "UNCERTAIN when a required check fails. ",
       "Neither status is an assignment, pedigree registration or independent ",
       "confirmation."
     ),
     clean_new_mating_candidate = paste0(
-      "Logical form of `discovery_status == CANDIDATE`; not a probability, ",
-      "confidence or error rate."
+      "TRUE for a CANDIDATE without a conflict review flag. Only clean candidates contribute support."
     ),
     candidate_reference_class = paste0(
       "Reference class of the candidate pair from the candidate-parent roster; ",
@@ -361,6 +363,10 @@ result_dictionary <- function() {
       "informative marker supports a proportion. It is not a genotyping error ",
       "rate."
     ),
+    conflict_expected = "Expected trio conflict count or upper bound for a parent-offspring duo.",
+    conflict_tail_p = "Upper-tail diagnostic for the observed conflict count.",
+    conflict_flag = "Whether the conflict tail is below the role-specific review threshold.",
+    review_reason = "CONFLICT_EXCESS when the conflict check flags the leading candidate.",
     effective_marker_count = "Number of markers contributing informative evidence to the leading pair.",
     relationship_effective_marker_count = "Number of markers contributing to the relationship contrast.",
     n_candidate_support = paste0(
@@ -445,8 +451,11 @@ result_dictionary <- function() {
     ),
     n_individuals = "Number of test individuals in the discovery result.",
     n_candidate = paste0(
-      "Number of individuals with discovery_status CANDIDATE; not an ",
-      "assignment count or independent confirmation."
+      "Number of clean CANDIDATE individuals without a conflict review flag; ",
+      "not an assignment count or independent confirmation."
+    ),
+    n_flagged_candidate = paste0(
+      "Number of CANDIDATE individuals retained with a conflict review flag."
     ),
     n_uncertain = paste0(
       "Number of individuals with discovery_status UNCERTAIN; not an error ",
@@ -507,13 +516,16 @@ result_dictionary <- function() {
     candidate_reference_class = "character",
     discovery_status = "character", clean_new_mating_candidate = "logical",
     search_status = "character", conflict_rate = "numeric",
+    conflict_expected = "numeric", conflict_tail_p = "numeric", conflict_flag = "logical",
+    review_reason = "character",
     supporting_individual_ids = "character",
     rank = "integer", family_id = "character", score = "numeric",
     log_bf = "numeric", record_log_bf = "numeric",
     family_log_prior_odds = "numeric", conflict = "numeric",
     x_topk_proven = "logical", model = "character", parent_role = "character",
     n_individuals = "integer", n_assigned = "integer", n_rejected = "integer",
-    n_candidate = "integer", n_uncertain = "integer", n_examined = "integer",
+    n_candidate = "integer", n_flagged_candidate = "integer",
+    n_uncertain = "integer", n_examined = "integer",
     n_pool_sire = "integer", n_pool_dam = "integer", n_markers = "integer",
     n_scored_families = "integer", frequency_source = "character",
     backend = "character", n_cores_requested = "integer", n_cores = "integer",
@@ -651,6 +663,12 @@ result_dictionary <- function() {
 }
 
 .discovery_dictionary_na <- function(column) {
+  if (column %in% c("conflict_expected", "conflict_tail_p", "conflict_flag")) {
+    return("NA when the marker-specific conflict check was not evaluated.")
+  }
+  if (identical(column, "review_reason")) {
+    return("NA when there is no conflict review flag.")
+  }
   if (identical(column, "conflict_rate")) {
     return(paste0(
       "NA when no informative marker supports a Mendelian conflict ",
@@ -694,6 +712,7 @@ result_dictionary <- function() {
     "cross_dam_id", "cross_reference_class", "cross_vs_unknown_log_bf",
     "registered_gap_log_bf", "pair_gap_log_bf", "pair_gap_corrected_log_bf",
     "n_candidate_support", "cohort_supported", "label_evidence_scope",
+    "conflict_expected", "conflict_tail_p", "conflict_flag", "review_reason",
     "no_indirect_parentage_evidence", "background_model_id", "calibration_id",
     "route_used", "route_fallback",
     "x_scope", "x_scope_rule_version", "x_search_scanned",
@@ -732,6 +751,10 @@ result_dictionary <- function() {
       "one genotyped parent and no reference sibling, so it can be scored but ",
       "not bound; supply the missing parent or at least one reference sibling."
     ),
+    conflict_expected = "Expected conflict count for the reported trio or an upper bound for a duo.",
+    conflict_tail_p = "Upper-tail diagnostic for the observed conflict count.",
+    conflict_flag = "Whether the conflict count exceeds the marker-specific review threshold.",
+    review_reason = "CONFLICT_EXCESS when the assigned family or leading candidate is flagged for review.",
     top1_family = "Leading candidate family.",
     top1_log_bf = paste0(
       "Conditional log Bayes factor of the leading family against the ",

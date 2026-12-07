@@ -3,9 +3,8 @@
 **Fast sibship reconstruction and parentage assignment from SNP data**
 
 [![License: GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://www.r-project.org/Licenses/GPL-3)
-[![Version](https://img.shields.io/badge/version-0.8.0-blue.svg)](https://github.com/luansheng/sibswift/releases/tag/v0.8.0)
+[![Version](https://img.shields.io/badge/version-0.9.0-blue.svg)](https://github.com/luansheng/sibswift)
 [![Docs](https://img.shields.io/badge/docs-online-brightgreen.svg)](https://luansheng.github.io/sibswift/)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24823961.svg)](https://doi.org/10.5281/zenodo.24823961)
 
 ## Overview
 
@@ -86,33 +85,26 @@ SNP-genotyped cohorts.
 Selected results from internal development and validation benchmarks are
 summarized below.
 
-| Workflow | Individuals | SNPs | Runtime |
-|---|---:|---:|---:|
-| Family assignment | 2,015 | 1,140 | 102.1 s |
-| Sibship reconstruction | 3,000 | 1,000 | 40.8 s |
-| Sibship reconstruction | 5,000 | 200 | 36.8 s |
-| Sibship reconstruction | 9,999 | 1,000 | 7.8 min |
-| Sibship reconstruction | 9,999 | 2,000 | 13.5 min |
+| Workflow | Individuals | SNPs | Package version | Assumed error | Runtime |
+|---|---:|---:|---|---:|---:|
+| Family assignment, G07 | 2,015 | 1,140 | 0.8.0.9000 | 1% | 111.2 s |
+| Sibship reconstruction, SCALE-001 | 9,999 | 1,000 | 0.8.0.9000 | 1% | 208.6 s |
+| Sibship reconstruction | 3,000 | 1,000 | Before 0.8.0 | 0.1% | 40.8 s |
+| Sibship reconstruction | 5,000 | 200 | Before 0.8.0 | 0.1% | 36.8 s |
+| Sibship reconstruction, SCALE-001 | 9,999 | 2,000 | 0.8.0.9000 | 1% | 344.1 s |
 
-The family assignment benchmark included 1,810 test individuals, 65 registered
-families, and 135 candidate parents; its runtime includes the reference check.
-The runs span different hardware configurations and development stages.
+The G07 run included the reference check and assigned 1,806 of 1,810 test
+individuals to their registered families. Both current SCALE-001 runs
+recovered all 300 full-sib families and all 161,667 true full-sib pairs, with
+no false-positive or false-negative full-sib calls.
 
-In the SCALE-001 reconstruction benchmark, sibswift recovered all 300 full-sib
-families and all 161,667 true full-sib pairs among 9,999 individuals, with no
-false-positive or false-negative full-sib calls.
-
-Peak proportional set size (PSS) across the 9,999-individual reconstruction runs
-ranged from 3.8 to 5.2 GiB.
-
-These results describe specific benchmark datasets and computational
-configurations. For benchmark details, runtime measurements, memory
-requirements, and parallel computing, see [Performance and Reuse](https://luansheng.github.io/sibswift/articles/performance-and-reuse.html)
-and its [source documentation](https://github.com/luansheng/sibswift/blob/main/vignettes/performance-and-reuse.Rmd#L328-L395).
+The runs used different hardware and software configurations. For details,
+see [Performance and Reuse](https://luansheng.github.io/sibswift/articles/performance-and-reuse.html)
+and the [assignment benchmark source](https://github.com/luansheng/sibswift/blob/main/vignettes/performance-and-reuse.Rmd#a-larger-measured-example).
 
 ## Installation
 
-sibswift 0.8.0 is available from GitHub. It is not on CRAN.
+Install the development version of sibswift from GitHub.
 
 ```r
 # install.packages("pak")  # once
@@ -199,7 +191,7 @@ pairs <- discover_parent_pairs(
 table(pairs$discovery$discovery_status)
 ```
 
-Here 37 pairs are `CANDIDATE` and 7 are `UNCERTAIN`.
+Here 40 pairs are `CANDIDATE` and 4 are `UNCERTAIN`.
 
 ### 3. Reconstruct sibships without parents
 
@@ -311,10 +303,12 @@ and output definitions.
 If you use sibswift in published work, cite the package:
 
 Luan, S. (2026). *sibswift: Fast sibship reconstruction and parentage assignment
-from SNP data* (Version 0.8.0). Zenodo.
-<https://doi.org/10.5281/zenodo.24823961>
+from SNP data* (R package version 0.8.0).
+<https://github.com/luansheng/sibswift>
 
-`citation("sibswift")` returns the citation for the installed version.
+Archived release 0.8.0 is preserved on Zenodo at
+<https://doi.org/10.5281/zenodo.24823961>. `citation("sibswift")` returns the
+citation for the installed version.
 
 ## Support and License
 

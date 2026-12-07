@@ -75,7 +75,9 @@
     top1_family = character(), top1_log_bf = numeric(), top1_score = numeric(),
     top2_family = character(), top2_log_bf = numeric(), top2_score = numeric(),
     family_gap_log_score = numeric(), parent_evidence_count = integer(),
-    ref_sib_evidence_count = integer(), stringsAsFactors = FALSE
+    ref_sib_evidence_count = integer(), conflict_expected = numeric(),
+    conflict_tail_p = numeric(), conflict_flag = logical(),
+    review_reason = character(), stringsAsFactors = FALSE
   )
   structure(list(
     schema_version = 1L,

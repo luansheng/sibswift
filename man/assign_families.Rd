@@ -124,10 +124,17 @@ affects the relationship rejection rule.
 \item \code{tau_resolution_bf}: minimum gap for resolving a shared-parent
 ambiguity. Default \code{NULL}, which uses \code{tau_relation_bf}. It affects the
 shared-parent rejection annotation.
-\item \code{max_conflict}: maximum Mendelian conflict rate for a registered family.
-Default \code{0.1}. It affects rejection. For candidate-cross competition,
-omitting it derives a separate limit from \code{error_rate} and the cohort
-conflict distribution; a supplied value overrides the derived limit.
+\item \code{conflict_action}: \code{"flag"} (default), \code{"reject"} or \code{"off"}.
+The marker-specific upper-tail check in \code{\link[=discover_parent_pairs]{discover_parent_pairs()}}
+applies to the reported candidate cross or registered family with
+observed parents. Registered families and candidate crosses use
+separately estimated diagnostic error rates. \code{"flag"} retains the
+assignment and marks the result for review. \code{"reject"} refuses the
+selected family or candidate cross if its conflict count is excessive.
+\item \code{max_conflict}: optional numeric conflict-rate ceiling in \verb{[0, 1]}
+for both registered families and candidate crosses. The default
+\code{NULL} leaves conflict handling to \code{conflict_action}. A numeric
+ceiling uses fixed rejection and replaces the marker-specific check.
 \item \code{min_effective_markers}: minimum number of non-missing markers with
 family-specific evidence. Default \code{20L}. It affects rejection.
 \item \code{ref_sib_contamination}: per-marker mixture probability that a reference
@@ -152,9 +159,10 @@ rejected test members that the cluster-self-only tier requires.
 \item \code{single_parent_cluster_check}: logical, default \code{TRUE}. It enables the
 one-parent, one-reference-sibling cluster check. It can turn an otherwise
 rejected test into an assignment with an explicit evidence scope.
-\item \code{store_full_matrices}: logical, default \code{FALSE}. \code{TRUE} keeps the full
-new-cross and latent-parent matrix columns. It changes storage, not any
-decision.
+\item \code{store_full_matrices}: logical, default \code{FALSE}. Registered-family
+\code{conflict_matrix} columns are always retained; \code{TRUE} additionally keeps
+the full new-cross and latent-parent matrix columns. It changes storage,
+not any decision.
 }}
 
 \item{backend}{Computation backend. \code{"cpp"} (the default) requires the
@@ -198,7 +206,11 @@ An object of class \code{sibswift_result}, a list containing:
 second candidate, their conditional log Bayes factors and ranking scores,
 \code{family_gap_log_score} (a separation score, not a probability), parent and
 reference-sibling evidence counts, conflict and relationship diagnostics,
-and the assignment decision. \code{assigned_family} is a label, not always a
+and the assignment decision. Every conflict mode includes
+\code{conflict_expected}, \code{conflict_tail_p}, \code{conflict_flag}, and
+\code{review_reason}; unevaluated entries are \code{NA}. A fixed ceiling sets the
+flag from the observed rate without computing a tail probability.
+\code{assigned_family} is a label, not always a
 registered family ID: it can be a registered family ID, a \verb{VIRTUAL:}
 candidate-cross label, a \verb{LATENT:} latent-parent node label, or the
 sentinel \code{REJECT}. \code{REJECT} is not a family ID; read
@@ -230,7 +242,10 @@ the scored family axis.}
 mode_table, background_metadata}{Reference, preflight and diagnostic
 records used by the decision.}
 \item{params}{Model, frequency source, frozen thresholds and actual run
-conditions. It does not duplicate \code{schema_version} or
+conditions (\code{max_conflict} records the fixed ceiling when used;
+\code{conflict_calibration} describes the registered-family check, and
+\code{cross_conflict_calibration} is recorded when candidate crosses are
+evaluated). It does not duplicate \code{schema_version} or
 \code{package_version}.}
 }
 \code{validate_result_object()} checks this structure.

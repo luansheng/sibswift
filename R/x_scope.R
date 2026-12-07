@@ -2187,16 +2187,15 @@
 # family outcome all move with the public rows. A proposal that the gate
 # refused stays visible under `refused_members`, which keeps the stage record
 # without presenting it as a successful assignment.
-.x_scope_reconcile_stages <- function(assignment, cluster_tier, spc_tier,
-                                           refused_ids, refused_family) {
+.assignment_reconcile_stages <- function(assignment, cluster_tier, spc_tier,
+                                         refused_ids, refused_family,
+                                         outcome = "REFUSED_BY_X_SCOPE") {
   if (length(refused_ids) == 0L) {
     return(list(cluster_tier = cluster_tier, spc_tier = spc_tier))
   }
   ids <- as.character(assignment$individual_id)
   status <- as.character(assignment$status)
   row <- match(refused_ids, ids)
-  # A later stage may have assigned the individual again; only an individual
-  # still rejected at publication lost its binding here.
   still <- !is.na(row) & status[row] %in% "REJECT"
   refused_ids <- refused_ids[still]
   refused_family <- refused_family[still]
@@ -2210,15 +2209,16 @@
   }
   list(
     cluster_tier = .x_reconcile_cso(
-      cluster_tier, ids, status, scope, refused_ids
+      cluster_tier, ids, status, scope, refused_ids, outcome
     ),
     spc_tier = .x_reconcile_spc(
-      spc_tier, refused_ids, refused_family
+      spc_tier, refused_ids, refused_family, outcome
     )
   )
 }
 
-.x_reconcile_cso <- function(tier, ids, status, scope, refused_ids) {
+.x_reconcile_cso <- function(tier, ids, status, scope, refused_ids,
+                             outcome = "REFUSED_BY_X_SCOPE") {
   diagnostics <- tier$diagnostics
   if (is.null(diagnostics) || is.null(diagnostics$members) ||
     nrow(diagnostics$members) == 0L) {
@@ -2240,18 +2240,19 @@
   if (nrow(families) > 0L && any(refused)) {
     live <- as.character(diagnostics$members$family_id)
     lost <- as.character(members$family_id[refused])
-    outcome <- as.character(families$outcome)
-    outcome[outcome %in% "ASSIGNED" &
+    family_outcome <- as.character(families$outcome)
+    family_outcome[family_outcome %in% "ASSIGNED" &
       families$family_id %in% lost &
-      !families$family_id %in% live] <- "REFUSED_BY_X_SCOPE"
-    families$outcome <- outcome
+      !families$family_id %in% live] <- outcome
+    families$outcome <- family_outcome
     diagnostics$families <- families
   }
   tier$diagnostics <- diagnostics
   tier
 }
 
-.x_reconcile_spc <- function(tier, refused_ids, refused_family) {
+.x_reconcile_spc <- function(tier, refused_ids, refused_family,
+                             outcome = "REFUSED_BY_X_SCOPE") {
   diagnostics <- tier$diagnostics
   if (is.null(diagnostics) || is.null(diagnostics$families) ||
     nrow(diagnostics$families) == 0L) {
@@ -2266,23 +2267,17 @@
   matched <- match(names(counts), as.character(families$family_id))
   n_refused <- as.integer(counts)
   families$n_kept[matched] <- pmax(families$n_kept[matched] - n_refused, 0L)
-  # The refused rows left the pool as REJECT, so they are counted with the
-  # tier's own demotions; `n_pool` then still equals kept + demoted.
   families$n_demoted[matched] <- families$n_demoted[matched] + n_refused
-  # Both operands must be taken through `matched`: the first is already one
-  # value per refused family, while the full outcome column is longer. Mixing
-  # the two recycles the shorter operand and can point at the wrong family.
   kept_matched <- families$n_kept[matched]
   outcome_matched <- as.character(families$outcome)[matched]
   lost <- kept_matched == 0L & outcome_matched %in% "VERIFIED"
-  families$outcome[matched[lost]] <- "REFUSED_BY_X_SCOPE"
+  families$outcome[matched[lost]] <- outcome
   diagnostics$families <- families
-  # The overall total uses the same definition as the family rows: X-scope
-  # refusals join the tier's own demotions.
   diagnostics$n_demoted <- sum(families$n_demoted)
   diagnostics$refused_members <- data.frame(
     individual_id = refused_ids[in_tier],
     family_id = refused_family[in_tier],
+    outcome = rep(outcome, sum(in_tier)),
     stringsAsFactors = FALSE
   )
   tier$diagnostics <- diagnostics

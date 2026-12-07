@@ -25,8 +25,9 @@
 #' not make an absent parent identifiable. If a candidate is genetically
 #' indistinguishable from the true parent at the observed markers (for example,
 #' an identical on-roster genotype copy), genotype-only inference cannot detect
-#' the substitution; such a pair may still pass as `CANDIDATE`. Verify parent
-#' identity and roster uniqueness with external records.
+#' the substitution. Excess Mendelian conflicts flag the leading candidate
+#' for review by default. Review the genotype calls and pedigree records
+#' before using a flagged candidate as an inferred parent.
 #'
 #' With `parent_role = "dam"` or `"sire"`, the same engine searches single
 #' parents instead of pairs (for example a genotyped dam roster with no
@@ -50,11 +51,10 @@
 #'   minor-allele frequency. Named values are aligned by marker ID; an unnamed
 #'   vector must follow marker column order. An unnamed scalar is broadcast to
 #'   every marker; a named scalar is not broadcast and must name every marker
-#'   or the call errors. If `NULL`, frequencies are estimated only from
-#'   candidate-parent rows; test individuals and other genotype rows are
-#'   excluded. The candidate roster is then an unvalidated and potentially
+#'   or the call errors. For pair discovery with `NULL`, frequencies are
+#'   estimated only from candidate-parent rows. The roster can be an
 #'   unrepresentative frequency reference. Single-parent discovery requires
-#'   supplied frequencies when only one catalog parent has observed calls.
+#'   supplied frequencies from the relevant breeding population.
 #'   After QC, subset by retained marker names.
 #' @param error_rate Scalar or marker-length vector of genotyping error rates in
 #'   `[0, 1]`. Defaults to `0.01` when omitted for both `parent_role = "pair"`
@@ -74,13 +74,20 @@
 #'   likelihood-ratio gap. The alternative set now includes the unsampled
 #'   population background, one-parent-unsampled hypotheses, and
 #'   IBD-marginalized first- and second-degree relative hypotheses.
-#' @param max_conflict Maximum allowable Mendelian conflict rate when enough
-#'   informative markers are available. For parent pairs, `NULL` derives the
-#'   limit from `error_rate` and the distribution of best-pair conflict rates.
-#'   For a single parent, `NULL` checks whether the observed conflict count
-#'   has an upper-tail probability bound below 0.01, using the error rates
-#'   on markers typed in both individuals and assuming independent marker
-#'   errors. A numeric value sets a fixed rate limit.
+#' @param max_conflict Optional numeric conflict-rate ceiling in `[0, 1]`.
+#'   The default `NULL` leaves conflict handling to `conflict_action`.
+#'   A numeric ceiling uses fixed rejection and replaces the marker-specific
+#'   check.
+#' @param conflict_action `"flag"` (default when the ceiling is omitted),
+#'   `"reject"`, or `"off"`. For the leading candidate, the trio check uses a
+#'   Poisson upper tail at 0.001 with the exact per-marker Mendelian conflict
+#'   expectations. The duo check uses the opposite-homozygote error bound
+#'   at 0.01. Both use only markers typed for all members of the comparison.
+#'   The trio error rates can increase for this check if the median observed
+#'   to expected conflict count exceeds one across at least 20 candidates
+#'   that pass the other evidence checks. The likelihood uses the supplied
+#'   `error_rate`. Tail probabilities assume independent markers.
+#'   `"reject"` makes a flagged candidate `UNCERTAIN`. `"off"` skips the check.
 #' @param min_effective_markers Minimum number of informative markers required
 #'   for a clean candidate.
 #' @param backend Computation backend. `"cpp"` (the default) requires the
@@ -120,7 +127,9 @@
 #'   a full sib of the test individual. They are evaluated for every retained
 #'   candidate. The conflict check uses parent-offspring opposite homozygotes.
 #'   With fewer informative markers, a correct parent is more often left
-#'   `UNCERTAIN`. Use [reconstruct_sibships()] to distinguish full sibs from
+#'   `UNCERTAIN`. Single-parent discovery requires `population_af` from the
+#'   relevant breeding population. Aim for at least 500 informative markers.
+#'   Use [reconstruct_sibships()] to distinguish full sibs from
 #'   half sibs sharing the candidate parent.
 #' @return An object of class `sibswift_parent_pair_discovery`, containing:
 #'   \describe{
@@ -128,10 +137,11 @@
 #'     \item{package_version}{Package version that produced the result.}
 #'     \item{discovery}{One row per test individual, with `candidate_id`,
 #'       `sire_id`, `dam_id`, `discovery_status`, evidence gaps, conflict and
-#'       marker diagnostics, and descriptive cohort support. `CANDIDATE` means
-#'       every evidence check passed. `UNCERTAIN` retains the leading pair, when
-#'       available, but reports the failed checks in `reject_reason`. Neither
-#'       status is an assignment or independent confirmation.}
+#'       marker diagnostics, and descriptive cohort support. The conflict check
+#'       returns `conflict_expected` (an upper bound for a duo), `conflict_tail_p`,
+#'       `conflict_flag` and `review_reason`. A flagged `CANDIDATE` retains
+#'       its rank and has `clean_new_mating_candidate = FALSE`; it contributes
+#'       no support. `UNCERTAIN` reports failed checks in `reject_reason`.}
 #'     \item{topk}{A named list of per-individual candidate-pair data frames.}
 #'     \item{candidates}{The complete examined pair catalog and descriptive
 #'       clean-candidate support counts. `candidate_id` is an internal,
@@ -149,9 +159,9 @@
 #'     \item{params}{Input frequencies and their reference metadata, thresholds,
 #'       candidate and block counts, backend, parallel run record, complete
 #'       search status, the searched `parent_role`, and the
-#'       `conflict_calibration` record describing the conflict check. Automatic
-#'       single-parent runs record method `duo_marker_error_tail` and its
-#'       `tail_probability`, with `max_conflict = NULL`.}
+#'       `conflict_calibration` record. The marker-specific check records
+#'       the diagnostic `error_rate_estimated` vector, its scaling factor,
+#'       the number of eligible calibration trios, and both tail thresholds.}
 #'   }
 #' @family assignment
 #' @examples
@@ -198,9 +208,13 @@ discover_parent_pairs <- function(
     n_cores = 1L, store_full_matrices = FALSE,
     cross_multiplicity_correction = c("log_n", "none"),
     cross_block_bytes = NULL,
-    parent_role = c("pair", "dam", "sire")) {
+    parent_role = c("pair", "dam", "sire"), conflict_action = "flag") {
   backend <- match.arg(backend)
   parent_role <- match.arg(parent_role)
+  conflict_policy <- .conflict_policy( # nolint: object_usage_linter. # Defined in cross_competition.R.
+    max_conflict, if (missing(conflict_action)) NULL else conflict_action
+  )
+  max_conflict <- conflict_policy$limit
   single <- !identical(parent_role, "pair")
   # As in assign_families(), every native error in this call names the complete
   # pure-R recipe, including the candidate and H3 component options.
@@ -213,7 +227,6 @@ discover_parent_pairs <- function(
   checkmate::assert_number(tau_known_bf, finite = FALSE)
   checkmate::assert_number(tau_gap_bf, finite = FALSE)
   checkmate::assert_number(tau_relation_bf, finite = FALSE)
-  checkmate::assert_number(max_conflict, lower = 0, upper = 1, null.ok = TRUE)
   checkmate::assert_count(min_effective_markers)
   checkmate::assert_flag(store_full_matrices)
   checkmate::assert_count(n_cores, positive = TRUE)
@@ -245,7 +258,7 @@ discover_parent_pairs <- function(
   .parallel_guard(n_cores_requested, "discover_parent_pairs()")
   n_cores <- .resolve_cores(n_cores_requested)
   .parallel_hint_cores(n_cores)
-  saved_workers <- .parallel_scope_begin(
+  saved_workers <- .parallel_scope_begin( # nolint: object_usage_linter. # parent_role is used below.
     n_cores,
     axis_bound = max(
       length(test_ids),
@@ -305,13 +318,6 @@ discover_parent_pairs <- function(
       cross_competition, genotype, test_ids, error_rate, population_af, backend,
       tau_known_bf, tau_relation_bf, min_effective_markers, max_conflict, n_cores
     )
-    gate <- cross_competition$cross$absolute_gate
-    max_conflict <- gate$max_conflict
-    conflict_calibration <- gate[intersect(c("method", "trio_error_bound", "n_calibration"), names(gate))]
-  }
-  adaptive_duo_conflict <- single && is.null(max_conflict)
-  if (adaptive_duo_conflict) {
-    conflict_calibration <- list(method = "duo_marker_error_tail", tail_probability = 0.01)
   }
 
   predictive <- cross_competition$predictive
@@ -366,22 +372,16 @@ discover_parent_pairs <- function(
     min_effective_markers = min_effective_markers,
     tau_known_bf = tau_known_bf,
     tau_gap_bf = tau_gap_bf,
-    max_conflict = if (adaptive_duo_conflict) 1 else max_conflict,
+    max_conflict = max_conflict,
     backend = backend,
     n_cores = n_cores,
     x_state = x_state
   )
   if (single) {
-    cross_competition <- .cross_add_single_alternatives(
+    cross_competition <- .cross_add_single_alternatives( # nolint: object_usage_linter. # cross_competition.R
       cross_competition, decisions$topk, genotype, population_af, error_rate
     )
     predictive <- cross_competition$predictive
-  }
-  if (adaptive_duo_conflict) {
-    decisions <- .apply_duo_conflict_decision(
-      decisions, cross_competition, genotype, error_rate,
-      min_effective_markers, conflict_calibration$tail_probability
-    )
   }
   decisions <- .apply_relation_decision( # nolint: object_usage_linter.
     decisions = decisions,
@@ -398,6 +398,14 @@ discover_parent_pairs <- function(
     tau_gap_bf = tau_gap_bf,
     min_cohort_support = 2L
   )
+  if (conflict_policy$gof) {
+    cross_final <- .cross_conflict_review( # nolint: object_usage_linter. # Defined in cross_competition.R.
+      cross_final, genotype, population_af, error_rate, min_effective_markers, conflict_policy$action
+    )
+    conflict_calibration <- cross_final$conflict_calibration
+  } else if (conflict_policy$action == "off") {
+    conflict_calibration <- list(method = "off")
+  }
   summary <- .cross_result_summary(
     cross_competition = cross_competition,
     assignment = cross_final$decisions$assignment,
@@ -411,6 +419,7 @@ discover_parent_pairs <- function(
     discovery = .pair_discovery_table(
       assignment = cross_final$decisions$assignment,
       individual = summary$individual,
+      candidate = if (conflict_policy$gof) cross_final$candidate_x_top1 else cross_final$clean_x_top1,
       clean = cross_final$clean_x_top1
     ),
     topk = .pair_topk(
@@ -460,7 +469,8 @@ discover_parent_pairs <- function(
       tau_known_bf = tau_known_bf,
       tau_gap_bf = tau_gap_bf,
       tau_relation_bf = tau_relation_bf,
-      max_conflict = max_conflict,
+      max_conflict = if (conflict_policy$gof || conflict_policy$action == "off") NULL else max_conflict,
+      conflict_action = conflict_policy$action,
       conflict_calibration = conflict_calibration,
       min_effective_markers = as.integer(min_effective_markers),
       error_rate = error_rate,
@@ -539,11 +549,11 @@ discover_parent_pairs <- function(
   )
 }
 
-.pair_discovery_table <- function(assignment, individual, clean) {
+.pair_discovery_table <- function(assignment, individual, candidate, clean) {
   individual_index <- match(assignment$individual_id, individual$individual_id)
   value <- function(column, default) {
     out <- rep(default, nrow(assignment))
-    present <- !is.na(individual_index)
+    present <- !is.na(individual_index) & column %in% names(individual)
     out[present] <- individual[[column]][individual_index[present]]
     out
   }
@@ -552,7 +562,7 @@ discover_parent_pairs <- function(
     candidate_id = assignment$top1_family,
     sire_id = assignment$cross_sire_id,
     dam_id = assignment$cross_dam_id,
-    discovery_status = ifelse(clean, "CANDIDATE", "UNCERTAIN"),
+    discovery_status = ifelse(candidate, "CANDIDATE", "UNCERTAIN"),
     clean_new_mating_candidate = as.logical(clean),
     candidate_reference_class = value("cross_reference_class", NA_character_),
     cross_vs_unknown_log_bf = assignment$cross_vs_unknown_log_bf,
@@ -561,6 +571,10 @@ discover_parent_pairs <- function(
     relation_gap_log_bf = assignment$relation_gap_log_bf,
     top_alternative_relationship = assignment$top_alternative_relationship,
     conflict_rate = value("conflict_rate", NA_real_),
+    conflict_expected = value("conflict_expected", NA_real_),
+    conflict_tail_p = value("conflict_tail_p", NA_real_),
+    conflict_flag = value("conflict_flag", NA),
+    review_reason = value("review_reason", NA_character_),
     effective_marker_count = assignment$effective_marker_count,
     relationship_effective_marker_count =
       assignment$relationship_effective_marker_count,
@@ -630,9 +644,10 @@ print.sibswift_parent_pair_discovery <- function(x, ...) {
 #' @param ... Additional arguments (ignored).
 #' @return A `sibswift_discovery_summary` object. The method itself does not
 #'   write to the console; use [print.sibswift_discovery_summary()] for display.
-#' @details `n_candidate` counts test individuals whose `discovery_status` is
-#'   `CANDIDATE`, and `n_uncertain` counts those with `UNCERTAIN`. Neither count
-#'   is an assignment, pedigree registration or independent confirmation.
+#' @details `n_candidate` counts clean test-individual candidates without a
+#'   conflict review flag, `n_flagged_candidate` counts `CANDIDATE` rows retained
+#'   for review, and `n_uncertain` counts those with `UNCERTAIN`. None of these
+#'   counts is an assignment, pedigree registration or independent confirmation.
 #'   `rejection_counts` covers only `UNCERTAIN` rows and is not mutually
 #'   exclusive: one individual can carry several semicolon-separated reasons.
 #'   The numeric summaries count non-finite values as missing, which matters
@@ -643,6 +658,8 @@ print.sibswift_parent_pair_discovery <- function(x, ...) {
 summary.sibswift_parent_pair_discovery <- function(object, ...) {
   discovery <- object$discovery
   status <- as.character(discovery$discovery_status)
+  clean <- discovery$clean_new_mating_candidate %in% TRUE
+  flagged <- status == "CANDIDATE" & !clean
   uncertain <- status == "UNCERTAIN"
   rejection_counts <- .discovery_rejection_counts(discovery, uncertain)
   structure(list(
@@ -652,7 +669,8 @@ summary.sibswift_parent_pair_discovery <- function(object, ...) {
     parent_role = .discovery_parent_role(object$params),
     search_status = object$params$search_status,
     n_individuals = nrow(discovery),
-    n_candidate = sum(status == "CANDIDATE"),
+    n_candidate = sum(clean),
+    n_flagged_candidate = sum(flagged),
     n_uncertain = sum(uncertain),
     n_examined = as.integer(object$params$n_examined),
     n_pool_sire = as.integer(object$params$n_pool_sire),
@@ -731,8 +749,9 @@ print.sibswift_discovery_summary <- function(x, ...) {
     cli::cli_h1(paste(.brand(), "Parent-Pair Discovery Summary"))
     cli::cli_text(
       paste0(
-        "Individuals: {x$n_individuals}; candidate: {x$n_candidate}; ",
-        "uncertain: {x$n_uncertain}; examined candidate pairs: {x$n_examined}."
+        "Individuals: {x$n_individuals}; clean candidate: {x$n_candidate}; ",
+        "flagged: {x$n_flagged_candidate}; uncertain: {x$n_uncertain}; ",
+        "examined candidate pairs: {x$n_examined}."
       )
     )
     cli::cli_text(
@@ -742,7 +761,7 @@ print.sibswift_discovery_summary <- function(x, ...) {
       )
     )
     cli::cli_text(paste0(
-      "CANDIDATE means every evidence check passed. UNCERTAIN retains the ",
+      "CANDIDATE can carry a conflict review flag. UNCERTAIN retains the ",
       "leading pair when available but reports failed checks. Neither status ",
       "is an assignment, pedigree registration or independent confirmation."
     ))
@@ -750,15 +769,16 @@ print.sibswift_discovery_summary <- function(x, ...) {
     n_pool <- if (identical(role, "sire")) x$n_pool_sire else x$n_pool_dam
     cli::cli_h1(paste(.brand(), "Single-Parent Discovery Summary"))
     cli::cli_text(sprintf(
-      "Individuals: %d; candidate: %d; uncertain: %d; examined candidate %ss: %d.",
-      x$n_individuals, x$n_candidate, x$n_uncertain, role, x$n_examined
+      "Individuals: %d; clean candidate: %d; flagged: %d; uncertain: %d; examined candidate %ss: %d.",
+      x$n_individuals, x$n_candidate, x$n_flagged_candidate,
+      x$n_uncertain, role, x$n_examined
     ))
     cli::cli_text(sprintf(
       "Candidate %ss: %d (the other parent is unsampled); markers: %d; top-k retained per individual: %d.",
       role, n_pool, x$n_markers, x$top_k
     ))
     cli::cli_text(paste0(
-      "CANDIDATE means every evidence check passed. UNCERTAIN retains the ",
+      "CANDIDATE can carry a conflict review flag. UNCERTAIN retains the ",
       "leading candidate when available but reports failed checks. Neither ",
       "status is an assignment, pedigree registration or independent ",
       "confirmation, and neither separates full sibs from half sibs."

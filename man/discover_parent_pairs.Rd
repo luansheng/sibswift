@@ -21,7 +21,8 @@ discover_parent_pairs(
   store_full_matrices = FALSE,
   cross_multiplicity_correction = c("log_n", "none"),
   cross_block_bytes = NULL,
-  parent_role = c("pair", "dam", "sire")
+  parent_role = c("pair", "dam", "sire"),
+  conflict_action = "flag"
 )
 }
 \arguments{
@@ -42,11 +43,10 @@ frequencies (the allele counted by dosage \code{2}), one value per marker, in
 minor-allele frequency. Named values are aligned by marker ID; an unnamed
 vector must follow marker column order. An unnamed scalar is broadcast to
 every marker; a named scalar is not broadcast and must name every marker
-or the call errors. If \code{NULL}, frequencies are estimated only from
-candidate-parent rows; test individuals and other genotype rows are
-excluded. The candidate roster is then an unvalidated and potentially
+or the call errors. For pair discovery with \code{NULL}, frequencies are
+estimated only from candidate-parent rows. The roster can be an
 unrepresentative frequency reference. Single-parent discovery requires
-supplied frequencies when only one catalog parent has observed calls.
+supplied frequencies from the relevant breeding population.
 After QC, subset by retained marker names.}
 
 \item{error_rate}{Scalar or marker-length vector of genotyping error rates in
@@ -72,13 +72,10 @@ likelihood-ratio gap. The alternative set now includes the unsampled
 population background, one-parent-unsampled hypotheses, and
 IBD-marginalized first- and second-degree relative hypotheses.}
 
-\item{max_conflict}{Maximum allowable Mendelian conflict rate when enough
-informative markers are available. For parent pairs, \code{NULL} derives the
-limit from \code{error_rate} and the distribution of best-pair conflict rates.
-For a single parent, \code{NULL} checks whether the observed conflict count
-has an upper-tail probability bound below 0.01, using the error rates
-on markers typed in both individuals and assuming independent marker
-errors. A numeric value sets a fixed rate limit.}
+\item{max_conflict}{Optional numeric conflict-rate ceiling in \verb{[0, 1]}.
+The default \code{NULL} leaves conflict handling to \code{conflict_action}.
+A numeric ceiling uses fixed rejection and replaces the marker-specific
+check.}
 
 \item{min_effective_markers}{Minimum number of informative markers required
 for a clean candidate.}
@@ -124,8 +121,21 @@ alternatives are a first- or second-degree relative of the true parent and
 a full sib of the test individual. They are evaluated for every retained
 candidate. The conflict check uses parent-offspring opposite homozygotes.
 With fewer informative markers, a correct parent is more often left
-\code{UNCERTAIN}. Use \code{\link[=reconstruct_sibships]{reconstruct_sibships()}} to distinguish full sibs from
+\code{UNCERTAIN}. Single-parent discovery requires \code{population_af} from the
+relevant breeding population. Aim for at least 500 informative markers.
+Use \code{\link[=reconstruct_sibships]{reconstruct_sibships()}} to distinguish full sibs from
 half sibs sharing the candidate parent.}
+
+\item{conflict_action}{\code{"flag"} (default when the ceiling is omitted),
+\code{"reject"}, or \code{"off"}. For the leading candidate, the trio check uses a
+Poisson upper tail at 0.001 with the exact per-marker Mendelian conflict
+expectations. The duo check uses the opposite-homozygote error bound
+at 0.01. Both use only markers typed for all members of the comparison.
+The trio error rates can increase for this check if the median observed
+to expected conflict count exceeds one across at least 20 candidates
+that pass the other evidence checks. The likelihood uses the supplied
+\code{error_rate}. Tail probabilities assume independent markers.
+\code{"reject"} makes a flagged candidate \code{UNCERTAIN}. \code{"off"} skips the check.}
 }
 \value{
 An object of class \code{sibswift_parent_pair_discovery}, containing:
@@ -134,10 +144,11 @@ An object of class \code{sibswift_parent_pair_discovery}, containing:
 \item{package_version}{Package version that produced the result.}
 \item{discovery}{One row per test individual, with \code{candidate_id},
 \code{sire_id}, \code{dam_id}, \code{discovery_status}, evidence gaps, conflict and
-marker diagnostics, and descriptive cohort support. \code{CANDIDATE} means
-every evidence check passed. \code{UNCERTAIN} retains the leading pair, when
-available, but reports the failed checks in \code{reject_reason}. Neither
-status is an assignment or independent confirmation.}
+marker diagnostics, and descriptive cohort support. The conflict check
+returns \code{conflict_expected} (an upper bound for a duo), \code{conflict_tail_p},
+\code{conflict_flag} and \code{review_reason}. A flagged \code{CANDIDATE} retains
+its rank and has \code{clean_new_mating_candidate = FALSE}; it contributes
+no support. \code{UNCERTAIN} reports failed checks in \code{reject_reason}.}
 \item{topk}{A named list of per-individual candidate-pair data frames.}
 \item{candidates}{The complete examined pair catalog and descriptive
 clean-candidate support counts. \code{candidate_id} is an internal,
@@ -155,9 +166,9 @@ only when full matrices are requested.}
 \item{params}{Input frequencies and their reference metadata, thresholds,
 candidate and block counts, backend, parallel run record, complete
 search status, the searched \code{parent_role}, and the
-\code{conflict_calibration} record describing the conflict check. Automatic
-single-parent runs record method \code{duo_marker_error_tail} and its
-\code{tail_probability}, with \code{max_conflict = NULL}.}
+\code{conflict_calibration} record. The marker-specific check records
+the diagnostic \code{error_rate_estimated} vector, its scaling factor,
+the number of eligible calibration trios, and both tail thresholds.}
 }
 }
 \description{
@@ -187,8 +198,9 @@ when the true parent is absent and a close relative is present, but it does
 not make an absent parent identifiable. If a candidate is genetically
 indistinguishable from the true parent at the observed markers (for example,
 an identical on-roster genotype copy), genotype-only inference cannot detect
-the substitution; such a pair may still pass as \code{CANDIDATE}. Verify parent
-identity and roster uniqueness with external records.
+the substitution. Excess Mendelian conflicts flag the leading candidate
+for review by default. Review the genotype calls and pedigree records
+before using a flagged candidate as an inferred parent.
 
 With \code{parent_role = "dam"} or \code{"sire"}, the same engine searches single
 parents instead of pairs (for example a genotyped dam roster with no

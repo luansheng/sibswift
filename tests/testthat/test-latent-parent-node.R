@@ -91,7 +91,7 @@ testthat::skip_on_cran()
   )
 }
 
-.latent_assign <- function(sim, ..., candidate_parents = sim$catalog,
+.latent_assign <- function(sim, ..., error_rate = 0.05, candidate_parents = sim$catalog,
                            mating_system = NULL, control = list()) {
   control <- utils::modifyList(
     list(
@@ -102,7 +102,7 @@ testthat::skip_on_cran()
   )
   suppressMessages(assign_families(genotype = sim$genotype, parents = sim$parents, ref_sibs = sim$
                      ref_sibs, test_ids = sim$test_ids, candidate_parents = candidate_parents,
-                   population_af = sim$population_af, error_rate = 0.05, mating_system = mating_system,
+                   population_af = sim$population_af, error_rate = error_rate, mating_system = mating_system,
                    backend = "R", ..., control = control))
 }
 
@@ -240,6 +240,38 @@ test_that("true offspring of the provisional pair get a provisional L assignment
   expect_true(all(rows$best_mode == "duo+ref_sib"))
   expect_true(all(rows$top1_log_bf >= result$params$tau_known_bf))
   expect_true(all(is.na(rows$resolution_gap_log_bf)))
+})
+
+test_that("latent assignments review their known parent after final binding", {
+  sim <- .latent_sim(n_markers = 2000L, with_f1 = TRUE)
+  ids <- paste0("T_F0_", 1:3)
+  baseline <- .latent_assign(sim, error_rate = 0.01)
+  rows <- baseline$assignment[match(ids, baseline$assignment$individual_id), ]
+  expect_true(all(rows$assigned_node_type == "latent_parent"))
+  homozygous <- which(sim$genotype["D_TRUE", ] %in% c(0, 2))[seq_len(60L)]
+  for (id in ids) {
+    sim$genotype[id, homozygous] <- 2 - sim$genotype["D_TRUE", homozygous]
+  }
+  parents <- list()
+  latent_competition <- list(nodes = baseline$latent_parent_nodes)
+  review <- function(action) {
+    .registered_conflict_review(
+      baseline$assignment, sim$genotype, parents, sim$population_af, 0.01,
+      20L, action, latent_competition = latent_competition
+    )$assignment
+  }
+
+  flagged <- review("flag")
+  rows <- flagged[match(ids, flagged$individual_id), ]
+  expect_true(all(rows$status == "ASSIGNED"))
+  expect_true(all(rows$conflict_flag))
+  expect_true(all(rows$review_reason == "CONFLICT_EXCESS"))
+  expect_true(all(is.finite(rows$conflict_tail_p)))
+
+  strict <- review("reject")
+  rows <- strict[match(ids, strict$individual_id), ]
+  expect_true(all(rows$status == "REJECT"))
+  expect_true(all(grepl("conflict_too_high;", rows$reject_reason, fixed = TRUE)))
 })
 
 test_that("an L node indistinguishable from a shared-dam 1P family rejects as shared_parent_unresolved", {

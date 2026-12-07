@@ -235,6 +235,233 @@ mendelian_conflict <- function(genotype, parents, test_ids = NULL,
   exp(count - expected - count * log(count / expected))
 }
 
+.empty_conflict_diagnostics <- function(n) {
+  data.frame(
+    conflict_expected = rep(NA_real_, n),
+    conflict_tail_p = rep(NA_real_, n),
+    conflict_flag = rep(NA, n),
+    review_reason = rep(NA_character_, n),
+    stringsAsFactors = FALSE
+  )
+}
+
+.conflict_over_limit <- function(conflict, effective, min_effective_markers,
+                                 max_conflict) {
+  if (is.null(max_conflict)) {
+    return(rep(FALSE, length(conflict)))
+  }
+  over <- effective >= min_effective_markers & is.finite(conflict) &
+    conflict > max_conflict
+  over[is.na(over)] <- FALSE
+  over
+}
+
+.trio_conflict_cache <- new.env(parent = emptyenv())
+
+.trio_conflict_coefficients <- function(population_af) {
+  key <- .contract_hash(population_af)
+  if (identical(.trio_conflict_cache$key, key)) {
+    return(.trio_conflict_cache$coefficients)
+  }
+  transmission <- as.vector(.transmission_array())
+  calls <- as.matrix(expand.grid(sire = 0:2, dam = 0:2, child = 0:2))
+  compatible <- calls[transmission > 0, , drop = FALSE]
+  impossible <- calls[transmission == 0, , drop = FALSE]
+  counts <- t(vapply(seq_len(nrow(compatible)), function(i) {
+    distance <- rowSums(sweep(impossible, 2L, compatible[i, ], "!="))
+    tabulate(distance + 1L, nbins = 4L)[-1L]
+  }, integer(3L)))
+  prior <- .hwe_probs_matrix(population_af)
+  joint <- prior[, compatible[, 1L] + 1L, drop = FALSE] *
+    prior[, compatible[, 2L] + 1L, drop = FALSE]
+  coefficients <- sweep(joint, 2L, transmission[transmission > 0], "*") %*% counts
+  .trio_conflict_cache$key <- key
+  .trio_conflict_cache$coefficients <- coefficients
+  coefficients
+}
+
+.trio_conflict_probability <- function(population_af, error_rate) {
+  if (length(error_rate) == 1L) {
+    error_rate <- rep(error_rate, length(population_af))
+  }
+  checkmate::assert_numeric(
+    error_rate,
+    len = length(population_af),
+    lower = 0,
+    upper = 1,
+    finite = TRUE,
+    any.missing = FALSE
+  )
+  coefficients <- .trio_conflict_coefficients(population_af)
+  terms <- .genotype_emission_terms(error_rate) # nolint: object_usage_linter. # Defined in predictive_likelihood.R.
+  correct <- terms$correct
+  miscoded <- terms$miscoded
+  rowSums(coefficients * cbind(
+    correct^2 * miscoded,
+    correct * miscoded^2,
+    miscoded^3
+  ))
+}
+
+.conflict_row <- function(index, genotype, test_ids, parent_ids, dam_ids, trio,
+                          probability, duo_bound, transmission,
+                          min_effective_markers, observed, effective, fixed) {
+  child <- genotype[test_ids[[index]], ]
+  parent <- genotype[parent_ids[[index]], ]
+  dam <- if (trio[[index]]) genotype[dam_ids[[index]], ] else parent
+  comparable <- which(!is.na(child) & !is.na(parent) & !is.na(dam))
+  available <- if (!is.null(effective) && !is.na(effective[[index]])) {
+    effective[[index]]
+  } else {
+    length(comparable)
+  }
+  out <- list(
+    comparable = comparable,
+    effective = as.integer(available),
+    observed = NA_real_,
+    expected = NA_real_,
+    tail = NA_real_
+  )
+  if (!available || available < min_effective_markers) {
+    return(out)
+  }
+  if (!is.null(observed) && !is.na(observed[[index]])) {
+    out$observed <- observed[[index]]
+  } else if (trio[[index]]) {
+    out$observed <- sum(transmission[cbind(
+      parent[comparable], dam[comparable], child[comparable]
+    ) + 1L] == 0)
+  } else {
+    out$observed <- sum(abs(parent[comparable] - child[comparable]) == 2)
+  }
+  if (fixed) {
+    return(out)
+  }
+  if (trio[[index]]) {
+    out$expected <- sum(probability[comparable])
+  } else {
+    out$expected <- sum(duo_bound[comparable])
+    out$tail <- .duo_conflict_tail(out$observed, duo_bound[comparable])
+  }
+  out
+}
+
+.conflict_fit <- function(genotype, test_ids, sire_ids, dam_ids,
+                          population_af, error_rate, min_effective_markers,
+                          eligible, max_conflict = NULL, observed = NULL,
+                          effective = NULL) {
+  n <- length(test_ids)
+  n_marker <- ncol(genotype)
+  if (length(error_rate) == 1L) {
+    error_rate <- rep(error_rate, n_marker)
+  }
+  checkmate::assert_numeric(
+    error_rate,
+    len = n_marker,
+    lower = 0,
+    upper = 1,
+    finite = TRUE,
+    any.missing = FALSE
+  )
+  checkmate::assert_number(
+    max_conflict,
+    lower = 0,
+    upper = 1,
+    null.ok = TRUE
+  )
+  checkmate::assert_numeric(observed, len = n, null.ok = TRUE)
+  checkmate::assert_numeric(effective, len = n, null.ok = TRUE)
+  estimate <- error_rate
+  error_scale <- 1
+  observed_count <- expected <- tail <- rep(NA_real_, n)
+  effective_count <- rep(NA_integer_, n)
+  comparable_markers <- vector("list", n)
+  parent_typed <- function(ids) {
+    vapply(seq_along(ids), function(i) {
+      !is.na(ids[[i]]) && ids[[i]] %in% rownames(genotype) &&
+        any(!is.na(genotype[ids[[i]], ]))
+    }, logical(1))
+  }
+  sire_typed <- parent_typed(sire_ids)
+  dam_typed <- parent_typed(dam_ids)
+  trio <- sire_typed & dam_typed
+  parent_ids <- ifelse(sire_typed, sire_ids, dam_ids)
+  typed <- sire_typed | dam_typed
+  fixed <- !is.null(max_conflict)
+  probability <- if (!fixed && any(trio)) {
+    .trio_conflict_probability(population_af, error_rate)
+  }
+  transmission <- .transmission_array()
+  duo_bound <- error_rate * (2 - error_rate)
+  for (i in which(typed)) {
+    row <- .conflict_row(
+      i, genotype, test_ids, parent_ids, dam_ids, trio, probability, duo_bound,
+      transmission, min_effective_markers, observed, effective, fixed
+    )
+    comparable_markers[[i]] <- row$comparable
+    effective_count[[i]] <- row$effective
+    observed_count[[i]] <- row$observed
+    expected[[i]] <- row$expected
+    tail[[i]] <- row$tail
+  }
+
+  training <- integer(0)
+  if (fixed) {
+    rate <- observed_count / effective_count
+    flag <- .conflict_over_limit(
+      rate,
+      effective_count,
+      min_effective_markers,
+      max_conflict
+    )
+    flag[is.na(rate)] <- NA
+  } else {
+    training <- which(trio & eligible & is.finite(expected) & expected > 0)
+    if (length(training) >= 20L) {
+      error_scale <- max(1, stats::median(observed_count[training] / expected[training]))
+    }
+    if (error_scale > 1) {
+      estimate <- pmin(1 - .Machine$double.eps, error_rate * error_scale)
+      probability <- .trio_conflict_probability(population_af, estimate)
+      for (i in which(trio & is.finite(expected))) {
+        expected[[i]] <- sum(probability[comparable_markers[[i]]])
+      }
+    }
+    evaluated <- trio & is.finite(expected)
+    tail[evaluated] <- stats::ppois(
+      observed_count[evaluated] - 1,
+      expected[evaluated],
+      lower.tail = FALSE
+    )
+    flag <- tail < ifelse(trio, 0.001, 0.01)
+  }
+  review_reason <- rep(NA_character_, n)
+  review_reason[flag %in% TRUE] <- "CONFLICT_EXCESS"
+  calibration <- if (fixed) {
+    list(
+      method = "fixed_ceiling", max_conflict = max_conflict,
+      error_rate_estimated = error_rate, error_scale = 1,
+      n_calibration = 0L,
+      trio_tail_probability = NA_real_, duo_tail_probability = NA_real_
+    )
+  } else {
+    list(
+      method = "marker_error_tail", error_rate_estimated = estimate,
+      error_scale = error_scale, n_calibration = length(training),
+      trio_tail_probability = 0.001, duo_tail_probability = 0.01
+    )
+  }
+  list(
+    diagnostics = data.frame(
+      conflict_expected = expected, conflict_tail_p = tail, conflict_flag = flag,
+      review_reason = review_reason, stringsAsFactors = FALSE
+    ),
+    calibration = calibration,
+    observed = observed_count,
+    effective = effective_count
+  )
+}
+
 #' Compute allowed offspring genotypes per locus
 #'
 #' @param sire_geno Integer vector of sire dosages (0/1/2/NA).

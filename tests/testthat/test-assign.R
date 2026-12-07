@@ -21,7 +21,7 @@ test_that("assignment control supplies defaults and rejects invalid entries", {
   expect_identical(ctl$tau_gap_bf, log(10))
   expect_identical(ctl$tau_relation_bf, log(10))
   expect_identical(ctl$tau_resolution_bf, log(10))
-  expect_identical(ctl$max_conflict, 0.1)
+  expect_null(ctl$max_conflict)
   expect_identical(ctl$min_effective_markers, 20L)
   expect_identical(ctl$ref_sib_contamination, 0.01)
   expect_identical(ctl$research_candidates, "include")
@@ -31,14 +31,95 @@ test_that("assignment control supplies defaults and rejects invalid entries", {
   expect_identical(ctl$cluster_min_tests, 3L)
   expect_identical(ctl$single_parent_cluster_check, TRUE)
   expect_identical(ctl$store_full_matrices, FALSE)
+  expect_identical(control_fn(list(max_conflict = 0.03))$max_conflict, 0.03)
 
   expect_error(control_fn(list(bogus = 1)), "control")
   expect_error(control_fn(list(1)), "control")
   expect_error(control_fn(list(tau_known_bf = 1, tau_known_bf = 2)), "control")
   expect_error(control_fn(list(tau_known_bf = "x")), "tau_known_bf")
-  expect_error(control_fn(list(max_conflict = 2)), "max_conflict")
   expect_error(control_fn(list(min_effective_markers = -1)), "min_effective_markers")
   expect_error(control_fn(list(error_consistency = "sometimes")), "arg")
+})
+
+test_that("registered-family conflict review requires no candidate roster", {
+  sim <- suppressMessages(simulate_sibship_data(
+    n_families = 1, n_snps = 60, n_offspring_per_family = 4,
+    n_ref_sibs_per_family = 2, n_unknown = 0, seed = 205
+  ))
+  fit <- function(control) {
+    suppressMessages(assign_families(sim$genotype, sim$parents, sim$ref_sibs, control = control))
+  }
+  strict <- fit(list(conflict_action = "reject"))
+  expect_identical(strict$params$conflict_action, "reject")
+  expect_identical(strict$params$conflict_calibration$method, "marker_error_tail")
+  expect_null(strict$params$cross_conflict_calibration)
+  expect_identical(fit(list(max_conflict = NULL)), fit(list()))
+  expect_error(fit(list(max_conflict = "auto")), "max_conflict")
+  expect_error(fit(list(max_conflict = 2)), "max_conflict")
+  expect_error(fit(list(max_conflict = 0.1, conflict_action = "off")), "rejection limit")
+})
+
+test_that("fixed conflict ceilings and off mode cover registered duos", {
+  sim <- suppressMessages(simulate_sibship_data(
+    n_families = 1, n_snps = 800, n_offspring_per_family = 4,
+    n_ref_sibs_per_family = 2, n_unknown = 0, seed = 206,
+    missing_rate = 0, error_rate = 0
+  ))
+  sire <- sim$parents$sire_id[[1L]]
+  dam <- sim$parents$dam_id[[1L]]
+  sim$parents$sire_id <- NA_character_
+  sim$genotype[sire, ] <- NA_real_
+  ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
+  homozygous <- which(sim$genotype[dam, ] %in% c(0, 2))[seq_len(40L)]
+  for (id in ids) {
+    sim$genotype[id, homozygous] <- 2 - sim$genotype[dam, homozygous]
+  }
+
+  strict <- suppressMessages(assign_families(
+    sim$genotype, sim$parents, sim$ref_sibs, test_ids = ids,
+    control = list(max_conflict = 0.001)
+  ))
+  expect_true(all(strict$assignment$status == "REJECT"))
+  expect_true(all(strict$assignment$conflict_flag))
+  expect_true(all(is.na(strict$assignment$conflict_expected)))
+  expect_true(all(is.na(strict$assignment$conflict_tail_p)))
+  expect_identical(strict$params$conflict_mode, "fixed_ceiling")
+  expect_identical(strict$params$conflict_calibration$method, "fixed_ceiling")
+
+  off <- suppressMessages(assign_families(
+    sim$genotype, sim$parents, sim$ref_sibs, test_ids = ids,
+    control = list(conflict_action = "off")
+  ))
+  expect_true(all(is.na(off$assignment$conflict_expected)))
+  expect_true(all(is.na(off$assignment$conflict_tail_p)))
+  expect_true(all(is.na(off$assignment$conflict_flag)))
+  expect_true(all(is.na(off$assignment$review_reason)))
+  expect_identical(validate_result_object(off), off)
+
+  bad <- off
+  bad$assignment$conflict_flag <- as.character(bad$assignment$conflict_flag)
+  expect_error(validate_result_object(bad), "conflict_flag")
+})
+
+test_that("assignment conflict columns have one canonical order", {
+  fields <- c(
+    "conflict_expected", "conflict_tail_p", "conflict_flag", "review_reason"
+  )
+  first <- data.frame(label_evidence_scope = "STATIC", value = 1)
+  first[fields] <- .empty_conflict_diagnostics(1L)
+  second <- data.frame(value = 1)
+  second[fields] <- .empty_conflict_diagnostics(1L)
+  second$label_evidence_scope <- "STATIC"
+  expect_identical(
+    names(.canonical_assign_cols(first)),
+    names(.canonical_assign_cols(second))
+  )
+  merged <- .merge_reject_reason(
+    c("new_mating_candidate;old_reason;", "old_reason;"),
+    "conflict_too_high",
+    remove = "new_mating_candidate"
+  )
+  expect_identical(merged, rep("old_reason;conflict_too_high;", 2L))
 })
 
 test_that("explicit control defaults reproduce the ordinary assignment path", {
@@ -72,7 +153,7 @@ test_that("explicit control defaults reproduce the ordinary assignment path", {
     control = list(
       tau_known_bf = log(100), tau_gap_bf = log(10),
       tau_relation_bf = log(10), tau_resolution_bf = NULL,
-      max_conflict = 0.1, min_effective_markers = 20L,
+      conflict_action = "flag", min_effective_markers = 20L,
       ref_sib_contamination = 0.01, research_candidates = "include",
       cross_multiplicity_correction = "log_n", error_consistency = "summary",
       cluster_self_only = TRUE, cluster_min_tests = 3L,
@@ -354,7 +435,7 @@ test_that("assign_families separates probabilistic evidence from diagnostic reli
   expect_equal(result$assignment$top1_record_log_bf, unname(selected_record))
 })
 
-test_that("assign_families keeps rejection reasons in a stable decision order", {
+test_that("conflict is diagnostic by default and strict rejection remains optional", {
   genotype <- rbind(
     S1 = rep(0, 40),
     D1 = rep(0, 40),
@@ -364,22 +445,36 @@ test_that("assign_families keeps rejection reasons in a stable decision order", 
   storage.mode(genotype) <- "numeric"
   parents <- data.frame(family_id = "F1", sire_id = "S1", dam_id = "D1")
 
-  result <- suppressMessages(assign_families(
+  disabled <- suppressMessages(assign_families(
     genotype,
     parents,
     test_ids = "T1",
     population_af = rep(0.5, ncol(genotype)),
     reference_policy = "none"
   ))
-
   expect_equal(
-    result$assignment$reject_reason,
+    disabled$assignment$reject_reason,
+    "known_vs_unknown_below_threshold;half_sib_like;"
+  )
+  expect_identical(disabled$params$conflict_action, "flag")
+  expect_true(disabled$assignment$conflict_flag)
+
+  strict <- suppressMessages(assign_families(
+    genotype,
+    parents,
+    test_ids = "T1",
+    population_af = rep(0.5, ncol(genotype)),
+    reference_policy = "none",
+    control = list(max_conflict = 0.1)
+  ))
+  expect_equal(
+    strict$assignment$reject_reason,
     paste0(
       "known_vs_unknown_below_threshold;conflict_too_high;",
       "half_sib_like;"
     )
   )
-  expect_identical(result$assignment$top_alternative_relationship, "PHS")
+  expect_identical(strict$assignment$top_alternative_relationship, "PHS")
 })
 
 test_that("candidate_parents must not contain test individuals", {

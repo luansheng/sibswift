@@ -24,9 +24,10 @@ write to the console; use \code{\link[=print.sibswift_discovery_summary]{print.s
 Summary method for sibswift_parent_pair_discovery
 }
 \details{
-\code{n_candidate} counts test individuals whose \code{discovery_status} is
-\code{CANDIDATE}, and \code{n_uncertain} counts those with \code{UNCERTAIN}. Neither count
-is an assignment, pedigree registration or independent confirmation.
+\code{n_candidate} counts clean test-individual candidates without a
+conflict review flag, \code{n_flagged_candidate} counts \code{CANDIDATE} rows retained
+for review, and \code{n_uncertain} counts those with \code{UNCERTAIN}. None of these
+counts is an assignment, pedigree registration or independent confirmation.
 \code{rejection_counts} covers only \code{UNCERTAIN} rows and is not mutually
 exclusive: one individual can carry several semicolon-separated reasons.
 The numeric summaries count non-finite values as missing, which matters

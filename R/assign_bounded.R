@@ -87,7 +87,7 @@
     .finite_row_max(score_mat),
     x_state$finite_max
   )
-  scan <- .cross_posterior_scan(
+  scan <- .cross_posterior_scan( # nolint: object_usage_linter. # Forwarded to the block worker.
     genotype = genotype,
     candidates = cross_competition$candidates,
     test_ids = test_ids,

@@ -1493,8 +1493,12 @@
   )
   reason <- add_reason(
     reason,
-    conflict_effective >= context$min_effective &
-      is.finite(conflict) & conflict > context$max_conflict,
+    .conflict_over_limit( # nolint: object_usage_linter. # Defined in scoring.R.
+      conflict,
+      conflict_effective,
+      context$min_effective,
+      context$max_conflict
+    ),
     "conflict_too_high"
   )
   reason
@@ -1831,4 +1835,107 @@
     }
   }
   NA_integer_
+}
+
+.ensure_conflict_diagnostics <- function(assignment) {
+  diagnostic_names <- names(.empty_conflict_diagnostics(1L)) # nolint: object_usage_linter. # scoring.R
+  missing <- setdiff(diagnostic_names, names(assignment))
+  if (length(missing)) {
+    defaults <- .empty_conflict_diagnostics(nrow(assignment)) # nolint: object_usage_linter. # scoring.R
+    assignment[missing] <- defaults[missing]
+  }
+  assignment
+}
+
+.write_conflict_diagnostics <- function(assignment, diagnostics, rows) {
+  assignment <- .ensure_conflict_diagnostics(assignment)
+  for (field in names(diagnostics)) {
+    assignment[[field]][rows] <- diagnostics[[field]]
+  }
+  assignment
+}
+
+.merge_reject_reason <- function(reason, add, remove = character()) {
+  vapply(reason, function(current) {
+    if (is.na(current)) {
+      current <- ""
+    }
+    tokens <- strsplit(current, ";", fixed = TRUE)[[1L]]
+    tokens <- tokens[nzchar(tokens) & !tokens %in% c(remove, add)]
+    paste0(paste(c(tokens, add), collapse = ";"), ";")
+  }, character(1L), USE.NAMES = FALSE)
+}
+
+.registered_conflict_review <- function(assignment, genotype, parents, population_af,
+                                        error_rate, min_effective_markers, action,
+                                        latent_competition = NULL, max_conflict = NULL,
+                                        conflict_mat = NULL, conflict_effective_mat = NULL) {
+  assignment <- .ensure_conflict_diagnostics(assignment)
+  assigned <- assignment$status == "ASSIGNED"
+  family <- ifelse(assigned, assignment$assigned_family, assignment$top1_family)
+  parent_ids <- function(field) {
+    ids <- vapply(parents, function(parent) {
+      value <- parent[[field]]
+      if (is.null(value)) NA_character_ else as.character(value)[[1L]]
+    }, character(1L))
+    unname(ids[match(family, names(parents))])
+  }
+  sire <- parent_ids("sire_id")
+  dam <- parent_ids("dam_id")
+  latent <- rep(FALSE, nrow(assignment))
+  if (!is.null(latent_competition)) {
+    nodes <- latent_competition$nodes
+    node_index <- match(assignment$top1_family, nodes$node_id)
+    latent <- !is.na(node_index)
+    known_sire <- nodes$known_role[node_index[latent]] == "sire"
+    known_id <- nodes$known_parent_id[node_index[latent]]
+    sire[latent] <- ifelse(known_sire, known_id, NA_character_)
+    dam[latent] <- ifelse(known_sire, NA_character_, known_id)
+  }
+  registered <- !latent & family %in% names(parents)
+  reviewed <- registered | latent
+  observed <- effective <- rep(NA_real_, nrow(assignment))
+  if (!is.null(conflict_mat) && !is.null(conflict_effective_mat) && any(registered)) {
+    row <- match(assignment$individual_id, rownames(conflict_mat))
+    column <- match(family, colnames(conflict_mat))
+    available <- registered & !is.na(row) & !is.na(column)
+    index <- cbind(row[available], column[available])
+    rate <- conflict_mat[index]
+    count <- conflict_effective_mat[index]
+    reusable <- is.finite(rate) & !is.na(count)
+    selected <- which(available)[reusable]
+    observed[selected] <- round(rate[reusable] * count[reusable])
+    effective[selected] <- count[reusable]
+  }
+  fit <- .conflict_fit( # nolint: object_usage_linter. # Defined in scoring.R.
+    genotype, assignment$individual_id, sire, dam, population_af, error_rate,
+    min_effective_markers, assigned, max_conflict = max_conflict,
+    observed = observed, effective = effective
+  )
+  assignment <- .write_conflict_diagnostics(
+    assignment,
+    fit$diagnostics[reviewed, , drop = FALSE],
+    which(reviewed)
+  )
+  clear <- which(assigned & !reviewed)
+  if (length(clear)) {
+    empty <- .empty_conflict_diagnostics(length(clear)) # nolint: object_usage_linter. # scoring.R
+    assignment <- .write_conflict_diagnostics(assignment, empty, clear)
+  }
+  refused <- which(action == "reject" & assigned & fit$diagnostics$conflict_flag %in% TRUE)
+  assignment$status[refused] <- "REJECT"
+  assignment$assigned_family[refused] <- "REJECT"
+  assignment$reject_reason[refused] <- .merge_reject_reason(
+    assignment$reject_reason[refused],
+    "conflict_too_high"
+  )
+  if ("label_evidence_scope" %in% names(assignment)) {
+    assignment$label_evidence_scope[refused] <- NA_character_
+  }
+  list(
+    assignment = assignment,
+    calibration = .record_conflict_fit(fit, "registered families"), # nolint: object_usage_linter. # cross_competition.R
+    refused_ids = assignment$individual_id[refused],
+    refused_family = family[refused]
+  )
 }

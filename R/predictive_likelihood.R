@@ -218,13 +218,25 @@
   )
 }
 
-.genotype_emission <- function(error_rate) {
-  checkmate::assert_number(error_rate, lower = 0, upper = 1, finite = TRUE)
-  if (error_rate >= 1) {
+.genotype_emission_terms <- function(error_rate) {
+  checkmate::assert_numeric(
+    error_rate,
+    lower = 0,
+    upper = 1,
+    finite = TRUE,
+    any.missing = FALSE
+  )
+  if (any(error_rate >= 1)) {
     cli::cli_abort("`error_rate` must be smaller than one.")
   }
-  emission <- matrix(error_rate / 2, nrow = 3L, ncol = 3L)
-  diag(emission) <- 1 - error_rate
+  list(correct = 1 - error_rate, miscoded = error_rate / 2)
+}
+
+.genotype_emission <- function(error_rate) {
+  checkmate::assert_number(error_rate, lower = 0, upper = 1, finite = TRUE)
+  terms <- .genotype_emission_terms(error_rate)
+  emission <- matrix(terms$miscoded, nrow = 3L, ncol = 3L)
+  diag(emission) <- terms$correct
   emission
 }
 

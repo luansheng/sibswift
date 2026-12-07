@@ -63,9 +63,9 @@
 #'   They must not be interpreted as observed parents or unrelated founders.
 #'
 #'   Candidate discovery retains every test individual only after explicit
-#'   provisional export is enabled. `CANDIDATE` rows retain their typed candidate
-#'   sire and dam; `UNCERTAIN` rows receive missing parents even if a leading
-#'   pair remains in the discovery table. `source_group_id` is the computational
+#'   provisional export is enabled. Clean `CANDIDATE` rows retain their typed candidate
+#'   sire and dam. Candidates flagged for review and `UNCERTAIN` rows receive
+#'   missing parents even if a leading pair remains in the discovery table. `source_group_id` is the computational
 #'   `candidate_id`, never a registered family ID.
 #'
 #'   Reference checks export the original maps frozen in `contract`, not the
@@ -165,14 +165,14 @@ as_pedigree.sibswift_parent_pair_discovery <- function(
     cli::cli_abort(c(
       "Candidate parent-pair discovery is not a confirmed pedigree.",
       "i" = paste0(
-        "Set `allow_provisional = TRUE` to export CANDIDATE links explicitly; ",
-        "UNCERTAIN rows will retain missing parents."
+        "Set `allow_provisional = TRUE` to export clean CANDIDATE links explicitly; ",
+        "Rows marked for review and UNCERTAIN rows will retain missing parents."
       )
     ))
   }
   validate_result_object(x)
   discovery <- x$discovery
-  is_candidate <- discovery$discovery_status == "CANDIDATE"
+  is_candidate <- discovery$clean_new_mating_candidate
   parent1_id <- .pedigree_na_if_empty(discovery$sire_id)
   parent2_id <- .pedigree_na_if_empty(discovery$dam_id)
   parent1_id[!is_candidate] <- NA_character_

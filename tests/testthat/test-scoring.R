@@ -160,3 +160,76 @@ test_that("scoring helpers reject missing and duplicate test IDs", {
     "unique|Unique|duplicated"
   )
 })
+
+test_that("marginal trio conflict probability agrees with direct emission enumeration", {
+  transmission <- .transmission_array()
+  p <- c(0, 0.07, 0.3, 0.5, 0.81, 1)
+  error <- c(0.03, 0.001, 0, 0.08, 0.01, 0.02)
+  expected <- vapply(seq_along(p), function(i) {
+    prior <- stats::dbinom(0:2, 2, p[[i]])
+    emission <- .genotype_emission(error[[i]])
+    sum(vapply(which(transmission == 0), function(index) {
+      obs <- arrayInd(index, dim(transmission))
+      joint <- outer(prior * emission[, obs[1]], prior * emission[, obs[2]])
+      sum(vapply(1:3, function(child) {
+        sum(joint * transmission[, , child]) * emission[child, obs[3]]
+      }, numeric(1)))
+    }, numeric(1)))
+  }, numeric(1))
+  expect_equal(.trio_conflict_probability(p, error), expected, tolerance = 1e-14)
+})
+
+test_that("small conflict counts and missing data use the individual marker set", {
+  genotype <- rbind(sire = rep(0, 100), dam = rep(0, 100), child = c(2, rep(0, 98), NA))
+  fit <- .conflict_fit(genotype, "child", "sire", "dam", rep(0.5, 100), rep(0.001, 100), 20L, TRUE)
+  expected <- 99 * .trio_conflict_probability(0.5, 0.001)
+  expect_equal(fit$diagnostics$conflict_expected, expected)
+  expect_equal(fit$diagnostics$conflict_tail_p, -expm1(-expected))
+  expect_false(fit$diagnostics$conflict_flag)
+  sparse <- .conflict_fit(genotype, "child", "sire", "dam", rep(0.5, 100), rep(0.001, 100), 100L, TRUE)
+  expect_true(is.na(sparse$diagnostics$conflict_flag))
+})
+
+test_that("conflict review broadcasts scalar error rates", {
+  genotype <- rbind(sire = rep(0, 100), dam = rep(0, 100), child = rep(0, 100))
+  trio <- .conflict_fit(
+    genotype, "child", "sire", "dam", rep(0.5, 100), 0.01, 20L, TRUE
+  )
+  duo <- .conflict_fit(
+    genotype, "child", NA_character_, "dam", rep(0.5, 100), 0.01, 20L, TRUE
+  )
+  expect_true(is.finite(trio$diagnostics$conflict_tail_p))
+  expect_true(is.finite(duo$diagnostics$conflict_tail_p))
+  expect_equal(trio$diagnostics$conflict_expected, 100 * .trio_conflict_probability(0.5, 0.01))
+  expect_equal(duo$diagnostics$conflict_expected, 100 * 0.01 * (2 - 0.01))
+})
+
+test_that("an unobserved parent ID falls back to the other parent's duo evidence", {
+  genotype <- rbind(
+    sire = rep(NA_real_, 100),
+    dam = rep(0, 100),
+    child = c(2, rep(0, 99))
+  )
+  with_id <- .conflict_fit(
+    genotype, "child", "sire", "dam", rep(0.5, 100), 0.01, 20L, TRUE
+  )
+  without_id <- .conflict_fit(
+    genotype, "child", NA_character_, "dam", rep(0.5, 100), 0.01, 20L, TRUE
+  )
+  expect_identical(with_id$diagnostics, without_id$diagnostics)
+  expect_identical(with_id$observed, 1)
+  expect_equal(with_id$diagnostics$conflict_expected, 100 * 0.01 * (2 - 0.01))
+})
+
+test_that("fixed ceilings flag duo conflicts without inventing tail diagnostics", {
+  genotype <- rbind(dam = rep(0, 100), child = c(2, rep(0, 99)))
+  fit <- .conflict_fit(
+    genotype, "child", NA_character_, "dam", rep(0.5, 100), 0.01, 20L,
+    TRUE, max_conflict = 0.001
+  )
+  expect_true(fit$diagnostics$conflict_flag)
+  expect_identical(fit$diagnostics$review_reason, "CONFLICT_EXCESS")
+  expect_true(is.na(fit$diagnostics$conflict_expected))
+  expect_true(is.na(fit$diagnostics$conflict_tail_p))
+  expect_identical(fit$calibration$method, "fixed_ceiling")
+})

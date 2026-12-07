@@ -716,14 +716,14 @@ test_that("a single-parent role requires only that role and keeps the others", {
     roles = rep("SIRE", 10L)
   )
 
-  # Ten usable candidates also trigger the small-reference frequency warning.
-  prepared <- suppressWarnings(
-    .prepare_parent_pair_input(genotype, dams_only, parent_role = "dam")
+  expect_error(
+    .prepare_parent_pair_input(genotype, dams_only, parent_role = "dam"),
+    "Single-parent discovery requires `population_af`",
+    fixed = TRUE
   )
+  prepared <- .prepare_parent_pair_input(genotype, dams_only, population_af = 0.5, parent_role = "dam")
   expect_identical(prepared$candidate_parents$parent_id, paste0("DAM", 1:10))
-  prepared <- suppressWarnings(
-    .prepare_parent_pair_input(genotype, sires_only, parent_role = "sire")
-  )
+  prepared <- .prepare_parent_pair_input(genotype, sires_only, population_af = 0.5, parent_role = "sire")
   expect_identical(prepared$candidate_parents$parent_id, paste0("SIRE", 1:10))
   expect_error(
     .prepare_parent_pair_input(genotype, sires_only, parent_role = "dam"),
@@ -738,16 +738,14 @@ test_that("a single-parent role requires only that role and keeps the others", {
   expect_message(
     prepared <- .prepare_parent_pair_input(
       genotype, candidates,
-      parent_role = "dam"
+      population_af = 0.5, parent_role = "dam"
     ),
     "10 candidate parents outside role DAM are not searched",
     fixed = TRUE
   )
   expect_identical(prepared$candidate_parents$parent_id, candidates$parent_id)
-  expect_identical(
-    prepared$background_metadata$sample_ids,
-    c(paste0("SIRE", 1:10), paste0("DAM", 1:10))
-  )
+  expect_identical(prepared$background_metadata$frequency_source, "user_supplied")
+  expect_identical(prepared$background_metadata$sample_ids, character())
 
   no_dam <- genotype
   no_dam[paste0("DAM", 1:10), ] <- NA_real_

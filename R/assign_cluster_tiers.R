@@ -187,9 +187,9 @@
 }
 
 
-# Keep one canonical public assignment column layout. This only reorders
-# columns: it adds none, drops none, and changes no value. `intersect()` and
-# `setdiff()` preserve the relative order required by the Static contract.
+# Keep one canonical public assignment column layout. Besides normalizing
+# aliases, keep the conflict block next to the other final-binding diagnostics
+# regardless of which search route created it first.
 .canonical_assign_cols <- function(assignment) {
   if (!"family_gap_log_score" %in% names(assignment)) {
     source_name <- intersect(c("confidence", "family_gap_log_bf"), names(assignment))
@@ -200,16 +200,20 @@
     }
   }
   # The published assignment table keeps one evidence name per quantity and
-  # drops the duplicated aliases. Columns that describe a layout or a search
-  # route (cross competition, screened X scan, error consistency) are part of
-  # the result contract and stay in place.
+  # drops the duplicated aliases. Route-specific fields follow the published
+  # dictionary; additional diagnostics retain their relative order afterward.
   dropped <- c(
     "top1_conditional_log_bf", "top2_conditional_log_bf",
     "score", "evidence_score", "confidence", "family_gap_log_bf",
     "known_vs_unknown_llr", "unknown_margin", "parent_support",
     "ref_sib_support", "known_vs_unknown_log_bf"
   )
-  assignment[, setdiff(names(assignment), dropped), drop = FALSE]
+  assignment <- assignment[, setdiff(names(assignment), dropped), drop = FALSE]
+  published <- .assignment_dictionary_columns()
+  assignment[, c(
+    intersect(published, names(assignment)),
+    setdiff(names(assignment), published)
+  ), drop = FALSE]
 }
 
 .canonical_topk_cols <- function(topk) {
@@ -786,8 +790,12 @@
   relation_pass <- !is.na(relation_gap) & is.finite(relation_gap) &
     !is.na(relationship_effective) & relationship_effective >= min_effective_markers &
     abs(relation_gap) > tolerance & relation_gap >= tau_relation_bf
-  conflict_block <- conflict_effective >= min_effective_markers &
-    is.finite(conflict) & conflict > max_conflict
+  conflict_block <- .conflict_over_limit( # nolint: object_usage_linter. # Defined in scoring.R.
+    conflict,
+    conflict_effective,
+    min_effective_markers,
+    max_conflict
+  )
   claim <- known_pass & effective_pass & relation_pass & !conflict_block
   sweep(claim, 2L, ready, `&`)
 }

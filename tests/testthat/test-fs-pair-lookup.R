@@ -72,7 +72,7 @@ test_that("the e = 0.01 default is admitted by native pair scoring", {
   set.seed(34019)
   p <- rep(c(0, 1, .163, .417, .731, .99, .01), length.out = 7L)
   .fs_fused_scope({
-    for (n in c(16L, 17L, 257L)) {
+    for (n in c(16:31, 257L)) {
       codes <- matrix(sample.int(4L, n * 7L, replace = TRUE), n, 7L)
       kern <- .fs_kernels(p, n, .01, .001, 996, codes)
       reference <- .fs_pair_matrices(kern)
@@ -126,11 +126,15 @@ test_that("pair lookup uses the genuine R reference outside the admitted envelop
   .fs_fused_scope(expect_reference(kern, c(24L, 2L, 1L)))
   grid <- kern
   grid$floor_bits <- Inf
-  .fs_fused_scope(expect_reference(grid, reason = "error grid or floor"))
-  .fs_fused_scope(expect_reference(
-    .fs_kernels(kern$p, kern$n, .002, .001, 996, kern$codes),
-    reason = "error grid or floor"
-  ))
+  .fs_fused_scope(expect_reference(grid, reason = "dropout rate or floor"))
+  .fs_fused_scope({
+    route <- .fs_pair_test_route()
+    nondefault <- .fs_kernels(kern$p, kern$n, .002, .001, 996, kern$codes)
+    expect_no_warning(value <- route$score(nondefault))
+    expect_true(.fs_pair_test_exact(.fs_pair_matrices(nondefault), value))
+    expect_identical(route$calls(), 1L)
+    expect_null(.fs_fused_state$fallbacks$pair)
+  })
   expect_reference(kern)
   oversized <- make(1025L)
   oversized$max_individuals <- 1024L

@@ -29,9 +29,9 @@
 #'   `0.01` when omitted.
 #' @param parent_role `"pair"` requires at least one usable `SIRE` and one
 #'   usable `DAM` candidate. `"dam"` or `"sire"` (single-parent discovery,
-#'   design §4.6.8) requires at least one usable candidate of that role only;
-#'   catalog rows of the other role are kept, are not searched, and still
-#'   contribute to estimated frequencies when `population_af = NULL`.
+#'   design §4.6.8) requires at least one usable candidate of that role and
+#'   supplied population frequencies. Catalog rows of the other role stay
+#'   in the roster and are excluded from scoring.
 #' @return A list with `test_ids`, `candidate_parents`, `population_af`,
 #'   `error_rate`, and `background_metadata`. `candidate_parents` is returned
 #'   with character `parent_id` and its original `geno` row order. The metadata contains
@@ -41,10 +41,11 @@
 #'   integer vector named by `marker_ids`.
 #' @details
 #' Candidate parents are a convenience reference, not a validated population
-#' sample. With `population_af = NULL`, only candidate-parent rows with at
-#' least one observed call contribute; test individuals and other genotype rows
-#' are excluded. A warning is issued when fewer than 20 usable candidate parents
-#' contribute.
+#' sample. With `parent_role = "pair"` and `population_af = NULL`, only
+#' candidate-parent rows with at least one observed call contribute; test
+#' individuals and other genotype rows are excluded. A warning is issued when
+#' fewer than 20 usable candidate parents contribute. Single-parent discovery
+#' requires supplied frequencies and does not use this estimation path.
 #'
 #' Catalog parents with no observed calls are listed in
 #' `zero_observation_candidate_ids` and trigger a warning naming up to five of
@@ -169,11 +170,8 @@
 
   if (is.null(population_af)) {
     reference_ids <- candidate_ids[usable]
-    if (!identical(parent_role, "pair") && length(reference_ids) == 1L) {
-      cli::cli_abort(c(
-        "Single-parent discovery requires `population_af` with only one usable parent in the catalog.",
-        "i" = "Supply allele frequencies estimated from an independent population reference."
-      ))
+    if (!identical(parent_role, "pair")) {
+      cli::cli_abort("Single-parent discovery requires `population_af` from the relevant breeding population.")
     }
     reference_geno <- genotype[reference_ids, , drop = FALSE]
     population_af <- .population_af(reference_geno)
@@ -267,17 +265,11 @@
     }
     n_other <- sum(roles != searched)
     if (n_other > 0L) {
-      cli::cli_inform(c(
-        "i" = sprintf(
-          "%d candidate parent%s outside role %s %s not searched.",
-          n_other, if (n_other == 1L) "" else "s", searched,
-          if (n_other == 1L) "is" else "are"
-        ),
-        " " = paste0(
-          "With `population_af = NULL` their calls still contribute to the ",
-          "estimated allele frequencies."
-        )
-      ))
+      cli::cli_inform(c("i" = sprintf(
+        "%d candidate parent%s outside role %s %s not searched.",
+        n_other, if (n_other == 1L) "" else "s", searched,
+        if (n_other == 1L) "is" else "are"
+      )))
     }
   }
   invisible(NULL)

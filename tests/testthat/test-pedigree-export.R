@@ -232,6 +232,25 @@ test_that("candidate discovery requires explicit provisional export", {
   expect_identical(validate_result_object(ped), ped)
 })
 
+test_that("flagged candidates retain source status without exporting parent links", {
+  fit <- .pedigree_discovery_fixture()
+  flagged <- fit$discovery$discovery_status == "CANDIDATE"
+  fit$discovery$clean_new_mating_candidate[flagged] <- FALSE
+  fit$discovery$conflict_flag[flagged] <- TRUE
+  fit$discovery$review_reason[flagged] <- "CONFLICT_EXCESS"
+  selected <- match(fit$discovery$candidate_id, fit$candidates$candidate_id)
+  fit$candidates$n_candidate_support[selected[flagged]] <- 0L
+  fit$candidates$supporting_individual_ids[selected[flagged]] <- list(character(0))
+  fit$discovery$n_candidate_support[flagged] <- 0L
+  fit$discovery$cohort_supported[flagged] <- FALSE
+
+  ped <- as_pedigree(fit, allow_provisional = TRUE)
+  expect_identical(ped$evidence_status, fit$discovery$discovery_status)
+  expect_true(all(is.na(ped$parent1_id[flagged])))
+  expect_true(all(is.na(ped$parent2_id[flagged])))
+  expect_identical(validate_result_object(fit), fit)
+})
+
 test_that("UNCERTAIN discovery retains its source key but not its leading parents", {
   fit <- .pedigree_discovery_fixture()
   fit$discovery$discovery_status[] <- "UNCERTAIN"

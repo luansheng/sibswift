@@ -291,6 +291,15 @@ test_that("SPC reconciliation indexes the outcome through the refused family", {
 
   reversed <- tier
   reversed$diagnostics$families <- tier$diagnostics$families[c(2L, 1L), ]
+  conflict <- .x_reconcile_spc(
+    tier, paste0("T_F2_", 1:4), rep("F2", 4L), "CONFLICT_EXCESS"
+  )
+  expect_identical(
+    conflict$diagnostics$families$outcome[[1L]],
+    "CONFLICT_EXCESS"
+  )
+  expect_true(all(conflict$diagnostics$refused_members$outcome == "CONFLICT_EXCESS"))
+
   out <- .x_reconcile_spc(reversed, paste0("T_F2_", 1:4), rep("F2", 4L))
   expect_identical(
     out$diagnostics$families$outcome,

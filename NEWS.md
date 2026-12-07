@@ -1,3 +1,52 @@
+# Changes in version 0.9.0
+
+## Mendelian conflict review
+
+`discover_parent_pairs()` and `assign_families()` flag excess conflict by default.
+Flagged discovery candidates remain visible as `CANDIDATE` with
+`review_reason = "CONFLICT_EXCESS"`. They contribute no clean support and
+supply no links to the provisional pedigree export. A flagged registered
+assignment retains its family. The marker-specific check uses a trio
+Poisson tail and a conservative duo tail bound. A diagnostic trio error
+estimate can adjust for higher conflict across a batch. The supplied
+`error_rate` continues to control the likelihood model.
+
+Final registered and latent-parent assignments are reviewed against their actual
+observed parents, including duo fallbacks for wholly missing parental calls.
+CSO/SPC rows without a recorded parent carry missing final-binding diagnostics
+rather than a discarded candidate's flag. All conflict modes return the four
+assignment diagnostic columns in a stable order. Numeric ceilings cover duos,
+are recorded as `fixed_ceiling`, and leave tail-only fields missing. Conflict
+refusals are distinct from X-scope refusals and preserve existing reason tokens.
+
+Discovery summaries count only clean candidates in `n_candidate` and report
+`n_flagged_candidate` separately. Reason exports include `CONFLICT_EXCESS`, and
+provisional pedigree output retains source-native `evidence_status` while
+omitting parent links for flagged candidates.
+
+| Conflict policy | Discovery argument or assignment control entry |
+|---|---|
+| Flag for review (default) | `conflict_action = "flag"` |
+| Reject flagged results | `conflict_action = "reject"` |
+| Skip the additional check | `conflict_action = "off"` |
+| Apply a fixed rejection ceiling | Numeric `max_conflict` |
+
+`max_conflict` defaults to `NULL`. To reproduce the exact historical 0.8.0
+thresholds, run that release.
+
+Single-parent discovery now requires `population_af` from the relevant
+breeding population. With sparse markers, an otherwise plausible parent
+can remain uncertain.
+
+## Sibship reconstruction
+
+`reconstruct_sibships()` accepts a scalar `error_rate` and records the
+assumed value. The default remains 0.01. Confirmation evaluates repeated
+settings once. The native pair and split kernels accept every documented error
+rate because they receive precomputed emission tables. Calculations outside the
+remaining native input contract use the corresponding R implementations and
+report the reason.
+
 # Changes in version 0.8.0
 
 ## Breaking changes
@@ -64,6 +113,9 @@
    `reconstruct_sibships()` for that.
 
 # Changes in version 0.7.1
+
+The CRAN submission runs a representative subset of tests within CRAN's
+time and process limits. Local and CI runs retain the full suite.
 
 ## Documentation
 

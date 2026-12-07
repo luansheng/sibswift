@@ -222,7 +222,8 @@ validate_result_object <- function(x) {
     "individual_id", "assigned_family", "status", "reject_reason",
     "top1_family", "top1_log_bf", "top1_score", "top2_family",
     "top2_log_bf", "top2_score", "family_gap_log_score",
-    "parent_evidence_count", "ref_sib_evidence_count"
+    "parent_evidence_count", "ref_sib_evidence_count",
+    "conflict_expected", "conflict_tail_p", "conflict_flag", "review_reason"
   )
   .validate_result_frame(asgn, "assignment", required)
   .validate_no_list_columns(asgn, "assignment")
@@ -239,8 +240,13 @@ validate_result_object <- function(x) {
     top2_score = "numeric",
     family_gap_log_score = "numeric",
     parent_evidence_count = "integer",
-    ref_sib_evidence_count = "integer"
+    ref_sib_evidence_count = "integer",
+    conflict_expected = "numeric",
+    conflict_tail_p = "numeric",
+    conflict_flag = "logical",
+    review_reason = "character"
   ))
+  .validate_conflict_diagnostics(asgn, "assignment")
   if ("assigned_node_type" %in% names(asgn) &&
       !is.character(asgn$assigned_node_type)) {
     .validate_result_abort(
@@ -1019,10 +1025,11 @@ validate_result_object <- function(x) {
     )
   }
   clean <- as.logical(discovery$clean_new_mating_candidate)
-  if (anyNA(clean) || any(clean != (status == "CANDIDATE"))) {
+  flagged <- .validate_discovery_conflict(discovery)
+  if (anyNA(clean) || any(clean != (status == "CANDIDATE" & !flagged))) {
     .validate_result_abort(
       "discovery$clean_new_mating_candidate",
-      "The clean flag must be TRUE exactly for `CANDIDATE` rows and FALSE otherwise."
+      "The clean flag must match CANDIDATE rows without a conflict review flag."
     )
   }
   reason <- as.character(discovery$reject_reason)
@@ -1040,6 +1047,39 @@ validate_result_object <- function(x) {
     )
   }
   discovery
+}
+
+.validate_conflict_diagnostics <- function(frame, component, required = TRUE) {
+  diagnostic_types <- c(
+    conflict_expected = "numeric", conflict_tail_p = "numeric",
+    conflict_flag = "logical", review_reason = "character"
+  )
+  if (!required && !any(names(diagnostic_types) %in% names(frame))) {
+    return(rep(FALSE, nrow(frame)))
+  }
+  .validate_result_frame(frame, component, names(diagnostic_types))
+  .validate_result_column_types(frame, component, diagnostic_types)
+  flag <- frame$conflict_flag
+  reason <- frame$review_reason
+  flagged <- flag %in% TRUE
+  invalid_reason <- !is.na(reason) & reason != "CONFLICT_EXCESS"
+  invalid <- any(flagged != (reason %in% "CONFLICT_EXCESS")) ||
+    any(invalid_reason) ||
+    any(frame$conflict_expected < 0, na.rm = TRUE) ||
+    any(frame$conflict_tail_p < 0 | frame$conflict_tail_p > 1, na.rm = TRUE) ||
+    !identical(is.na(frame$conflict_tail_p), is.na(frame$conflict_expected)) ||
+    any(is.na(flag) & !is.na(frame$conflict_tail_p))
+  if (invalid) {
+    .validate_result_abort(
+      component,
+      "Conflict diagnostics must have matching flags, reasons and valid values."
+    )
+  }
+  flagged
+}
+
+.validate_discovery_conflict <- function(discovery) {
+  .validate_conflict_diagnostics(discovery, "discovery", required = FALSE)
 }
 
 .validate_discovery_candidates <- function(candidates, ids, role = "pair") {
@@ -1256,20 +1296,20 @@ validate_result_object <- function(x) {
   }
   expected <- unname(vapply(candidate_ids, function(id) {
     sum(
-      status == "CANDIDATE" & !is.na(discovery$candidate_id) &
+      discovery$clean_new_mating_candidate & !is.na(discovery$candidate_id) &
         discovery$candidate_id == id
     )
   }, integer(1)))
   if (!identical(as.integer(candidates$n_candidate_support), expected)) {
     .validate_result_abort(
       "candidates$n_candidate_support",
-      "Support counts must match the `CANDIDATE` discovery rows."
+      "Support counts must match the clean discovery rows."
     )
   }
   expected_ids <- lapply(candidate_ids, function(id) {
     as.character(
       discovery$individual_id[
-        status == "CANDIDATE" & !is.na(discovery$candidate_id) &
+        discovery$clean_new_mating_candidate & !is.na(discovery$candidate_id) &
           discovery$candidate_id == id
       ]
     )
@@ -1278,7 +1318,7 @@ validate_result_object <- function(x) {
   if (!identical(actual_ids, expected_ids)) {
     .validate_result_abort(
       "candidates$supporting_individual_ids",
-      "Supporting IDs must match the `CANDIDATE` discovery rows."
+      "Supporting IDs must match the clean discovery rows."
     )
   }
   invisible(NULL)
@@ -1381,6 +1421,10 @@ validate_result_object <- function(x) {
 .discovery_param_conflict <- function(params) {
   max_conflict <- params$max_conflict
   calibration <- params$conflict_calibration
+  if (is.null(max_conflict) && isTRUE(params$conflict_action %in% c("flag", "reject", "off")) &&
+      isTRUE(calibration$method %in% c("marker_error_tail", "off"))) {
+    return(invisible(NULL))
+  }
   if (is.null(max_conflict) && isTRUE(params$parent_role %in% c("sire", "dam")) &&
       is.list(calibration) && identical(calibration$method, "duo_marker_error_tail")) {
     tail <- calibration$tail_probability

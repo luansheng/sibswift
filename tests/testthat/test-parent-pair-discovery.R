@@ -43,14 +43,20 @@ testthat::skip_on_cran()
 }
 
 .parent_pair_call <- function(fixture, test_ids = "O1", ...) {
-  discover_parent_pairs( # nolint: object_usage_linter.
-    genotype = fixture$genotype,
-    candidate_parents = fixture$candidates,
-    test_ids = test_ids,
-    population_af = fixture$population_af,
-    error_rate = 0.01,
-    min_effective_markers = 10L,
-    ...
+  args <- list(...)
+  do.call(
+    discover_parent_pairs, # nolint: object_usage_linter.
+    c(
+      list(
+        genotype = fixture$genotype,
+        candidate_parents = fixture$candidates,
+        test_ids = test_ids,
+        population_af = fixture$population_af,
+        error_rate = 0.01,
+        min_effective_markers = 10L
+      ),
+      args
+    )
   )
 }
 
@@ -106,6 +112,8 @@ test_that("zero-registration discovery returns a clean singleton candidate witho
   expect_null(result$score_matrix)
   expect_equal(result$params$n_examined, 4L)
   expect_equal(result$params$search_status, "COMPLETE")
+  expect_null(result$params$max_conflict)
+  expect_identical(result$params$conflict_calibration$method, "marker_error_tail")
 })
 
 test_that("single-marker discovery keeps marker names and returns normally", {
@@ -284,7 +292,7 @@ test_that("multiplicity correction changes only the corrected pair gap and its d
   expect_equal(accepted$discovery$pair_gap_log_bf, rejected$discovery$pair_gap_log_bf)
 })
 
-test_that("high conflict remains visible and prevents a clean candidate", {
+test_that("conflict is diagnostic by default and a strict ceiling remains optional", {
   sire_dam <- matrix(
     0,
     nrow = 4L,
@@ -308,7 +316,7 @@ test_that("high conflict remains visible and prevents a clean candidate", {
     ),
     genotype = genotype
   )
-  result <- discover_parent_pairs(
+  disabled <- discover_parent_pairs(
     genotype,
     candidates,
     test_ids = "O1",
@@ -317,12 +325,42 @@ test_that("high conflict remains visible and prevents a clean candidate", {
     min_effective_markers = 10L
   )
 
-  expect_equal(result$discovery$sire_id, "S1")
-  expect_equal(result$discovery$dam_id, "D1")
-  expect_equal(result$discovery$discovery_status, "UNCERTAIN")
-  expect_false(result$discovery$clean_new_mating_candidate)
-  expect_gt(result$discovery$conflict_rate, 0.1)
-  expect_match(result$discovery$reject_reason, "conflict_too_high;", fixed = TRUE)
+  expect_equal(disabled$discovery$sire_id, "S1")
+  expect_equal(disabled$discovery$dam_id, "D1")
+  expect_equal(disabled$discovery$discovery_status, "CANDIDATE")
+  expect_true(disabled$discovery$conflict_flag)
+  expect_false(disabled$discovery$clean_new_mating_candidate)
+  expect_gt(disabled$discovery$conflict_rate, 0.1)
+  expect_false(grepl("conflict_too_high", disabled$discovery$reject_reason, fixed = TRUE))
+  expect_null(disabled$params$max_conflict)
+  expect_identical(disabled$params$conflict_calibration$method, "marker_error_tail")
+
+  strict <- discover_parent_pairs(
+    genotype,
+    candidates,
+    test_ids = "O1",
+    population_af = rep(0.5, 100L),
+    error_rate = 0.05,
+    max_conflict = 0.1,
+    min_effective_markers = 10L
+  )
+  expect_equal(strict$discovery$discovery_status, "UNCERTAIN")
+  expect_false(strict$discovery$clean_new_mating_candidate)
+  expect_match(strict$discovery$reject_reason, "conflict_too_high;", fixed = TRUE)
+})
+
+test_that("leaving the fixed ceiling unset uses the default review for pairs and single parents", {
+  fixture <- .parent_pair_fixture()
+  for (role in c("pair", "dam")) {
+    implicit <- suppressMessages(.parent_pair_call(fixture, parent_role = role))
+    explicit <- suppressMessages(.parent_pair_call(fixture, parent_role = role, max_conflict = NULL))
+    expect_identical(explicit, implicit)
+    expect_identical(explicit$params$conflict_action, "flag")
+    expect_identical(explicit$params$conflict_calibration$method, "marker_error_tail")
+  }
+  for (mode in c("auto", "legacy_0.8")) {
+    expect_error(.parent_pair_call(fixture, max_conflict = mode), "max_conflict")
+  }
 })
 
 test_that("an all-missing test row returns uncertainty rather than a fabricated pair", {
@@ -482,7 +520,7 @@ test_that("an off-roster true sire cannot produce a confirmation claim", {
   expect_false(any(result$discovery$discovery_status %in% c("CONFIRMED", "PAIR_ASSIGNED")))
 })
 
-test_that("an off-roster true sire's close relative is not a clean candidate", {
+test_that("a near-duplicate of an off-roster sire is diagnostic by default and rejected under strict caps", {
   fixture <- .parent_pair_fixture(n_markers = 2000L)
   set.seed(114L)
   relative <- fixture$genotype["S1", ]
@@ -501,15 +539,26 @@ test_that("an off-roster true sire's close relative is not a clean candidate", {
     genotype = fixture$genotype
   )
 
-  result <- .parent_pair_call(fixture)
+  # The candidate remains visible for review and cannot contribute clean support.
+  default_res <- .parent_pair_call(fixture)
+  expect_false("S1" %in% default_res$candidates$sire_id)
+  expect_null(default_res$params$max_conflict)
+  expect_identical(default_res$params$conflict_calibration$method, "marker_error_tail")
+  expect_identical(default_res$discovery$discovery_status, "CANDIDATE")
+  expect_false(default_res$discovery$clean_new_mating_candidate)
+  expect_identical(default_res$discovery$review_reason, "CONFLICT_EXCESS")
+  expect_gt(default_res$discovery$conflict_rate, 0.03)
+  expect_false(any(default_res$discovery$discovery_status %in% c("CONFIRMED", "PAIR_ASSIGNED")))
 
-  expect_false("S1" %in% result$candidates$sire_id)
-  expect_false(result$discovery$clean_new_mating_candidate)
-  expect_identical(result$discovery$discovery_status, "UNCERTAIN")
-  expect_match(
-    result$discovery$reject_reason,
-    "relative_parent_like|conflict_too_high|no_parent_pair_passes_absolute_gates"
-  )
+  for (policy in list(list(conflict_action = "reject"), list(max_conflict = 0.01))) {
+    strict_res <- do.call(.parent_pair_call, c(list(fixture), policy))
+    expect_false(strict_res$discovery$clean_new_mating_candidate)
+    expect_identical(strict_res$discovery$discovery_status, "UNCERTAIN")
+    expect_match(
+      strict_res$discovery$reject_reason,
+      "relative_parent_like|conflict_too_high|no_parent_pair_passes_absolute_gates"
+    )
+  }
 })
 
 test_that("a sparse close relative must not bypass the relationship gate", {
@@ -606,9 +655,9 @@ test_that("conflict calibration ignores markers that cannot contribute", {
       }
     )
 
-    expect_equal(
-      fits[[1L]]$params$max_conflict,
-      fits[[2L]]$params$max_conflict
+    expect_identical(
+      fits[[1L]]$params$conflict_calibration$method,
+      "marker_error_tail"
     )
     expect_equal(fits[[1L]]$discovery, fits[[2L]]$discovery)
   }
@@ -698,9 +747,9 @@ test_that("dam-role discovery finds the true dam with the sire unsampled", {
   expect_equal(params$multiplicity_penalty_log_bf, log(2))
   expect_identical(
     params$conflict_calibration$method,
-    "duo_marker_error_tail"
+    "marker_error_tail"
   )
-  expect_identical(params$conflict_calibration$tail_probability, 0.01)
+  expect_identical(params$conflict_calibration$duo_tail_probability, 0.01)
   expect_null(params$max_conflict)
 
   pair <- .parent_pair_call(fixture)
@@ -708,8 +757,49 @@ test_that("dam-role discovery finds the true dam with the sire unsampled", {
   expect_identical(pair$params$model, "parent_pair_discovery_x_v1")
   expect_identical(
     pair$params$conflict_calibration$method,
-    "trio_error_mixture_robust_quantile"
+    "marker_error_tail"
   )
+})
+
+test_that("single-parent discovery flags conflict excess by default", {
+  fixture <- .parent_pair_fixture(n_markers = 1500L)
+  hom_idx <- which(fixture$genotype["D2", ] %in% c(0, 2))[seq_len(14L)]
+  fixture$genotype["O1", hom_idx] <- 2 - fixture$genotype["D2", hom_idx]
+
+  expect_message(
+    default_res <- discover_parent_pairs(
+      fixture$genotype,
+      fixture$candidates,
+      test_ids = "O1",
+      population_af = fixture$population_af,
+      error_rate = 0.002,
+      parent_role = "dam",
+      min_effective_markers = 10L
+    ),
+    "2 candidate parents outside role DAM are not searched",
+    fixed = TRUE
+  )
+  expect_identical(default_res$discovery$discovery_status, "CANDIDATE")
+  expect_false(default_res$discovery$clean_new_mating_candidate)
+  expect_identical(default_res$discovery$review_reason, "CONFLICT_EXCESS")
+  expect_gt(default_res$discovery$conflict_rate, 0.008)
+  expect_null(default_res$params$max_conflict)
+  expect_identical(default_res$params$conflict_calibration$method, "marker_error_tail")
+
+  strict_res <- suppressMessages(discover_parent_pairs(
+    fixture$genotype,
+    fixture$candidates,
+    test_ids = "O1",
+    population_af = fixture$population_af,
+    error_rate = 0.002,
+    parent_role = "dam",
+    conflict_action = "reject",
+    min_effective_markers = 10L
+  ))
+  expect_identical(strict_res$discovery$discovery_status, "UNCERTAIN")
+  expect_false(strict_res$discovery$clean_new_mating_candidate)
+  expect_identical(strict_res$discovery$reject_reason, "conflict_too_high;")
+  expect_identical(strict_res$params$conflict_calibration$method, "marker_error_tail")
 })
 
 test_that("sire-role discovery mirrors the dam role and reports its role", {
@@ -959,15 +1049,16 @@ test_that("a lower-ranked dam cannot replace an uncertain raw leader", {
   }
 })
 
-test_that("a singleton frequency reference requires supplied frequencies", {
+test_that("single-parent discovery requires supplied frequencies", {
   fixture <- .parent_pair_fixture(n_markers = 500L)
-  fixture$candidates <- .single_parent_catalog(fixture$genotype, "D2", "DAM")
   expect_error(
     discover_parent_pairs(
       fixture$genotype, fixture$candidates, test_ids = "O1", parent_role = "dam"
     ),
-    "requires `population_af` with only one usable parent"
+    "Single-parent discovery requires `population_af`",
+    fixed = TRUE
   )
+  fixture$candidates <- .single_parent_catalog(fixture$genotype, "D2", "DAM")
   result <- .parent_pair_call(fixture, parent_role = "dam")
   expect_identical(result$discovery$discovery_status, "CANDIDATE")
   expect_identical(result$discovery$dam_id, "D2")
@@ -989,7 +1080,7 @@ test_that("single-parent conflict limits use each test's comparable markers", {
     discover_parent_pairs(
       genotype, catalog, test_ids = ids, parent_role = "dam",
       population_af = 0.5, error_rate = error_rate,
-      max_conflict = max_conflict, store_full_matrices = full
+      conflict_action = "reject", max_conflict = max_conflict, store_full_matrices = full
     )
   }
   for (full in c(FALSE, TRUE)) {

@@ -102,7 +102,6 @@ fit <- discover_parent_pairs(
   tau_known_bf = log(100),
   tau_gap_bf = log(10),
   tau_relation_bf = log(10),
-  max_conflict = NULL,
   min_effective_markers = 20L,
   backend = "cpp",
   n_cores = 1L,
@@ -154,13 +153,16 @@ required gap between the best and next-best pair. `tau_relation_bf` is the
 required separation from the strongest relationship alternative; that
 alternative now includes the unsampled-population background,
 one-parent-unsampled hypotheses, and IBD-marginalized first- and second-degree
-relative hypotheses. `max_conflict = NULL` derives a conflict limit from
-`error_rate` and the robust cohort distribution of best-pair conflict rates; a
-numeric value overrides the calibration. `min_effective_markers` prevents a
-decision from resting on too few informative markers. These are evidence
-thresholds, not posterior probabilities. The derived conflict limit and its method
-are recorded in `fit$params$max_conflict` and
-`fit$params$conflict_calibration`.
+relative hypotheses. `min_effective_markers` sets the minimum marker support.
+The default `conflict_action = "flag"` records excess incompatibility in the
+leading trio or duo. For trios, the upper-tail calculation uses the sum of
+expected conflict probabilities across jointly typed markers and a 0.001
+threshold. The diagnostic error estimate can increase when the median ratio
+of observed to expected conflict exceeds one in at least 20 qualifying trios.
+The likelihood continues to use the supplied `error_rate`.
+Use `conflict_action = "reject"` for strict filtering with the same tail test.
+A numeric `max_conflict` selects a fixed rejection ceiling. Its default
+`NULL` leaves the decision to `conflict_action`.
 
 `error_rate = 0` requests an error-free likelihood model, not a missing value.
 An observed genotype that is impossible under every candidate then has
@@ -207,7 +209,7 @@ wanted <- c(
   "sire_id", "dam_id", "candidate_id",
   "cross_vs_unknown_log_bf", "pair_gap_log_bf",
   "pair_gap_corrected_log_bf", "relation_gap_log_bf",
-  "conflict_rate", "effective_marker_count",
+  "conflict_rate", "conflict_tail_p", "review_reason", "effective_marker_count",
   "n_candidate_support", "cohort_supported"
 )
 available <- intersect(wanted, names(fit$discovery))
@@ -219,23 +221,27 @@ The columns shown above are part of the public return contract.
 
 ### `CANDIDATE` versus `UNCERTAIN`
 
-`discovery_status = "CANDIDATE"` means the pair passes the evidence checks. It
-does **not** mean the pair is a registered family, and it does not mean the
-pair is confirmed by independent data.
+`discovery_status = "CANDIDATE"` means the pair passes the configured evidence
+checks. It is an unverified computational candidate, **not** a registered
+family and **not** pedigree confirmation from independent data.
 
 `discovery_status = "UNCERTAIN"` means one or more evidence checks failed: the
-evidence may be insufficient, the offspring may conflict with the leading pair,
-or the leading pair may be too close to the relationship alternative. It does
-not mean the function observed that the true parent is absent. An uncertain row
-is a reason to inspect the top-k table and the failed checks, not a reason to
-force the nearest pair into the pedigree.
+evidence may be insufficient, the offspring may conflict with the leading pair
+when a conflict ceiling is active, or the leading pair may be too close to the
+relationship alternative. It does not mean the function observed that the true
+parent is absent. An uncertain row is a reason to inspect the top-k table and
+the failed checks, not a reason to force the nearest pair into the pedigree.
 
-The `clean_new_mating_candidate` flag (the clean flag) is a diagnostic, not a
-second assignment. A clean candidate has no remaining blocking token under the
-configured thresholds. A
-non-clean candidate can still be a useful lead. A zero-gap duplicate or a
-related candidate must not become clean merely because it is the best-scoring
-row.
+A `CANDIDATE` can carry `review_reason = "CONFLICT_EXCESS"` with
+`clean_new_mating_candidate = FALSE`. Inspect `conflict_expected`,
+`conflict_tail_p`, the observed `conflict_rate`, and the pedigree records.
+Only clean candidates contribute to same-pair support or supply links to
+the provisional pedigree export.
+
+Sample QC can help interpret the conflict flag. `assignment_preflight()` reports
+missing calls and heterozygosity by sample and can screen for duplicate
+genotypes. In particular, a mixed sample whose genotype calls shift toward
+heterozygotes can escape the Mendelian conflict check.
 
 ### Top-k and the pair gaps
 
@@ -304,21 +310,23 @@ top-k table and refuses to mark a zero-gap duplicate as clean; it does not
 silently choose one of two indistinguishable parents.
 
 If the true parent is absent from the catalog, the best on-roster pair may
-still receive support from the offspring's other parent. The function now
-compares that pair with one-parent-unsampled and IBD-marginalized relative
-alternatives and applies a calibrated conflict limit, so a close relative of an
-absent parent is normally reported as `UNCERTAIN` rather than a clean
-`CANDIDATE`. Sparse parental coverage does not bypass this check: when one
-parent has only a few observed calls, the alternatives are still evaluated and
-normally remain close to the pair, so the relationship check fails. This is
-still not a proof of absence: if an on-roster candidate is genetically
-indistinguishable from the missing parent at the observed markers (for example,
-an identical genotype copy), genotype-only inference cannot detect the
-substitution, and the pair may still pass as `CANDIDATE`. Verify parent
-identity and roster uniqueness with external records. `UNCERTAIN` means the
-evidence checks failed, not that the function knows the true parent is absent.
-Add the missing parent to the catalog and rerun the discovery, and validate any
-proposed pair independently before drawing a conclusion.
+still receive support from the offspring's other parent. The function compares
+that pair with one-parent-unsampled and IBD-marginalized relative alternatives.
+A close relative can be left `UNCERTAIN` if a relationship alternative is
+too competitive. A pair that clears the evidence checks can still be flagged
+for excess conflicts, for example if the candidate is a near-duplicate of the
+missing parent. Sparse parental
+coverage does not bypass the relationship check: when one parent has only a few
+observed calls, the alternatives are still evaluated and normally remain close
+to the pair, so the relationship check fails. This is still not a proof of
+absence: if an on-roster candidate is genetically indistinguishable from the
+missing parent at the observed markers (for example, an identical genotype
+copy), genotype-only inference cannot detect the substitution, and the pair may
+still pass as `CANDIDATE`. Verify parent identity and roster uniqueness with
+external records. `UNCERTAIN` means the evidence checks failed, not that the
+function knows the true parent is absent. Add the missing parent to the catalog
+and rerun the discovery, and validate any proposed pair independently before
+drawing a conclusion.
 
 ## Single-parent discovery
 
@@ -333,9 +341,8 @@ case) runs the same engine with single parents as the candidates:
 - the candidate hypothesis is "this dam is the offspring's dam and the sire's
   gamete is drawn from `population_af`"; the background is "both gametes are
   drawn from `population_af`";
-- the catalog needs no candidate of the other role. Rows of the other role are
-  kept but not searched, and a message reports how many; with
-  `population_af = NULL` they still contribute to the estimated frequencies.
+- the catalog needs no candidate of the other role. A message reports how many
+  rows of the other role were excluded from the search.
 
 Both layouts scan the complete roster. In a single-parent search, the
 leading parent and the separation from the next parent follow the raw log
@@ -366,14 +373,10 @@ fit_dam <- discover_parent_pairs(
 )
 ```
 
-The unsampled sire's gamete is drawn from `population_af`, so the frequency
-reference matters more here than in the pair search. A roster of a few hundred
-dams that represents the breeding population can serve as its own reference
-with `population_af = NULL`. This toy roster has only three dams, so the
-example passes frequencies from an external reference instead; the six
-simulated parents stand in for it. Supply independent `population_af` when
-only one catalog parent has genotype calls. Its own estimated frequencies
-make the parent and background predictions identical.
+The unsampled sire's gamete is drawn from `population_af`. Single-parent
+discovery requires these frequencies to be supplied from the relevant
+breeding population. In the toy example, the six simulated parents stand in
+for that frequency reference.
 
 ```{r single-parent-table}
 dam_columns <- c(
@@ -445,21 +448,19 @@ of one offspring also cannot tell a dam from the dam's daughter; generation
 order and duplicate samples must be excluded with external records.
 
 The conflict rate is the parent-offspring opposite-homozygote rate (dam `0`
-with offspring `2`, or the reverse) over the markers typed in both. With
-`max_conflict = NULL`, marker error rates give conflict-probability bounds
-`1 - (1 - error_rate)^2`. The check uses a binomial tail when those bounds
-are equal and a conservative upper bound when they vary, assuming
-independent marker errors. An upper tail below 0.01 is flagged as
-`conflict_too_high`. The result records `duo_marker_error_tail` and
-`tail_probability` in `params$conflict_calibration`. A numeric
-`max_conflict` sets a fixed rate limit.
+with offspring `2`, or the reverse) over the markers typed in both.
+Marker error rates give conflict-probability bounds of
+`1 - (1 - error_rate)^2`. The default check uses a binomial tail for equal
+bounds and a conservative upper bound for heterogeneous markers. With
+independent markers, an upper tail below 0.01 is flagged for review.
 
 ### Limits of single-parent discovery
 
 - One parent carries less parentage evidence than a pair. With the same
   markers, a correct dam is more often `UNCERTAIN`, and the full-sib
   alternative costs recall when markers are few or the error rate is high. Add
-  markers rather than lowering thresholds.
+  markers. Aim for at least 500 informative markers. Single-parent discovery
+  requires `population_af` from the relevant breeding population.
 - The search names a dam. It does not infer the sire and does not separate
   full sibs from maternal half sibs among the offspring of one dam;
   `n_candidate_support` counts offspring that share the dam, not full-sib

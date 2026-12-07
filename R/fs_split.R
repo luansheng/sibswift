@@ -52,8 +52,7 @@
 
 .fs_split_kern_valid <- function(kern) {
   all(c(
-    kern$e %in% c(.001, .01), identical(kern$delta, .001),
-    identical(kern$floor_bits, 996),
+    identical(kern$delta, .001), identical(kern$floor_bits, 996),
     is.matrix(kern$lh), typeof(kern$lh) == "double",
     identical(dim(kern$lh), c(as.integer(kern$m), 3L)),
     kern$m >= 1L, kern$m <= .fs_native_max_markers, all(is.finite(kern$lh)), # nolint: object_usage_linter.

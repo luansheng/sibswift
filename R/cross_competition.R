@@ -129,7 +129,7 @@
     ))
   }
   candidates <- if (single) {
-    .reg_single_parent_candidates(
+    .reg_single_parent_candidates( # nolint: object_usage_linter. # Defined in cross_candidates.R.
       pool[pool$role == parent_role, , drop = FALSE],
       parent_role
     )
@@ -347,27 +347,32 @@
   )
 }
 
-.conflict_calibration <- function(error_rate, best_conflict,
-                                             effective, max_conflict = NULL) {
-  if (!is.null(max_conflict)) {
-    return(list(max_conflict = max_conflict, method = "user_supplied"))
+.conflict_policy <- function(max_conflict, action) {
+  checkmate::assert_number(max_conflict, lower = 0, upper = 1, null.ok = TRUE, .var.name = "max_conflict")
+  if (is.null(action)) {
+    action <- if (is.null(max_conflict)) "flag" else "reject"
   }
-  error_bound <- mean(1 - (1 - error_rate)^3)
-  observed <- is.finite(best_conflict) & effective > 0L
-  threshold <- error_bound
-  if (sum(observed) >= 4L) {
-    rates <- best_conflict[observed]
-    empirical <- stats::median(rates) + stats::qnorm(0.99) * stats::mad(rates)
-    n_marker <- max(1L, as.integer(stats::median(effective[observed])))
-    ceiling <- stats::qbinom(0.99, n_marker, error_bound) / n_marker
-    threshold <- min(ceiling, max(error_bound, empirical))
+  action <- match.arg(action, c("flag", "reject", "off"))
+  if (!is.null(max_conflict) && action != "reject") {
+    cli::cli_abort("A numeric `max_conflict` is a rejection limit. Omit it to use `conflict_action` alone.")
   }
   list(
-    max_conflict = threshold,
-    method = "trio_error_mixture_robust_quantile",
-    trio_error_bound = error_bound,
-    n_calibration = sum(observed)
+    action = action,
+    gof = is.null(max_conflict) && action != "off",
+    limit = max_conflict,
+    mode = if (is.null(max_conflict)) "marker_error_tail" else "fixed_ceiling"
   )
+}
+
+.record_conflict_fit <- function(fit, calibration_scope) {
+  calibration <- fit$calibration
+  if (calibration$error_scale > 2) {
+    cli::cli_warn(paste0(
+      "The conflict-based error estimate for ", calibration_scope,
+      " exceeds twice the supplied rate. Review genotyping quality and candidate parentage."
+    ))
+  }
+  calibration
 }
 
 # Relative and one-parent alternatives of one X candidate. A pair keeps the six
@@ -470,7 +475,10 @@
   )
   model <- .relative_parent_model(population_af, error_rate)
   model$parent_role <- competition$parent_role
-  model$offspring_full_sib <- .relative_offspring_table(population_af, error_rate)
+  model$offspring_full_sib <- .relative_offspring_table( # nolint: object_usage_linter. # predictive_relation.R
+    population_af,
+    error_rate
+  )
   chunk_rows <- max(1L, as.integer(2^20 / ncol(genotype)))
 
   for (group in names(row_groups)) {
@@ -502,36 +510,6 @@
     competition$predictive <- predictive
   }
   competition
-}
-
-# The ranked leader's automatic conflict check uses its own comparable markers
-# and the conflict proportion already calculated for its top-k row.
-.apply_duo_conflict_decision <- function(decisions, competition, genotype,
-                                         error_rate, min_effective_markers, tail_probability) {
-  assignment <- decisions$assignment
-  leading <- match(assignment$top1_family, competition$x_ids)
-  parent_ids <- competition$candidates[[paste0(competition$parent_role, "_id")]]
-  error_bound <- error_rate * (2 - error_rate)
-  for (row in which(!is.na(leading))) {
-    conflict <- decisions$topk[[row]]$conflict[[1L]]
-    if (!is.finite(conflict) || conflict == 0) {
-      next
-    }
-    comparable <- !is.na(genotype[assignment$individual_id[[row]], ]) &
-      !is.na(genotype[parent_ids[[leading[[row]]]], ])
-    n_comparable <- sum(comparable)
-    if (n_comparable < min_effective_markers) {
-      next
-    }
-    count <- round(conflict * n_comparable)
-    if (.duo_conflict_tail(count, error_bound[comparable]) < tail_probability) {
-      assignment$reject_reason[[row]] <- paste0(assignment$reject_reason[[row]], "conflict_too_high;")
-      assignment$assigned_family[[row]] <- "REJECT"
-      assignment$status[[row]] <- "REJECT"
-    }
-  }
-  decisions$assignment <- assignment
-  decisions
 }
 
 .cross_gate_absorb <- function(state, index, ids, scored, alternative) {
@@ -590,69 +568,6 @@
     early = FALSE, competition = competition, cross = cross,
     bounded = bounded, state = state
   )
-}
-
-# The leading candidate's conflict count and effective marker count. The
-# registered-family top is the baseline an X candidate has to beat; a
-# candidate that does not is left without a conflict statistic.
-.cross_calibrate_best <- function(competition, cross, bounded, state, test_ids) {
-  best <- if (bounded) {
-    list(
-      conflict = state$slot_conflict[, 1L],
-      effective = state$slot_conflict_effective[, 1L]
-    )
-  } else {
-    index <- cbind(
-      seq_along(test_ids),
-      match(.matrix_top(cross$log_bf)$name, colnames(cross$log_bf))
-    )
-    list(
-      conflict = cross$conflict[index],
-      effective = cross$conflict_effective[index]
-    )
-  }
-  registered_top <- .matrix_top(
-    competition$predictive$log_bf_matrix[
-      , competition$registered_family_ids, drop = FALSE
-    ]
-  )$value
-  x_top <- if (bounded) state$top_value else .matrix_top(cross$log_bf)$value
-  best$conflict[which(is.finite(registered_top) & x_top <= registered_top)] <-
-    NA_real_
-  best
-}
-
-# Calibration may use only markers that can contribute to a best-pair conflict
-# statistic. A conflict count requires an observed genotype in the test
-# individual and in both parents of that test's leading pair. A marker
-# observed only in parents, or only in tests, contributes to no conflict and
-# its error rate must not move the calibrated threshold.
-.cross_calibrate_error_rate <- function(error_rate, genotype, competition,
-                                        cross, bounded, state, best, test_ids) {
-  if (length(error_rate) == 1L) {
-    return(error_rate)
-  }
-  best_index <- if (bounded) {
-    state$slot_candidate[, 1L]
-  } else {
-    match(
-      .matrix_top(cross$log_bf)$name,
-      competition$candidates$proposed_family_id
-    )
-  }
-  marker_observed <- rep(FALSE, ncol(genotype))
-  calibration_rows <- which(is.finite(best$conflict) & best$effective > 0L)
-  for (row in calibration_rows) {
-    index <- best_index[[row]]
-    if (is.na(index)) {
-      next
-    }
-    valid <- !is.na(genotype[test_ids[[row]], ]) &
-      !is.na(genotype[competition$candidates$sire_id[[index]], ]) &
-      !is.na(genotype[competition$candidates$dam_id[[index]], ])
-    marker_observed <- marker_observed | valid
-  }
-  if (any(marker_observed)) error_rate[marker_observed] else error_rate
 }
 
 # Registered-family relation alternatives: the bounded layout stores them on
@@ -727,10 +642,14 @@
                                           tau_known_bf, tau_relation_bf,
                                           min_effective_markers,
                                           calibration) {
+  conflict_block <- .conflict_over_limit( # nolint: object_usage_linter. # Defined in scoring.R.
+    conflict,
+    conflict_effective,
+    min_effective_markers,
+    calibration$max_conflict
+  )
   cheap_pass <- is.finite(scored$log_bf) & scored$log_bf >= tau_known_bf &
-    scored$effective >= min_effective_markers &
-    !(conflict_effective >= min_effective_markers &
-        is.finite(conflict) & conflict > calibration$max_conflict) &
+    scored$effective >= min_effective_markers & !conflict_block &
     scored$relationship_effective >= min_effective_markers
   cheap_pass[is.na(cheap_pass)] <- FALSE
   evaluate <- if (evaluate_all) NULL else cheap_pass
@@ -784,14 +703,9 @@
   cross <- guard$cross
   bounded <- guard$bounded
   state <- guard$state
-  best <- .cross_calibrate_best(
-    competition, cross, bounded, state, test_ids
-  )
-  calibration_error_rate <- .cross_calibrate_error_rate(
-    error_rate, genotype, competition, cross, bounded, state, best, test_ids
-  )
-  calibration <- .conflict_calibration(
-    calibration_error_rate, best$conflict, best$effective, max_conflict
+  calibration <- list(
+    max_conflict = max_conflict,
+    method = if (is.null(max_conflict)) "diagnostic_only" else "fixed_ceiling"
   )
   model <- .relative_parent_model(population_af, error_rate)
   base <- .cross_calibrate_base(
@@ -1198,9 +1112,13 @@
           cross_competition$cross$conflict[index, node]
         }
         tokens <- tokens[tokens != "conflict_too_high"]
-        if (is.finite(conflict) && conflict > gate$max_conflict) {
-          tokens <- unique(c(tokens, "conflict_too_high"))
-        }
+        over_limit <- .conflict_over_limit( # nolint: object_usage_linter. # Defined in scoring.R.
+          conflict,
+          Inf,
+          0,
+          gate$max_conflict
+        )
+        tokens <- unique(c(tokens, "conflict_too_high"[over_limit]))
         if (!is.null(gate$any_pass) && !gate$any_pass[[index]]) {
           tokens <- unique(c(tokens, "no_parent_pair_passes_absolute_gates"))
         }
@@ -1266,6 +1184,39 @@
   list(decisions = decisions, clean_x_top1 = clean_x_top1)
 }
 
+.cross_conflict_review <- function(final, genotype, population_af, error_rate,
+                                   min_effective_markers, action) {
+  assignment <- final$decisions$assignment
+  fit <- .conflict_fit( # nolint: object_usage_linter. # Defined in scoring.R.
+    genotype, assignment$individual_id, assignment$cross_sire_id, assignment$cross_dam_id,
+    population_af, error_rate, min_effective_markers, final$clean_x_top1
+  )
+  final$conflict_calibration <- .record_conflict_fit(fit, "candidate parentage")
+  assignment <- .write_conflict_diagnostics( # nolint: object_usage_linter. # Defined in assign_decisions.R.
+    assignment,
+    fit$diagnostics,
+    seq_len(nrow(assignment))
+  )
+  flagged <- assignment$conflict_flag %in% TRUE
+  if (action == "reject") {
+    assignment$reject_reason[flagged] <- .merge_reject_reason( # nolint: object_usage_linter. # assign_decisions.R
+      assignment$reject_reason[flagged],
+      "conflict_too_high",
+      remove = "new_mating_candidate"
+    )
+  }
+  final$candidate_x_top1 <- final$clean_x_top1 & (action == "flag" | !flagged)
+  final$clean_x_top1 <- final$clean_x_top1 & !flagged
+  support <- table(assignment$top1_family[final$clean_x_top1])
+  assignment$n_candidate_support[flagged] <- 0L
+  assignment$n_candidate_support[final$clean_x_top1] <-
+    as.integer(support[assignment$top1_family[final$clean_x_top1]])
+  has_candidate <- !is.na(assignment$n_candidate_support)
+  assignment$cohort_supported[has_candidate] <- assignment$n_candidate_support[has_candidate] >= 2L
+  final$decisions$assignment <- assignment
+  final
+}
+
 .cross_result_summary <- function(cross_competition, assignment,
                                        clean_x_top1, min_cohort_support) {
   candidates <- cross_competition$candidates
@@ -1284,6 +1235,10 @@
     "n_candidate_support",
     "cohort_supported"
   ), drop = FALSE]
+  diagnostics <- intersect(
+    c("conflict_expected", "conflict_tail_p", "conflict_flag", "review_reason"), names(assignment)
+  )
+  individual[diagnostics] <- assignment[is_x_top1, diagnostics, drop = FALSE]
   names(individual)[names(individual) == "top1_family"] <- "proposed_family_id"
   individual$clean_new_mating_candidate <- clean_x_top1[is_x_top1]
   if (identical(cross_competition$cross$layout, "bounded")) {
@@ -1536,9 +1491,7 @@
   gate <- cross_competition$cross$absolute_gate
   if (!is.null(gate)) {
     result$params$cross_max_conflict <- gate$max_conflict
-    result$params$cross_conflict_calibration <- gate[
-      intersect(c("method", "trio_error_bound", "n_calibration"), names(gate))
-    ]
+    result$params$cross_conflict_calibration <- list(method = gate$method)
   }
   result$params$cross_pool_sire_count <- cross_competition$n_pool_sire
   result$params$cross_pool_dam_count <- cross_competition$n_pool_dam

@@ -211,11 +211,19 @@ write_result_tables <- function(x, directory, overwrite = FALSE) {
 }
 
 .discovery_reason_long <- function(x) {
-  uncertain <- x$discovery$discovery_status == "UNCERTAIN"
-  .reason_long(
-    x$discovery$individual_id[uncertain],
-    x$discovery$reject_reason[uncertain]
+  discovery <- x$discovery
+  uncertain <- discovery$discovery_status == "UNCERTAIN"
+  rejection <- .reason_long(
+    discovery$individual_id[uncertain],
+    discovery$reject_reason[uncertain]
   )
+  flagged <- discovery$discovery_status == "CANDIDATE" &
+    !is.na(discovery$review_reason)
+  review <- .reason_long(
+    discovery$individual_id[flagged],
+    discovery$review_reason[flagged]
+  )
+  rbind(rejection, review)
 }
 
 .reason_long <- function(individual_id, reject_reason) {
@@ -305,13 +313,15 @@ write_result_tables <- function(x, directory, overwrite = FALSE) {
 
 .discovery_run_summary <- function(x) {
   status <- as.character(x$discovery$discovery_status)
+  clean <- x$discovery$clean_new_mating_candidate %in% TRUE
   data.frame(
     schema_version = x$schema_version,
     package_version = x$package_version,
     model = x$params$model,
-    parent_role = .discovery_parent_role(x$params),
+    parent_role = .discovery_parent_role(x$params), # nolint: object_usage_linter. # Defined in parent_pair_discovery.R.
     n_individuals = nrow(x$discovery),
-    n_candidate = sum(status == "CANDIDATE"),
+    n_candidate = sum(clean),
+    n_flagged_candidate = sum(status == "CANDIDATE" & !clean),
     n_uncertain = sum(status == "UNCERTAIN"),
     n_examined = as.integer(x$params$n_examined),
     n_pool_sire = as.integer(x$params$n_pool_sire),

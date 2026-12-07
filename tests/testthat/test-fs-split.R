@@ -102,8 +102,8 @@ test_that("unsupported model and count inputs execute the actual R scorer", {
     original(...)
   }, .package = "sibswift")
   # A family outside the enumerable size range is not a scoring request, so it
-  # stays silent; the other modes are refused by the native input contract and
-  # warn once per scope.
+  # stays silent. Arbitrary error rates also stay native because the kernel
+  # receives precomputed tables. Invalid model and count inputs warn once.
   for (mode in c("small", "large", "unfloored", "error", "counts", "nonfinite")) {
     input <- .fs_split_fixture(if (mode == "small") 3L else if (mode == "large") 17L else 4L)
     if (mode == "unfloored") input$kern$floor_bits <- Inf
@@ -111,7 +111,7 @@ test_that("unsupported model and count inputs execute the actual R scorer", {
     if (mode == "counts") input$cnt1[[1L]][, 1L] <- c(1, 1, 0, 0)
     if (mode == "nonfinite") input$kern$lh[1L, ] <- -Inf
     .fs_fused_scope({
-      if (mode %in% c("small", "large")) {
+      if (mode %in% c("small", "large", "error")) {
         expect_no_warning(value <- do.call(.fs_best_binary_split, input))
         expect_null(.fs_fused_state$fallbacks$split)
       } else {
@@ -125,7 +125,7 @@ test_that("unsupported model and count inputs execute the actual R scorer", {
     })
     expect_true(.fs_split_same(value, do.call(original, input)), info = mode)
   }
-  expect_identical(calls, 10L)
+  expect_identical(calls, 8L)
 })
 
 test_that("split status follows symbol availability and build safety", {

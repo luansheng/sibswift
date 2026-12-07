@@ -610,3 +610,31 @@ test_that("pairs = 'fs_hs' follows the public relation and membership states", {
   expect_identical(nrow(fs_hs$pairs), 0L)
   expect_identical(validate_result_object(fs_hs), fs_hs)
 })
+
+test_that("reconstruction uses the supplied error rate and evaluates distinct confirmation models", {
+  genotype <- .fs_test_genotype()
+  af <- stats::setNames(rep(0.5, ncol(genotype)), colnames(genotype))
+  fit <- function(...) {
+    reconstruct_sibships(genotype, af, "all", list(backend = "R"), FALSE, 1L, ...)
+  }
+  default <- fit()
+  expect_identical(default, fit(error_rate = 0.01))
+  expect_equal(nrow(default$diagnostics$confirmation_models), 6)
+  explicit <- fit(error_rate = 0.03)
+  expect_identical(explicit$params$model$e, 0.03)
+  expect_identical(explicit$params$error_rate, 0.03)
+  expect_identical(explicit$diagnostics$confirmation_models$e[[1L]], 0.03)
+  expect_false(anyDuplicated(explicit$diagnostics$confirmation_models[c("e", "delta", "floor_bits")]) > 0L)
+  for (bad in list(NULL, -0.01, 1, Inf, c(0.01, 0.03))) {
+    expect_error(fit(error_rate = bad), "error_rate")
+  }
+  fs_test_require_reduction()
+  fs_test_require_pair()
+  expect_no_warning(
+    native <- reconstruct_sibships(genotype, af, "all", verbose = FALSE, n_cores = 1L, error_rate = 0.03)
+  )
+  expect_identical(native$params$native_status$components$pair$dispatch, "cpp_fs_pair")
+  expect_identical(native$params$native_status$components$pair$fallback, NA_character_)
+  expect_identical(native$membership, explicit$membership)
+  expect_identical(native$pairs, explicit$pairs)
+})

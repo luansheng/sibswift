@@ -56,7 +56,7 @@ test_that("unified interpretation entries default to 0.01", {
 test_that("simulation and reconstruction keep independent error models", {
   ns <- test_pkg_ns()
   expect_identical(formals(get("simulate_sibship_data", envir = ns))$error_rate, 0.001)
-  expect_false("error_rate" %in% names(formals(get("reconstruct_sibships", envir = ns))))
+  expect_identical(formals(get("reconstruct_sibships", envir = ns))$error_rate, 0.01)
   config <- getFromNamespace(".fs_config", test_pkg_name())()
   expect_identical(config$e, 0.01)
   expect_identical(config$delta, 0.001)

@@ -796,7 +796,7 @@
       candidates[candidate, , drop = FALSE],
       genotype
     )
-    conflict <- .cross_conflict(
+    conflict <- .cross_conflict( # nolint: object_usage_linter. # Defined in scoring.R.
       genotype = genotype,
       parents = parent,
       test_ids = test_ids[rows],

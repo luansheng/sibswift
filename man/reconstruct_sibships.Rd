@@ -13,7 +13,8 @@ reconstruct_sibships(
   pairs = "fs",
   control = list(),
   verbose = TRUE,
-  n_cores = 2L
+  n_cores = 2L,
+  error_rate = 0.01
 )
 
 \method{print}{sibswift_fs_reconstruction}(x, ...)
@@ -68,10 +69,14 @@ duplicate R computation is attempted, including for a working-memory
 refusal or hit-count overflow. The component admission is the same for
 every \code{pairs} mode; even \code{pairs = "none"} requires the reduction, pair and
 split kernels under \code{"cpp"}, because the internal pair-scoring contract is
-unchanged. Admission cannot see the real input size, so the compiled pair
+unchanged. The assumed error rate is used for reconstruction and the
+fitted settings of the confirmation grid. Repeated grid settings are
+evaluated once. Admission cannot see the real input size, so the compiled pair
 and split kernels also enforce an input contract: at most 100000 markers,
-the default error grid and floor, and (pair) an individual count within
-the native layout. A whole-cohort input outside it is not aborted: that
+the default dropout rate and floor, and (pair) an individual count within
+the native layout. The assumed \code{error_rate} may take any documented value
+because the native kernels receive precomputed emission tables. A
+whole-cohort input outside the remaining contract is not aborted: that
 component runs the pure-R reference, which can take orders of magnitude
 longer on large cohorts. The call warns once per component and records
 the reason in \code{params$native_status$components}; this is not a
@@ -129,6 +134,9 @@ Accelerate can crash in a forked child; explicitly requesting it there
 errors before core work. Nested worker requests also error. Each call
 records its own actual maximum.}
 
+\item{error_rate}{Assumed genotyping-error probability, a scalar in
+\verb{[0, 1)} with default \code{0.01}. The same rate applies to every marker.}
+
 \item{x, object}{A \code{sibswift_fs_reconstruction} object.}
 
 \item{...}{Additional arguments, currently unused.}
@@ -168,7 +176,7 @@ accepted FS group. NOT_ASSERTED does not mean unrelated, and UNRESOLVED
 does not mean excluded.}
 \item{diagnostics}{Signed certificates, margins, model validity, description
 lengths, screening, search/closure/relocation counts and stop reasons.}
-\item{params}{Frequencies/source, sample and marker mappings, resolved
+\item{params}{Frequencies/source, the assumed \code{error_rate}, sample and marker mappings, resolved
 controls (\code{exact_max}, \code{split_exact_max}, \code{search}, \code{backend}), model,
 backend, \code{algorithm_version}, \code{hs_support_scope}, \code{n_cores_requested},
 \code{n_cores} and \code{fs_pair_threads}. The first two core fields are the closure
@@ -215,11 +223,13 @@ symbol or unsafe build stops the call with toolchain guidance. The explicit
 }
 \details{
 Assumes HWE founders, Mendelian transmission, independent markers conditional
-on parents, genotype error 0.01, dropout 0.001 and a Stirling/label description
-length with label bound \code{k_max = max(1024, n)}. Missing observations are
-marginalized without imputation. The inherited finite floor (996 bits) and
-seven unfloored error-grid models are retained; the grid spans \code{e} from 0 to
-0.01 and \code{delta} from 0 to 0.01, and the \code{e} upper bound is not widened.
+on parents, the supplied \code{error_rate} (default 0.01), dropout 0.001 and a
+Stirling/label description length with label bound \code{k_max = max(1024, n)}.
+Missing observations are marginalized without imputation. The inherited
+finite floor (996 bits) is retained. The confirmation grid contains the
+supplied error rate, zero error and 0.01 where distinct, crossed with the
+supplied dropout rate, zero dropout and 0.01 where distinct. Repeated models
+are evaluated once, so its size and upper error bound follow the supplied rate.
 Model acceptance requires the
 selected explanation to beat distinct alternatives by at least one bit in
 the default model and remain strictly positive across comparable grid

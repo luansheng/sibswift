@@ -124,6 +124,27 @@ test_that("an unregistered true pair wins as REJECT + new_mating_candidate with 
   )
 })
 
+test_that("a fixed ceiling applies to registered and unregistered pairs", {
+  scenario <- .new_mating_scenario()
+  default <- .new_mating_assign(scenario)
+  strict <- .new_mating_assign(scenario, control = list(max_conflict = 0.01))
+
+  expect_null(default$params$max_conflict)
+  expect_identical(default$params$cross_conflict_calibration$method, "marker_error_tail")
+  expect_identical(strict$params$max_conflict, 0.01)
+  expect_identical(strict$params$cross_max_conflict, 0.01)
+  expect_identical(strict$params$conflict_mode, "fixed_ceiling")
+  expect_identical(strict$params$conflict_calibration$method, "fixed_ceiling")
+  expect_identical(strict$params$cross_conflict_calibration$method, "fixed_ceiling")
+
+  ceiling_one <- .new_mating_assign(scenario, control = list(max_conflict = 1))
+  expect_identical(ceiling_one$params$conflict_mode, "fixed_ceiling")
+  expect_identical(ceiling_one$params$conflict_calibration$method, "fixed_ceiling")
+  expect_false(anyNA(ceiling_one$assignment$conflict_flag[
+    ceiling_one$assignment$individual_id == "T_F1"
+  ]))
+})
+
 test_that("a frozen ref_check built from the same catalog can be co-passed", {
   scenario <- .new_mating_scenario()
   ref_check <- suppressMessages(check_reference_records(
@@ -806,12 +827,8 @@ test_that("X-node alternatives combine registered, unsampled, and relative hypot
   }
 })
 
-test_that("an off-roster X sire's close relative is not a clean candidate", {
-  # This fixture is a 5% random replacement of SX (about 3.3% genotype
-  # difference), i.e. a near-duplicate rather than a biological PO/FS
-  # relative. It is a low-error mechanism fixture: at e = 0.001 the observed
-  # conflict is far outside the model and the candidate is rejected. The
-  # package default e = 0.01 is covered separately below.
+test_that("an off-roster X sire's near-duplicate is flagged by default and rejected under strict caps", {
+  # Replace 5% of the off-roster sire's calls in the candidate roster.
   scenario <- .new_mating_scenario(n_markers = 600L)
   set.seed(114L)
   relative <- scenario$genotype["SX", ]
@@ -830,57 +847,120 @@ test_that("an off-roster X sire's close relative is not a clean candidate", {
     genotype = scenario$genotype
   )
 
-  result <- .new_mating_assign(scenario, error_rate = 0.001)
-  row <- result$assignment[result$assignment$individual_id == "T_CROSS", ]
-
-  expect_identical(row$status, "REJECT")
-  expect_false(grepl("new_mating_candidate", row$reject_reason, fixed = TRUE))
-  expect_match(
-    row$reject_reason,
-    "conflict_too_high|relative_parent_like|no_parent_pair_passes_absolute_gates"
+  default_res <- .new_mating_assign(scenario, error_rate = 0.001)
+  default_row <- default_res$assignment[
+    default_res$assignment$individual_id == "T_CROSS",
+  ]
+  default_cand <- default_res$new_mating_candidates$individual
+  default_cand <- default_cand[
+    default_cand$individual_id == "T_CROSS", ,
+    drop = FALSE
+  ]
+  expect_identical(default_row$status, "REJECT")
+  expect_match(default_row$reject_reason, "new_mating_candidate;", fixed = TRUE)
+  expect_null(default_res$params$max_conflict)
+  expect_identical(
+    default_res$params$cross_conflict_calibration$method,
+    "marker_error_tail"
   )
-  candidate <- result$new_mating_candidates$individual
-  candidate <- candidate[candidate$individual_id == "T_CROSS", ]
-  if (nrow(candidate) > 0L) {
-    expect_false(candidate$clean_new_mating_candidate)
+  expect_equal(nrow(default_cand), 1L)
+  expect_false(isTRUE(default_cand$clean_new_mating_candidate))
+  expect_identical(default_cand$review_reason, "CONFLICT_EXCESS")
+  expect_gt(default_cand$conflict_rate, 0.01)
+
+  for (policy in list(list(conflict_action = "reject"), list(max_conflict = 0.01))) {
+    result <- .new_mating_assign(
+      scenario,
+      error_rate = 0.001,
+      control = policy
+    )
+    row <- result$assignment[result$assignment$individual_id == "T_CROSS", ]
+
+    expect_identical(row$status, "REJECT")
+    expect_false(grepl("new_mating_candidate", row$reject_reason, fixed = TRUE))
+    expect_match(
+      row$reject_reason,
+      "conflict_too_high|relative_parent_like|no_parent_pair_passes_absolute_gates"
+    )
+    candidate <- result$new_mating_candidates$individual
+    candidate <- candidate[candidate$individual_id == "T_CROSS", ]
+    if (nrow(candidate) > 0L) {
+      expect_false(candidate$clean_new_mating_candidate)
+    }
   }
 })
 
-test_that("a near-duplicate sire is compatible with the default 0.01 error model", {
-  # Same near-duplicate fixture under the package default. It is not a
-  # biological PO/FS relative: the 5% random replacement is about 3.3%
-  # genotype difference. Under e = 0.01 the observed duo conflict can fall
-  # inside the model bound, so this test records the limitation rather than
-  # adding a new production rejection rule. Recompute the bound from the
-  # model error rate actually used by the run.
+test_that("strict conflict review checks registered families using their own conflict calibration", {
   scenario <- .new_mating_scenario(n_markers = 600L)
-  set.seed(114L)
-  relative <- scenario$genotype["SX", ]
-  change <- sample.int(length(relative), round(0.05 * length(relative)))
-  relative[change] <- sample(0:2, length(change), replace = TRUE)
-  scenario$genotype <- rbind(scenario$genotype, SX_rel = relative)
+  # The registered offspring has about 6% Mendelian conflicts, below the fixed 0.1 ceiling.
+  hom_both <- which(
+    scenario$genotype["S1", ] == scenario$genotype["D1", ] &
+      scenario$genotype["S1", ] %in% c(0, 2)
+  )[seq_len(36L)]
+  scenario$genotype["T_F1", hom_both] <- 2 - scenario$genotype["S1", hom_both]
 
-  keep <- scenario$candidates$parent_id != "SX"
-  roles <- data.frame(
-    sample_id = c(scenario$candidates$parent_id[keep], "SX_rel"),
-    role = c(scenario$candidates$role[keep], "SIRE"),
-    stringsAsFactors = FALSE
+  fit_default <- .new_mating_assign(scenario)
+  fit_fixed <- .new_mating_assign(scenario, control = list(max_conflict = 0.1))
+  fit_strict <- .new_mating_assign(scenario, control = list(conflict_action = "reject"))
+
+  row_def <- fit_default$assignment[fit_default$assignment$individual_id == "T_F1", ]
+  row_01 <- fit_fixed$assignment[fit_fixed$assignment$individual_id == "T_F1", ]
+  row_strict <- fit_strict$assignment[fit_strict$assignment$individual_id == "T_F1", ]
+  top1_conflict <- fit_default$topk[["T_F1"]]$conflict[[1L]]
+
+  expect_null(fit_strict$params$max_conflict)
+  expect_true(row_def$conflict_flag)
+  expect_identical(fit_strict$params$conflict_calibration$method, "marker_error_tail")
+  expect_lt(top1_conflict, 0.1)
+  expect_identical(row_def$status, "ASSIGNED")
+  expect_identical(row_def$assigned_family, "F1")
+  expect_identical(row_01$status, "ASSIGNED")
+  expect_identical(row_01$assigned_family, "F1")
+  expect_identical(row_strict$status, "REJECT")
+  expect_match(row_strict$reject_reason, "conflict_too_high;", fixed = TRUE)
+})
+
+test_that("strict conflict review works across bounded, screened, vector error, and parallel paths", {
+  scenario <- .new_mating_scenario(n_markers = 200L)
+  bounded <- .new_mating_assign(
+    scenario,
+    control = list(conflict_action = "reject", store_full_matrices = FALSE)
   )
-  scenario$candidates <- .build_candidate_parents(
-    role_table = roles,
-    genotype = scenario$genotype
+  full <- .new_mating_assign(
+    scenario,
+    control = list(conflict_action = "reject", store_full_matrices = TRUE)
+  )
+  expect_null(bounded$params$max_conflict)
+  expect_equal(bounded$params$max_conflict, full$params$max_conflict)
+  expect_equal(bounded$assignment, full$assignment)
+  expect_equal(
+    bounded$new_mating_candidates$individual,
+    full$new_mating_candidates$individual
   )
 
-  result <- .new_mating_assign(scenario)
-  row <- result$assignment[result$assignment$individual_id == "T_CROSS", ]
-  candidate <- result$new_mating_candidates$individual
-  candidate <- candidate[candidate$individual_id == "T_CROSS", , drop = FALSE]
-  expect_identical(row$status, "REJECT")
-  expect_equal(nrow(candidate), 1L)
-  # The production trio conflict threshold, not a test-side duo formula.
-  expect_true(is.finite(result$params$cross_max_conflict))
-  expect_lte(candidate$conflict_rate, result$params$cross_max_conflict)
-  # This is the documented limitation: the diagnostic is clean, while the
-  # formal assignment status remains REJECT for an unregistered X candidate.
-  expect_true(isTRUE(candidate$clean_new_mating_candidate))
+  vec_err <- .new_mating_assign(
+    scenario,
+    error_rate = rep(0.01, ncol(scenario$genotype)),
+    control = list(conflict_action = "reject", store_full_matrices = FALSE)
+  )
+  expect_equal(vec_err$params$max_conflict, bounded$params$max_conflict)
+  expect_equal(vec_err$assignment, bounded$assignment)
+
+  screened <- withr::with_options(
+    list(sibswift.x_scope = "screened"),
+    .new_mating_assign(
+      scenario,
+      control = list(conflict_action = "reject", store_full_matrices = FALSE)
+    )
+  )
+  expect_null(screened$params$max_conflict)
+  expect_equal(screened$assignment$status, bounded$assignment$status)
+
+  parallel_fit <- .new_mating_assign(
+    scenario,
+    n_cores = 2L,
+    control = list(conflict_action = "reject", store_full_matrices = FALSE)
+  )
+  expect_equal(parallel_fit$params$max_conflict, bounded$params$max_conflict)
+  expect_equal(parallel_fit$assignment, bounded$assignment)
 })

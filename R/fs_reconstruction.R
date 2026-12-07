@@ -461,10 +461,15 @@
   list(p = p, source = source)
 }
 
-.fs_prepare <- function(genotype, population_af, control, pairs = "fs", n_cores = 1L) {
+.fs_prepare <- function(genotype, population_af, control, pairs = "fs", n_cores = 1L, error_rate = 0.01) {
   genotype <- .fs_prepare_genotype(genotype)
   .fs_prepare_control_names(control)
   values <- .fs_prepare_control_values(control)
+  checkmate::assert_number(error_rate, lower = 0, upper = 1, finite = TRUE)
+  if (error_rate == 1) {
+    cli::cli_abort("`error_rate` must be smaller than one.")
+  }
+  error_rate <- as.double(error_rate)
   id_bytes <- max(8L, max(nchar(rownames(genotype), type = "bytes")))
   capacity <- .fs_capacity_check(
     n = nrow(genotype), m = ncol(genotype), pairs = pairs,
@@ -487,7 +492,8 @@
     block_eval_budget = values$block_budget,
     split_exact_max = as.integer(values$split_exact),
     max_individuals = as.integer(values$max_individuals),
-    working_bytes = as.double(values$working_bytes)
+    working_bytes = as.double(values$working_bytes),
+    e = error_rate
   )
   cfg$closure_policy <- if (identical(values$search, "screened")) {
     "screened"
@@ -516,6 +522,7 @@
     params = list(
       population_af = p,
       population_af_source = af_source,
+      error_rate = error_rate,
       sample_order = original_ids,
       canonical_sample_order = original_ids[o],
       canonical_to_input = o,
@@ -583,8 +590,9 @@
                           save_every = cfg$closure_batch_size, pool = pool, refine_memo = refine_memo)
   rlp <- .fs_reloc_pass(clo$blocks, kern, cfg, stirling, n, single_ll, cap = cfg$reloc_iteration_cap)
   blocks <- rlp$blocks
-  grid <- lapply(seq_len(nrow(cfg$cells)), function(i) {
-    .fs_kernels(p, n, cfg$cells$e[i], cfg$cells$delta[i], Inf, codes)
+  cells <- cfg$cells[!duplicated(cfg$cells[c("e", "delta")]), , drop = FALSE]
+  grid <- lapply(seq_len(nrow(cells)), function(i) {
+    .fs_kernels(p, n, cells$e[i], cells$delta[i], Inf, codes)
   })
   confirmation <- .fs_confirm_blocks(blocks, c(list(kern), grid), stirling, cfg, n, ids)
   mem <- confirmation$membership
@@ -613,9 +621,9 @@
         stage1 = unname(st1$DL), refinement = unname(after_refine),
         coordinate = unname(coord$DL), closure = unname(clo$DL), final = unname(rlp$DL_end)
       ), floor_events = pm$floor_hits,
-      confirmation_models = data.frame(model = c("default_floored", paste0("unfloored_", cfg$cells$cell)),
-                                       e = c(cfg$e, cfg$cells$e), delta = c(cfg$delta, cfg$cells$delta),
-                                       floor_bits = c(cfg$floor_bits, rep(Inf, nrow(cfg$cells)))),
+      confirmation_models = data.frame(model = c("default_floored", paste0("unfloored_", cells$cell)),
+                                       e = c(cfg$e, cells$e), delta = c(cfg$delta, cells$delta),
+                                       floor_bits = c(cfg$floor_bits, rep(Inf, nrow(cells)))),
       screening = pool[c("n_pairs_screened", "n_candidates_before_cap", "capped", "u_tail")], stage1 = st1,
       refinement = refinement, coordinate = coord, closure = clo, relocation = rlp,
         block_certificates = confirmation$block_status
@@ -972,9 +980,9 @@
   result
 }
 
-.fs_reconstruct_scope <- function(genotype, population_af, pairs, control, verbose, n_cores) {
+.fs_reconstruct_scope <- function(genotype, population_af, pairs, control, verbose, n_cores, error_rate) {
   prepared <- .fs_prepare(
-    genotype, population_af, control, pairs = pairs, n_cores = n_cores
+    genotype, population_af, control, pairs = pairs, n_cores = n_cores, error_rate = error_rate
   )
   prepared$cfg$closure_workers <- as.integer(n_cores)
   prepared$cfg$fs_pair_threads <- .fs_pair_thread_count(n_cores) # nolint: object_usage_linter.
@@ -1039,10 +1047,14 @@
 #'   refusal or hit-count overflow. The component admission is the same for
 #'   every `pairs` mode; even `pairs = "none"` requires the reduction, pair and
 #'   split kernels under `"cpp"`, because the internal pair-scoring contract is
-#'   unchanged. Admission cannot see the real input size, so the compiled pair
+#'   unchanged. The assumed error rate is used for reconstruction and the
+#'   fitted settings of the confirmation grid. Repeated grid settings are
+#'   evaluated once. Admission cannot see the real input size, so the compiled pair
 #'   and split kernels also enforce an input contract: at most 100000 markers,
-#'   the default error grid and floor, and (pair) an individual count within
-#'   the native layout. A whole-cohort input outside it is not aborted: that
+#'   the default dropout rate and floor, and (pair) an individual count within
+#'   the native layout. The assumed `error_rate` may take any documented value
+#'   because the native kernels receive precomputed emission tables. A
+#'   whole-cohort input outside the remaining contract is not aborted: that
 #'   component runs the pure-R reference, which can take orders of magnitude
 #'   longer on large cohorts. The call warns once per component and records
 #'   the reason in `params$native_status$components`; this is not a
@@ -1097,6 +1109,8 @@
 #'   Accelerate can crash in a forked child; explicitly requesting it there
 #'   errors before core work. Nested worker requests also error. Each call
 #'   records its own actual maximum.
+#' @param error_rate Assumed genotyping-error probability, a scalar in
+#'   `[0, 1)` with default `0.01`. The same rate applies to every marker.
 #' @return A `sibswift_fs_reconstruction` object containing:
 #'   \item{schema_version}{Integer output-structure version (`1L`).}
 #'   \item{package_version}{Package version that produced the result.}
@@ -1131,7 +1145,7 @@
 #'     does not mean excluded.}
 #'   \item{diagnostics}{Signed certificates, margins, model validity, description
 #'     lengths, screening, search/closure/relocation counts and stop reasons.}
-#'   \item{params}{Frequencies/source, sample and marker mappings, resolved
+#'   \item{params}{Frequencies/source, the assumed `error_rate`, sample and marker mappings, resolved
 #'     controls (`exact_max`, `split_exact_max`, `search`, `backend`), model,
 #'     backend, `algorithm_version`, `hs_support_scope`, `n_cores_requested`,
 #'     `n_cores` and `fs_pair_threads`. The first two core fields are the closure
@@ -1167,11 +1181,13 @@
 #'   `write_result_tables()` exports its public tables.
 #' @details
 #' Assumes HWE founders, Mendelian transmission, independent markers conditional
-#' on parents, genotype error 0.01, dropout 0.001 and a Stirling/label description
-#' length with label bound `k_max = max(1024, n)`. Missing observations are
-#' marginalized without imputation. The inherited finite floor (996 bits) and
-#' seven unfloored error-grid models are retained; the grid spans `e` from 0 to
-#' 0.01 and `delta` from 0 to 0.01, and the `e` upper bound is not widened.
+#' on parents, the supplied `error_rate` (default 0.01), dropout 0.001 and a
+#' Stirling/label description length with label bound `k_max = max(1024, n)`.
+#' Missing observations are marginalized without imputation. The inherited
+#' finite floor (996 bits) is retained. The confirmation grid contains the
+#' supplied error rate, zero error and 0.01 where distinct, crossed with the
+#' supplied dropout rate, zero dropout and 0.01 where distinct. Repeated models
+#' are evaluated once, so its size and upper error bound follow the supplied rate.
 #' Model acceptance requires the
 #' selected explanation to beat distinct alternatives by at least one bit in
 #' the default model and remain strictly positive across comparable grid
@@ -1253,7 +1269,7 @@
 #' @export
 reconstruct_sibships <- function(
   genotype, population_af = NULL, pairs = "fs", control = list(), verbose = TRUE,
-  n_cores = 2L
+  n_cores = 2L, error_rate = 0.01
 ) {
   .fs_validate_n_cores(n_cores)
   checkmate::assert_choice(pairs, c("fs", "fs_hs", "all", "none"))
@@ -1264,7 +1280,7 @@ reconstruct_sibships <- function(
   backend <- .fs_backend_request(control)
   .fs_fused_scope(
     .fs_reconstruct_scope(
-      genotype, population_af, pairs, control, verbose, n_cores
+      genotype, population_af, pairs, control, verbose, n_cores, error_rate
     ),
     backend = backend
   )

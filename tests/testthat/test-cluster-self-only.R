@@ -489,8 +489,15 @@ test_that("cluster_self_only = FALSE restores the pre-tier pipeline exactly", {
   }, logical(1))
   expect_identical(
     sort(names(changed)[changed]),
-    c("assigned_family", "reject_reason", "status")
+    c(
+      "assigned_family", "conflict_expected", "conflict_flag",
+      "conflict_tail_p", "reject_reason", "review_reason", "status"
+    )
   )
+  review_columns <- c(
+    "conflict_expected", "conflict_tail_p", "conflict_flag", "review_reason"
+  )
+  expect_true(all(is.na(on[on$individual_id %in% members, review_columns])))
 
   stripped <- result_on
   stripped$assignment <- stripped$assignment[, shared_cols]

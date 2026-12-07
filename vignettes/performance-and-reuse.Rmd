@@ -221,6 +221,12 @@ must not be reported as complete.
 
 ## A larger measured example
 
+A local Linux replay of the 2,015-individual G07 dataset with sibswift
+0.8.0.9000, an assumed error rate of 0.01, and eight forked lanes took
+111.239 seconds. The main process high-water mark was 1,436.43 MiB.
+All 1,806 assigned individuals agreed with the registered pedigree.
+Six individuals received a conflict review flag.
+
 One release-candidate validation run on x86_64 Ubuntu used 2,015 genotyped
 individuals and 1,140 markers, including 1,810 test individuals, 65 registered
 families, 135 candidate parents, and 4,493 examined new-cross candidates. With
@@ -350,6 +356,13 @@ with zero false-positive and zero false-negative FS calls. The four substantive
 public fields, canonical TSVs and truth were exact to FS-061; diagnostics
 differed only in the F3 stage-1 curve and evaluation counts on the capped
 screened path, with no membership, pair, HS or table change.
+
+Local Linux replays of the frozen SCALE-001 inputs with sibswift 0.8.0.9000
+and an assumed error rate of 0.01 took 208.611 seconds at 1,000 SNPs and
+344.074 seconds at 2,000 SNPs. Both runs recovered all 300 full-sib families
+and 161,667 true full-sib pairs. The original campaign used a different
+hardware configuration and measured PSS. The local peak process RSS
+measurements are in the benchmark summary.
 
 A separate targeted pair-stage benchmark on Linux with R 4.5.3 and GCC 13.3
 measured `fs_pairs_cpp()` directly at n = 9,999 and m = 1,000 with fixed

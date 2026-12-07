@@ -135,10 +135,17 @@
 #'   * `tau_resolution_bf`: minimum gap for resolving a shared-parent
 #'     ambiguity. Default `NULL`, which uses `tau_relation_bf`. It affects the
 #'     shared-parent rejection annotation.
-#'   * `max_conflict`: maximum Mendelian conflict rate for a registered family.
-#'     Default `0.1`. It affects rejection. For candidate-cross competition,
-#'     omitting it derives a separate limit from `error_rate` and the cohort
-#'     conflict distribution; a supplied value overrides the derived limit.
+#'   * `conflict_action`: `"flag"` (default), `"reject"` or `"off"`.
+#'     The marker-specific upper-tail check in [discover_parent_pairs()]
+#'     applies to the reported candidate cross or registered family with
+#'     observed parents. Registered families and candidate crosses use
+#'     separately estimated diagnostic error rates. `"flag"` retains the
+#'     assignment and marks the result for review. `"reject"` refuses the
+#'     selected family or candidate cross if its conflict count is excessive.
+#'   * `max_conflict`: optional numeric conflict-rate ceiling in `[0, 1]`
+#'     for both registered families and candidate crosses. The default
+#'     `NULL` leaves conflict handling to `conflict_action`. A numeric
+#'     ceiling uses fixed rejection and replaces the marker-specific check.
 #'   * `min_effective_markers`: minimum number of non-missing markers with
 #'     family-specific evidence. Default `20L`. It affects rejection.
 #'   * `ref_sib_contamination`: per-marker mixture probability that a reference
@@ -163,9 +170,10 @@
 #'   * `single_parent_cluster_check`: logical, default `TRUE`. It enables the
 #'     one-parent, one-reference-sibling cluster check. It can turn an otherwise
 #'     rejected test into an assignment with an explicit evidence scope.
-#'   * `store_full_matrices`: logical, default `FALSE`. `TRUE` keeps the full
-#'     new-cross and latent-parent matrix columns. It changes storage, not any
-#'     decision.
+#'   * `store_full_matrices`: logical, default `FALSE`. Registered-family
+#'     `conflict_matrix` columns are always retained; `TRUE` additionally keeps
+#'     the full new-cross and latent-parent matrix columns. It changes storage,
+#'     not any decision.
 #'
 #' @param backend Computation backend. `"cpp"` (the default) requires the
 #'   compiled kernel and stops with a toolchain-oriented error when the required
@@ -208,7 +216,11 @@
 #'     second candidate, their conditional log Bayes factors and ranking scores,
 #'     `family_gap_log_score` (a separation score, not a probability), parent and
 #'     reference-sibling evidence counts, conflict and relationship diagnostics,
-#'     and the assignment decision. `assigned_family` is a label, not always a
+#'     and the assignment decision. Every conflict mode includes
+#'     `conflict_expected`, `conflict_tail_p`, `conflict_flag`, and
+#'     `review_reason`; unevaluated entries are `NA`. A fixed ceiling sets the
+#'     flag from the observed rate without computing a tail probability.
+#'     `assigned_family` is a label, not always a
 #'     registered family ID: it can be a registered family ID, a `VIRTUAL:`
 #'     candidate-cross label, a `LATENT:` latent-parent node label, or the
 #'     sentinel `REJECT`. `REJECT` is not a family ID; read
@@ -240,7 +252,10 @@
 #'     mode_table, background_metadata}{Reference, preflight and diagnostic
 #'     records used by the decision.}
 #'   \item{params}{Model, frequency source, frozen thresholds and actual run
-#'     conditions. It does not duplicate `schema_version` or
+#'     conditions (`max_conflict` records the fixed ceiling when used;
+#'     `conflict_calibration` describes the registered-family check, and
+#'     `cross_conflict_calibration` is recorded when candidate crosses are
+#'     evaluated). It does not duplicate `schema_version` or
 #'     `package_version`.}
 #' }
 #' `validate_result_object()` checks this structure.
@@ -304,12 +319,15 @@ assign_families <- function(genotype, parents = NULL, ref_sibs = NULL,
   checkmate::assert_count(n_cores, positive = TRUE)
   ctl <- .assignment_control(control)
   contamination_supplied <- "ref_sib_contamination" %in% names(control)
-  max_conflict_supplied <- "max_conflict" %in% names(control)
   tau_known_bf <- ctl$tau_known_bf
   tau_gap_bf <- ctl$tau_gap_bf
   tau_relation_bf <- ctl$tau_relation_bf
   tau_resolution_bf <- ctl$tau_resolution_bf
-  max_conflict <- ctl$max_conflict
+  conflict_policy <- .conflict_policy( # nolint: object_usage_linter. # Defined in cross_competition.R.
+    ctl$max_conflict,
+    ctl$conflict_action
+  )
+  max_conflict <- conflict_policy$limit
   min_effective_markers <- ctl$min_effective_markers
   ref_sib_contamination <- ctl$ref_sib_contamination
   research_candidates <- ctl$research_candidates
@@ -539,8 +557,7 @@ assign_families <- function(genotype, parents = NULL, ref_sibs = NULL,
   )
   cross_competition <- .calibrate_cross(
     cross_competition, genotype, test_ids, error_rate, resolved_population_af, backend,
-    tau_known_bf, tau_relation_bf, min_effective_markers,
-    if (max_conflict_supplied) max_conflict else NULL, n_cores
+    tau_known_bf, tau_relation_bf, min_effective_markers, max_conflict, n_cores
   )
   x_state <- NULL
   if (!is.null(cross_competition)) {
@@ -714,6 +731,11 @@ assign_families <- function(genotype, parents = NULL, ref_sibs = NULL,
     tau_gap_bf = tau_gap_bf,
     min_cohort_support = 2L
   )
+  if (conflict_policy$gof && !is.null(cross_competition)) {
+    cross_final <- .cross_conflict_review( # nolint: object_usage_linter. # Defined in cross_competition.R.
+      cross_final, genotype, resolved_population_af, error_rate, min_effective_markers, conflict_policy$action
+    )
+  }
   decisions <- cross_final$decisions
   cross_clean <- cross_final$clean_x_top1
   decisions <- .finalize_latent_decision(
@@ -783,7 +805,25 @@ assign_families <- function(genotype, parents = NULL, ref_sibs = NULL,
     cluster_self = cluster_self_only
   )
   decisions$assignment <- scope_publish$assignment
-  assignment <- decisions$assignment
+  assignment <- .ensure_conflict_diagnostics( # nolint: object_usage_linter. # Defined in assign_decisions.R.
+    decisions$assignment
+  )
+  registered_calibration <- NULL
+  conflict_refused_ids <- conflict_refused_family <- character(0)
+  if (conflict_policy$action != "off") {
+    review <- .registered_conflict_review( # nolint: object_usage_linter. # Defined in assign_decisions.R.
+      assignment, genotype, scoring_parents, resolved_population_af, error_rate,
+      min_effective_markers, conflict_policy$action,
+      latent_competition = latent_competition,
+      max_conflict = max_conflict,
+      conflict_mat = conflict_mat,
+      conflict_effective_mat = conflict_effective_mat
+    )
+    assignment <- review$assignment
+    registered_calibration <- review$calibration
+    conflict_refused_ids <- review$refused_ids
+    conflict_refused_family <- review$refused_family
+  }
   topk_list <- decisions$topk
   background_model_id <- paste0(
     "background-",
@@ -863,6 +903,9 @@ assign_families <- function(genotype, parents = NULL, ref_sibs = NULL,
       tau_relation_bf = tau_relation_bf,
       tau_resolution_bf = tau_resolution_bf,
       max_conflict = max_conflict,
+      conflict_action = conflict_policy$action,
+      conflict_mode = if (conflict_policy$action == "off") "off" else conflict_policy$mode,
+      conflict_calibration = registered_calibration,
       min_effective_markers = min_effective_markers,
       error_rate = error_rate,
       population_af = predictive$population_af,
@@ -897,6 +940,10 @@ assign_families <- function(genotype, parents = NULL, ref_sibs = NULL,
     multiplicity_correction = cross_multiplicity_correction,
     n_cores = n_cores
   )
+  if (conflict_policy$gof || conflict_policy$action == "off") {
+    result$params$cross_max_conflict <- NULL
+    result$params$cross_conflict_calibration <- cross_final$conflict_calibration
+  }
   result <- .attach_latent_results(
     result = result,
     latent_competition = latent_competition,
@@ -924,12 +971,20 @@ assign_families <- function(genotype, parents = NULL, ref_sibs = NULL,
   # Design section 4.6.5.5: the publish check is the last word. Any SPC/CSO
   # binding it refused must leave the diagnostics too, or the same result would
   # publish a REJECT row next to a tier that still counts it as assigned.
-  reconciled <- .x_scope_reconcile_stages(
+  reconciled <- .assignment_reconcile_stages( # nolint: object_usage_linter. # Defined in x_scope.R.
     assignment = result$assignment,
     cluster_tier = cluster_tier,
     spc_tier = spc_tier,
     refused_ids = scope_publish$refused_ids,
     refused_family = scope_publish$refused_family
+  )
+  reconciled <- .assignment_reconcile_stages( # nolint: object_usage_linter. # Defined in x_scope.R.
+    assignment = result$assignment,
+    cluster_tier = reconciled$cluster_tier,
+    spc_tier = reconciled$spc_tier,
+    refused_ids = conflict_refused_ids,
+    refused_family = conflict_refused_family,
+    outcome = "CONFLICT_EXCESS"
   )
   cluster_tier <- reconciled$cluster_tier
   spc_tier <- reconciled$spc_tier
@@ -979,7 +1034,7 @@ assign_families <- function(genotype, parents = NULL, ref_sibs = NULL,
 .assignment_control <- function(control = list()) {
   allowed <- c(
     "tau_known_bf", "tau_gap_bf", "tau_relation_bf", "tau_resolution_bf",
-    "max_conflict", "min_effective_markers", "ref_sib_contamination",
+    "max_conflict", "conflict_action", "min_effective_markers", "ref_sib_contamination",
     "research_candidates", "cross_multiplicity_correction", "error_consistency",
     "cluster_self_only", "cluster_min_tests", "single_parent_cluster_check",
     "store_full_matrices"
@@ -1000,18 +1055,17 @@ assign_families <- function(genotype, parents = NULL, ref_sibs = NULL,
   }
   out <- list(
     tau_known_bf = log(100), tau_gap_bf = log(10), tau_relation_bf = log(10),
-    tau_resolution_bf = NULL, max_conflict = 0.1, min_effective_markers = 20L,
+    tau_resolution_bf = NULL, max_conflict = NULL, conflict_action = NULL, min_effective_markers = 20L,
     ref_sib_contamination = 0.01, research_candidates = "include",
     cross_multiplicity_correction = "log_n", error_consistency = "summary",
     cluster_self_only = TRUE, cluster_min_tests = 3L,
     single_parent_cluster_check = TRUE, store_full_matrices = FALSE
   )
-  for (nm in nms) out[[nm]] <- control[[nm]]
+  out[nms] <- control[nms]
   checkmate::assert_number(out$tau_known_bf, finite = FALSE)
   checkmate::assert_number(out$tau_gap_bf, finite = FALSE)
   checkmate::assert_number(out$tau_relation_bf, finite = FALSE)
   checkmate::assert_number(out$tau_resolution_bf, finite = FALSE, null.ok = TRUE)
-  checkmate::assert_number(out$max_conflict, lower = 0, upper = 1)
   checkmate::assert_count(out$min_effective_markers)
   checkmate::assert_number(out$ref_sib_contamination, lower = 0, upper = 1)
   out$research_candidates <- match.arg(out$research_candidates, c("include", "exclude"))

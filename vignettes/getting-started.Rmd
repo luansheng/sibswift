@@ -18,10 +18,10 @@ knitr::opts_chunk$set(
 
 ## Installation
 
-The current release is `0.8.0`. Install it from GitHub, or install a source checkout:
+Install `sibswift` from GitHub or from a source checkout:
 
 ```{r installation, eval = FALSE}
-# Install the GitHub release.
+# Install from GitHub.
 # install.packages("pak")
 pak::pak("luansheng/sibswift")
 
