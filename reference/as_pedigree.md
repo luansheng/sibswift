@@ -82,10 +82,11 @@ short prefixes when combining analyses. They must not be interpreted as
 observed parents or unrelated founders.
 
 Candidate discovery retains every test individual only after explicit
-provisional export is enabled. `CANDIDATE` rows retain their typed
-candidate sire and dam; `UNCERTAIN` rows receive missing parents even if
-a leading pair remains in the discovery table. `source_group_id` is the
-computational `candidate_id`, never a registered family ID.
+provisional export is enabled. Clean `CANDIDATE` rows retain their typed
+candidate sire and dam. Candidates flagged for review and `UNCERTAIN`
+rows receive missing parents even if a leading pair remains in the
+discovery table. `source_group_id` is the computational `candidate_id`,
+never a registered family ID.
 
 Reference checks export the original maps frozen in `contract`, not the
 filtered `checked_ref_sibs` or `checked_parents`. They therefore retain

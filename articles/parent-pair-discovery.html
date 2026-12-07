@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -57,7 +57,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Parent-Pair Discovery Without Registered Families</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/v0.8.0/vignettes/parent-pair-discovery.Rmd" class="external-link"><code>vignettes/parent-pair-discovery.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/main/vignettes/parent-pair-discovery.Rmd" class="external-link"><code>vignettes/parent-pair-discovery.Rmd</code></a></small>
       <div class="d-none name"><code>parent-pair-discovery.Rmd</code></div>
     </div>
 
@@ -137,7 +137,7 @@ candidate catalog.</p>
 <span><span class="va">catalog_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">roles</span>, <span class="va">catalog_file</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span><span class="va">catalog_file</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/Rtmp4kaRBJ/file208b3d2b8d67.csv</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/Rtmp9lViuM/file207d33fc8b3.csv</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Read 6 candidate parents</span></span>
 <span><span class="va">catalog</span></span>
 <span><span class="co">#&gt;   parent_id role</span></span>
@@ -165,7 +165,6 @@ data. No registered <code>parents</code> table and no
 <span>  tau_known_bf <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="fl">100</span><span class="op">)</span>,</span>
 <span>  tau_gap_bf <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="fl">10</span><span class="op">)</span>,</span>
 <span>  tau_relation_bf <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="fl">10</span><span class="op">)</span>,</span>
-<span>  max_conflict <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  min_effective_markers <span class="op">=</span> <span class="fl">20L</span>,</span>
 <span>  backend <span class="op">=</span> <span class="st">"cpp"</span>,</span>
 <span>  n_cores <span class="op">=</span> <span class="fl">1L</span>,</span>
@@ -218,14 +217,19 @@ between the best and next-best pair. <code>tau_relation_bf</code> is the
 required separation from the strongest relationship alternative; that
 alternative now includes the unsampled-population background,
 one-parent-unsampled hypotheses, and IBD-marginalized first- and
-second-degree relative hypotheses. <code>max_conflict = NULL</code>
-derives a conflict limit from <code>error_rate</code> and the robust
-cohort distribution of best-pair conflict rates; a numeric value
-overrides the calibration. <code>min_effective_markers</code> prevents a
-decision from resting on too few informative markers. These are evidence
-thresholds, not posterior probabilities. The derived conflict limit and
-its method are recorded in <code>fit$params$max_conflict</code> and
-<code>fit$params$conflict_calibration</code>.</p>
+second-degree relative hypotheses. <code>min_effective_markers</code>
+sets the minimum marker support. The default
+<code>conflict_action = "flag"</code> records excess incompatibility in
+the leading trio or duo. For trios, the upper-tail calculation uses the
+sum of expected conflict probabilities across jointly typed markers and
+a 0.001 threshold. The diagnostic error estimate can increase when the
+median ratio of observed to expected conflict exceeds one in at least 20
+qualifying trios. The likelihood continues to use the supplied
+<code>error_rate</code>. Use <code>conflict_action = "reject"</code> for
+strict filtering with the same tail test. A numeric
+<code>max_conflict</code> selects a fixed rejection ceiling. Its default
+<code>NULL</code> leaves the decision to
+<code>conflict_action</code>.</p>
 <p><code>error_rate = 0</code> requests an error-free likelihood model,
 not a missing value. An observed genotype that is impossible under every
 candidate then has probability zero. Its log likelihood or Bayes factor
@@ -286,21 +290,21 @@ storage settings;</li>
 <span>  <span class="st">"sire_id"</span>, <span class="st">"dam_id"</span>, <span class="st">"candidate_id"</span>,</span>
 <span>  <span class="st">"cross_vs_unknown_log_bf"</span>, <span class="st">"pair_gap_log_bf"</span>,</span>
 <span>  <span class="st">"pair_gap_corrected_log_bf"</span>, <span class="st">"relation_gap_log_bf"</span>,</span>
-<span>  <span class="st">"conflict_rate"</span>, <span class="st">"effective_marker_count"</span>,</span>
+<span>  <span class="st">"conflict_rate"</span>, <span class="st">"conflict_tail_p"</span>, <span class="st">"review_reason"</span>, <span class="st">"effective_marker_count"</span>,</span>
 <span>  <span class="st">"n_candidate_support"</span>, <span class="st">"cohort_supported"</span></span>
 <span><span class="op">)</span></span>
 <span><span class="va">available</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sets.html" class="external-link">intersect</a></span><span class="op">(</span><span class="va">wanted</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">discovery</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">fit</span><span class="op">$</span><span class="va">discovery</span><span class="op">[</span>, <span class="va">available</span>, drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span></span>
 <span><span class="co">#&gt;    individual_id discovery_status clean_new_mating_candidate sire_id dam_id</span></span>
-<span><span class="co">#&gt; 1    FAM001_OFF1        UNCERTAIN                      FALSE SIRE001 DAM001</span></span>
+<span><span class="co">#&gt; 1    FAM001_OFF1        CANDIDATE                       TRUE SIRE001 DAM001</span></span>
 <span><span class="co">#&gt; 2    FAM001_OFF2        CANDIDATE                       TRUE SIRE001 DAM001</span></span>
 <span><span class="co">#&gt; 3    FAM001_OFF3        CANDIDATE                       TRUE SIRE001 DAM001</span></span>
 <span><span class="co">#&gt; 4    FAM001_OFF4        CANDIDATE                       TRUE SIRE001 DAM001</span></span>
-<span><span class="co">#&gt; 5    FAM002_OFF1        UNCERTAIN                      FALSE SIRE002 DAM002</span></span>
+<span><span class="co">#&gt; 5    FAM002_OFF1        CANDIDATE                       TRUE SIRE002 DAM002</span></span>
 <span><span class="co">#&gt; 6    FAM002_OFF2        CANDIDATE                       TRUE SIRE002 DAM002</span></span>
 <span><span class="co">#&gt; 7    FAM002_OFF3        CANDIDATE                       TRUE SIRE002 DAM002</span></span>
 <span><span class="co">#&gt; 8    FAM002_OFF4        CANDIDATE                       TRUE SIRE002 DAM002</span></span>
-<span><span class="co">#&gt; 9    FAM003_OFF1        UNCERTAIN                      FALSE SIRE003 DAM003</span></span>
+<span><span class="co">#&gt; 9    FAM003_OFF1        CANDIDATE                       TRUE SIRE003 DAM003</span></span>
 <span><span class="co">#&gt; 10   FAM003_OFF2        CANDIDATE                       TRUE SIRE003 DAM003</span></span>
 <span><span class="co">#&gt; 11   FAM003_OFF3        CANDIDATE                       TRUE SIRE003 DAM003</span></span>
 <span><span class="co">#&gt; 12   FAM003_OFF4        CANDIDATE                       TRUE SIRE003 DAM003</span></span>
@@ -317,32 +321,32 @@ storage settings;</li>
 <span><span class="co">#&gt; 10 VIRTUAL:SIRE003xDAM003                80.24096        238.5063</span></span>
 <span><span class="co">#&gt; 11 VIRTUAL:SIRE003xDAM003                78.48761        254.2894</span></span>
 <span><span class="co">#&gt; 12 VIRTUAL:SIRE003xDAM003                91.51103        262.1296</span></span>
-<span><span class="co">#&gt;    pair_gap_corrected_log_bf relation_gap_log_bf conflict_rate</span></span>
-<span><span class="co">#&gt; 1                   242.0789            17.22708   0.003460208</span></span>
-<span><span class="co">#&gt; 2                   244.1355            20.88224   0.000000000</span></span>
-<span><span class="co">#&gt; 3                   235.8258            20.18885   0.000000000</span></span>
-<span><span class="co">#&gt; 4                   220.9448            19.58273   0.000000000</span></span>
-<span><span class="co">#&gt; 5                   251.8545            16.81871   0.003424658</span></span>
-<span><span class="co">#&gt; 6                   299.9269            21.97733   0.000000000</span></span>
-<span><span class="co">#&gt; 7                   284.4832            21.06402   0.000000000</span></span>
-<span><span class="co">#&gt; 8                   267.8714            18.00987   0.000000000</span></span>
-<span><span class="co">#&gt; 9                   265.8760            16.34894   0.006756757</span></span>
-<span><span class="co">#&gt; 10                  236.3091            18.62505   0.000000000</span></span>
-<span><span class="co">#&gt; 11                  252.0922            18.92333   0.000000000</span></span>
-<span><span class="co">#&gt; 12                  259.9324            22.25658   0.000000000</span></span>
-<span><span class="co">#&gt;    effective_marker_count n_candidate_support cohort_supported</span></span>
-<span><span class="co">#&gt; 1                     274                   0            FALSE</span></span>
-<span><span class="co">#&gt; 2                     273                   3             TRUE</span></span>
-<span><span class="co">#&gt; 3                     272                   3             TRUE</span></span>
-<span><span class="co">#&gt; 4                     275                   3             TRUE</span></span>
-<span><span class="co">#&gt; 5                     273                   0            FALSE</span></span>
-<span><span class="co">#&gt; 6                     274                   3             TRUE</span></span>
-<span><span class="co">#&gt; 7                     274                   3             TRUE</span></span>
-<span><span class="co">#&gt; 8                     273                   3             TRUE</span></span>
-<span><span class="co">#&gt; 9                     274                   0            FALSE</span></span>
-<span><span class="co">#&gt; 10                    272                   3             TRUE</span></span>
-<span><span class="co">#&gt; 11                    275                   3             TRUE</span></span>
-<span><span class="co">#&gt; 12                    273                   3             TRUE</span></span></code></pre></div>
+<span><span class="co">#&gt;    pair_gap_corrected_log_bf relation_gap_log_bf conflict_rate conflict_tail_p</span></span>
+<span><span class="co">#&gt; 1                   242.0789            17.22708   0.003460208      0.34527017</span></span>
+<span><span class="co">#&gt; 2                   244.1355            20.88224   0.000000000      1.00000000</span></span>
+<span><span class="co">#&gt; 3                   235.8258            20.18885   0.000000000      1.00000000</span></span>
+<span><span class="co">#&gt; 4                   220.9448            19.58273   0.000000000      1.00000000</span></span>
+<span><span class="co">#&gt; 5                   251.8545            16.81871   0.003424658      0.34834030</span></span>
+<span><span class="co">#&gt; 6                   299.9269            21.97733   0.000000000      1.00000000</span></span>
+<span><span class="co">#&gt; 7                   284.4832            21.06402   0.000000000      1.00000000</span></span>
+<span><span class="co">#&gt; 8                   267.8714            18.00987   0.000000000      1.00000000</span></span>
+<span><span class="co">#&gt; 9                   265.8760            16.34894   0.006756757      0.07082658</span></span>
+<span><span class="co">#&gt; 10                  236.3091            18.62505   0.000000000      1.00000000</span></span>
+<span><span class="co">#&gt; 11                  252.0922            18.92333   0.000000000      1.00000000</span></span>
+<span><span class="co">#&gt; 12                  259.9324            22.25658   0.000000000      1.00000000</span></span>
+<span><span class="co">#&gt;    review_reason effective_marker_count n_candidate_support cohort_supported</span></span>
+<span><span class="co">#&gt; 1           &lt;NA&gt;                    274                   4             TRUE</span></span>
+<span><span class="co">#&gt; 2           &lt;NA&gt;                    273                   4             TRUE</span></span>
+<span><span class="co">#&gt; 3           &lt;NA&gt;                    272                   4             TRUE</span></span>
+<span><span class="co">#&gt; 4           &lt;NA&gt;                    275                   4             TRUE</span></span>
+<span><span class="co">#&gt; 5           &lt;NA&gt;                    273                   4             TRUE</span></span>
+<span><span class="co">#&gt; 6           &lt;NA&gt;                    274                   4             TRUE</span></span>
+<span><span class="co">#&gt; 7           &lt;NA&gt;                    274                   4             TRUE</span></span>
+<span><span class="co">#&gt; 8           &lt;NA&gt;                    273                   4             TRUE</span></span>
+<span><span class="co">#&gt; 9           &lt;NA&gt;                    274                   4             TRUE</span></span>
+<span><span class="co">#&gt; 10          &lt;NA&gt;                    272                   4             TRUE</span></span>
+<span><span class="co">#&gt; 11          &lt;NA&gt;                    275                   4             TRUE</span></span>
+<span><span class="co">#&gt; 12          &lt;NA&gt;                    273                   4             TRUE</span></span></code></pre></div>
 <p>The columns shown above are part of the public return contract.
 <code>names(fit$discovery)</code> lists the complete set for the
 installed build.</p>
@@ -351,22 +355,28 @@ installed build.</p>
 <code>CANDIDATE</code> versus <code>UNCERTAIN</code><a class="anchor" aria-label="anchor" href="#candidate-versus-uncertain"></a>
 </h3>
 <p><code>discovery_status = "CANDIDATE"</code> means the pair passes the
-evidence checks. It does <strong>not</strong> mean the pair is a
-registered family, and it does not mean the pair is confirmed by
-independent data.</p>
+configured evidence checks. It is an unverified computational candidate,
+<strong>not</strong> a registered family and <strong>not</strong>
+pedigree confirmation from independent data.</p>
 <p><code>discovery_status = "UNCERTAIN"</code> means one or more
 evidence checks failed: the evidence may be insufficient, the offspring
-may conflict with the leading pair, or the leading pair may be too close
-to the relationship alternative. It does not mean the function observed
-that the true parent is absent. An uncertain row is a reason to inspect
-the top-k table and the failed checks, not a reason to force the nearest
-pair into the pedigree.</p>
-<p>The <code>clean_new_mating_candidate</code> flag (the clean flag) is
-a diagnostic, not a second assignment. A clean candidate has no
-remaining blocking token under the configured thresholds. A non-clean
-candidate can still be a useful lead. A zero-gap duplicate or a related
-candidate must not become clean merely because it is the best-scoring
-row.</p>
+may conflict with the leading pair when a conflict ceiling is active, or
+the leading pair may be too close to the relationship alternative. It
+does not mean the function observed that the true parent is absent. An
+uncertain row is a reason to inspect the top-k table and the failed
+checks, not a reason to force the nearest pair into the pedigree.</p>
+<p>A <code>CANDIDATE</code> can carry
+<code>review_reason = "CONFLICT_EXCESS"</code> with
+<code>clean_new_mating_candidate = FALSE</code>. Inspect
+<code>conflict_expected</code>, <code>conflict_tail_p</code>, the
+observed <code>conflict_rate</code>, and the pedigree records. Only
+clean candidates contribute to same-pair support or supply links to the
+provisional pedigree export.</p>
+<p>Sample QC can help interpret the conflict flag.
+<code><a href="../reference/assignment_preflight.html">assignment_preflight()</a></code> reports missing calls and
+heterozygosity by sample and can screen for duplicate genotypes. In
+particular, a mixed sample whose genotype calls shift toward
+heterozygotes can escape the Mendelian conflict check.</p>
 </div>
 <div class="section level3">
 <h3 id="top-k-and-the-pair-gaps">Top-k and the pair gaps<a class="anchor" aria-label="anchor" href="#top-k-and-the-pair-gaps"></a>
@@ -445,22 +455,24 @@ as clean; it does not silently choose one of two indistinguishable
 parents.</p>
 <p>If the true parent is absent from the catalog, the best on-roster
 pair may still receive support from the offspring’s other parent. The
-function now compares that pair with one-parent-unsampled and
-IBD-marginalized relative alternatives and applies a calibrated conflict
-limit, so a close relative of an absent parent is normally reported as
-<code>UNCERTAIN</code> rather than a clean <code>CANDIDATE</code>.
-Sparse parental coverage does not bypass this check: when one parent has
-only a few observed calls, the alternatives are still evaluated and
-normally remain close to the pair, so the relationship check fails. This
-is still not a proof of absence: if an on-roster candidate is
-genetically indistinguishable from the missing parent at the observed
-markers (for example, an identical genotype copy), genotype-only
-inference cannot detect the substitution, and the pair may still pass as
-<code>CANDIDATE</code>. Verify parent identity and roster uniqueness
-with external records. <code>UNCERTAIN</code> means the evidence checks
-failed, not that the function knows the true parent is absent. Add the
-missing parent to the catalog and rerun the discovery, and validate any
-proposed pair independently before drawing a conclusion.</p>
+function compares that pair with one-parent-unsampled and
+IBD-marginalized relative alternatives. A close relative can be left
+<code>UNCERTAIN</code> if a relationship alternative is too competitive.
+A pair that clears the evidence checks can still be flagged for excess
+conflicts, for example if the candidate is a near-duplicate of the
+missing parent. Sparse parental coverage does not bypass the
+relationship check: when one parent has only a few observed calls, the
+alternatives are still evaluated and normally remain close to the pair,
+so the relationship check fails. This is still not a proof of absence:
+if an on-roster candidate is genetically indistinguishable from the
+missing parent at the observed markers (for example, an identical
+genotype copy), genotype-only inference cannot detect the substitution,
+and the pair may still pass as <code>CANDIDATE</code>. Verify parent
+identity and roster uniqueness with external records.
+<code>UNCERTAIN</code> means the evidence checks failed, not that the
+function knows the true parent is absent. Add the missing parent to the
+catalog and rerun the discovery, and validate any proposed pair
+independently before drawing a conclusion.</p>
 </div>
 <div class="section level2">
 <h2 id="single-parent-discovery">Single-parent discovery<a class="anchor" aria-label="anchor" href="#single-parent-discovery"></a>
@@ -477,10 +489,8 @@ every test offspring;</li>
 <li>the candidate hypothesis is “this dam is the offspring’s dam and the
 sire’s gamete is drawn from <code>population_af</code>”; the background
 is “both gametes are drawn from <code>population_af</code>”;</li>
-<li>the catalog needs no candidate of the other role. Rows of the other
-role are kept but not searched, and a message reports how many; with
-<code>population_af = NULL</code> they still contribute to the estimated
-frequencies.</li>
+<li>the catalog needs no candidate of the other role. A message reports
+how many rows of the other role were excluded from the search.</li>
 </ul>
 <p>Both layouts scan the complete roster. In a single-parent search, the
 leading parent and the separation from the next parent follow the raw
@@ -495,7 +505,7 @@ the sires had never been genotyped:</p>
 <span><span class="va">dam_roles</span> <span class="op">&lt;-</span> <span class="va">roles</span><span class="op">[</span><span class="va">roles</span><span class="op">$</span><span class="va">role</span> <span class="op">==</span> <span class="st">"DAM"</span>, , drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">dam_roles</span>, <span class="va">dam_file</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">dam_catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span><span class="va">dam_file</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/Rtmp4kaRBJ/file208b51452bd7.csv</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/Rtmp9lViuM/file207d5da0c87d.csv</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Read 3 candidate parents</span></span>
 <span></span>
 <span><span class="va">reference_ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">true_parents</span><span class="op">$</span><span class="va">sire_id</span>, <span class="va">sim</span><span class="op">$</span><span class="va">true_parents</span><span class="op">$</span><span class="va">dam_id</span><span class="op">)</span></span>
@@ -510,15 +520,10 @@ the sires had never been genotyped:</p>
 <span>  error_rate <span class="op">=</span> <span class="fl">0.001</span>,</span>
 <span>  parent_role <span class="op">=</span> <span class="st">"dam"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<p>The unsampled sire’s gamete is drawn from <code>population_af</code>,
-so the frequency reference matters more here than in the pair search. A
-roster of a few hundred dams that represents the breeding population can
-serve as its own reference with <code>population_af = NULL</code>. This
-toy roster has only three dams, so the example passes frequencies from
-an external reference instead; the six simulated parents stand in for
-it. Supply independent <code>population_af</code> when only one catalog
-parent has genotype calls. Its own estimated frequencies make the parent
-and background predictions identical.</p>
+<p>The unsampled sire’s gamete is drawn from <code>population_af</code>.
+Single-parent discovery requires these frequencies to be supplied from
+the relevant breeding population. In the toy example, the six simulated
+parents stand in for that frequency reference.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">dam_columns</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>  <span class="st">"individual_id"</span>, <span class="st">"discovery_status"</span>, <span class="st">"candidate_id"</span>, <span class="st">"sire_id"</span>,</span>
@@ -611,9 +616,13 @@ the leading dam against the truth:</p>
 <span><span class="co">#&gt;  $ n_examined          : int 3</span></span>
 <span><span class="co">#&gt;  $ n_pool_sire         : int 0</span></span>
 <span><span class="co">#&gt;  $ n_pool_dam          : int 3</span></span>
-<span><span class="co">#&gt;  $ conflict_calibration:List of 2</span></span>
-<span><span class="co">#&gt;   ..$ method          : chr "duo_marker_error_tail"</span></span>
-<span><span class="co">#&gt;   ..$ tail_probability: num 0.01</span></span></code></pre></div>
+<span><span class="co">#&gt;  $ conflict_calibration:List of 6</span></span>
+<span><span class="co">#&gt;   ..$ method               : chr "marker_error_tail"</span></span>
+<span><span class="co">#&gt;   ..$ error_rate_estimated : num [1:300] 0.001 0.001 0.001 0.001 0.001 0.001 0.001 0.001 0.001 0.001 ...</span></span>
+<span><span class="co">#&gt;   ..$ error_scale          : num 1</span></span>
+<span><span class="co">#&gt;   ..$ n_calibration        : int 0</span></span>
+<span><span class="co">#&gt;   ..$ trio_tail_probability: num 0.001</span></span>
+<span><span class="co">#&gt;   ..$ duo_tail_probability : num 0.01</span></span></code></pre></div>
 <p>A three-dam simulation with unrelated dams is an easy case. It shows
 the call and the output layout, not the accuracy on a real roster.</p>
 </div>
@@ -650,15 +659,11 @@ cannot tell a dam from the dam’s daughter; generation order and
 duplicate samples must be excluded with external records.</p>
 <p>The conflict rate is the parent-offspring opposite-homozygote rate
 (dam <code>0</code> with offspring <code>2</code>, or the reverse) over
-the markers typed in both. With <code>max_conflict = NULL</code>, marker
-error rates give conflict-probability bounds
-<code>1 - (1 - error_rate)^2</code>. The check uses a binomial tail when
-those bounds are equal and a conservative upper bound when they vary,
-assuming independent marker errors. An upper tail below 0.01 is flagged
-as <code>conflict_too_high</code>. The result records
-<code>duo_marker_error_tail</code> and <code>tail_probability</code> in
-<code>params$conflict_calibration</code>. A numeric
-<code>max_conflict</code> sets a fixed rate limit.</p>
+the markers typed in both. Marker error rates give conflict-probability
+bounds of <code>1 - (1 - error_rate)^2</code>. The default check uses a
+binomial tail for equal bounds and a conservative upper bound for
+heterogeneous markers. With independent markers, an upper tail below
+0.01 is flagged for review.</p>
 </div>
 <div class="section level3">
 <h3 id="limits-of-single-parent-discovery">Limits of single-parent discovery<a class="anchor" aria-label="anchor" href="#limits-of-single-parent-discovery"></a>
@@ -667,7 +672,9 @@ as <code>conflict_too_high</code>. The result records
 <li>One parent carries less parentage evidence than a pair. With the
 same markers, a correct dam is more often <code>UNCERTAIN</code>, and
 the full-sib alternative costs recall when markers are few or the error
-rate is high. Add markers rather than lowering thresholds.</li>
+rate is high. Add markers. Aim for at least 500 informative markers.
+Single-parent discovery requires <code>population_af</code> from the
+relevant breeding population.</li>
 <li>The search names a dam. It does not infer the sire and does not
 separate full sibs from maternal half sibs among the offspring of one
 dam; <code>n_candidate_support</code> counts offspring that share the
@@ -755,7 +762,7 @@ production accuracy study.</p>
 <span><span class="co">#&gt; [1] stats     graphics  grDevices utils     datasets  methods   base     </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; other attached packages:</span></span>
-<span><span class="co">#&gt; [1] sibswift_0.8.0</span></span>
+<span><span class="co">#&gt; [1] sibswift_0.9.0</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; loaded via a namespace (and not attached):</span></span>
 <span><span class="co">#&gt;  [1] cli_3.6.6           knitr_1.52          rlang_1.3.0        </span></span>

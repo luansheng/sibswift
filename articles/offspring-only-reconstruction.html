@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -57,7 +57,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Offspring-Only Sibship Reconstruction</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/v0.8.0/vignettes/offspring-only-reconstruction.Rmd" class="external-link"><code>vignettes/offspring-only-reconstruction.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/main/vignettes/offspring-only-reconstruction.Rmd" class="external-link"><code>vignettes/offspring-only-reconstruction.Rmd</code></a></small>
       <div class="d-none name"><code>offspring-only-reconstruction.Rmd</code></div>
     </div>
 
@@ -106,11 +106,14 @@ counting copies of one allele;</li>
 <li>Mendelian transmission from the parental pair to each
 offspring;</li>
 <li>markers conditionally independent given the parental genotypes;</li>
-<li>a fixed genotype error/dropout model (<code>e = 0.01</code>,
-<code>delta = 0.001</code>), with missing genotypes marginalized rather
-than imputed;</li>
-<li>a seven-cell sensitivity grid spanning <code>e</code> from 0 to 0.01
-and <code>delta</code> from 0 to 0.01.</li>
+<li>a genotype error model with <code>error_rate = 0.01</code> by
+default and a dropout rate of 0.001, with missing dosages represented
+explicitly</li>
+<li>confirmation across distinct error and dropout settings, with the
+fitted error rate also used in the grid. Native pair and split scoring
+support 0.001 and 0.01 at the default dropout and floor. Other rates use
+the corresponding R implementations, with the reason recorded in
+<code>params$native_status</code>.</li>
 </ul>
 <p>These are working assumptions, not tests that the function performs.
 Population structure, inbreeding, related founders, and strong linkage

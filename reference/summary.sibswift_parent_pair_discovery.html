@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -29,7 +29,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Summary method for sibswift_parent_pair_discovery</h1>
-      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/v0.8.0/R/parent_pair_discovery.R" class="external-link"><code>R/parent_pair_discovery.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/main/R/parent_pair_discovery.R" class="external-link"><code>R/parent_pair_discovery.R</code></a></small>
       <div class="d-none name"><code>summary.sibswift_parent_pair_discovery.Rd</code></div>
     </div>
 
@@ -69,9 +69,10 @@ write to the console; use <code>print.sibswift_discovery_summary()</code> for di
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p><code>n_candidate</code> counts test individuals whose <code>discovery_status</code> is
-<code>CANDIDATE</code>, and <code>n_uncertain</code> counts those with <code>UNCERTAIN</code>. Neither count
-is an assignment, pedigree registration or independent confirmation.
+    <p><code>n_candidate</code> counts clean test-individual candidates without a
+conflict review flag, <code>n_flagged_candidate</code> counts <code>CANDIDATE</code> rows retained
+for review, and <code>n_uncertain</code> counts those with <code>UNCERTAIN</code>. None of these
+counts is an assignment, pedigree registration or independent confirmation.
 <code>rejection_counts</code> covers only <code>UNCERTAIN</code> rows and is not mutually
 exclusive: one individual can carry several semicolon-separated reasons.
 The numeric summaries count non-finite values as missing, which matters

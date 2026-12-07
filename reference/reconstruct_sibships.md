@@ -18,7 +18,8 @@ reconstruct_sibships(
   pairs = "fs",
   control = list(),
   verbose = TRUE,
-  n_cores = 2L
+  n_cores = 2L,
+  error_rate = 0.01
 )
 
 # S3 method for class 'sibswift_fs_reconstruction'
@@ -88,51 +89,55 @@ print(x, ...)
   overflow. The component admission is the same for every `pairs` mode;
   even `pairs = "none"` requires the reduction, pair and split kernels
   under `"cpp"`, because the internal pair-scoring contract is
-  unchanged. Admission cannot see the real input size, so the compiled
-  pair and split kernels also enforce an input contract: at most 100000
-  markers, the default error grid and floor, and (pair) an individual
-  count within the native layout. A whole-cohort input outside it is not
-  aborted: that component runs the pure-R reference, which can take
-  orders of magnitude longer on large cohorts. The call warns once per
-  component and records the reason in `params$native_status$components`;
-  this is not a missing-symbol or unsafe-build fallback. Use
-  `backend = "R"` to select the pure-R path explicitly.
-  `max_individuals` is an optional user ceiling, not evidence that the
-  ceiling has been validated; when omitted, only the R matrix and native
-  integer layout limits apply. `working_bytes` optionally bounds the
-  estimated new working set: genotype copies, internal pair matrices,
-  pair indices and relations, Stirling storage, diagnostics and worker
-  slices. Its default `Inf` removes the fixed development-machine budget
-  but does not reduce the estimate or the quadratic memory requirement;
-  supply a finite value for an early refusal. `"all"` includes its known
-  full pair output in the pre-core check; `"none"` has no public pair
-  output; `"fs"` and `"fs_hs"` defer the unknown emitted rows and check
-  the exact output bytes after membership is known but before the public
-  table is allocated. A pre-core request that exceeds a supplied bound
-  or an R layout limit stops before those allocations; a deferred
-  `"fs"`/`"fs_hs"` request can therefore reject after inference, with
-  the realized row count and estimate reported. `exact_max` bounds full
-  family-partition enumeration; it is not a unified bound on every
-  exponential search. `split_exact_max` bounds the separate exhaustive
-  binary split of a 4- to 16-member family during refinement and
-  confirmation; the default 16 preserves the previous behaviour, and 0
-  disables that exhaustive split (the separate heuristic hclust
-  alternative remains). The default `"unscreened"` retains the ordinary
-  closure candidate set; it does not enumerate all pedigrees or
-  guarantee global optimality. `"screened"` selects the accepted
-  screened optimization, which uses the same scores and confirmation but
-  may evaluate different candidates. It admits a block pair with a
-  retained cross-block edge, or when one cheap joint proposal decreases
-  the description length: the union as one family, all current families
-  kept intact, or one existing family from each side merged while the
-  others stay intact. When the global 40,000-edge pool cap applies, it
-  also retains up to 12 FS-favored and 8 HS-favored eligible edges per
-  individual in addition to the global high-scoring edges. The retained
-  subset, including the per-individual additions, is returned in the
-  established deterministic `ord2` order; the retained set and cap
-  accounting are unchanged. These are coverage starting values, not a
-  claim that every true pair is retained; retained and added counts and
-  individuals without a retained edge are reported in
+  unchanged. The assumed error rate is used for reconstruction and the
+  fitted settings of the confirmation grid. Repeated grid settings are
+  evaluated once. Admission cannot see the real input size, so the
+  compiled pair and split kernels also enforce an input contract: at
+  most 100000 markers, the default dropout rate and floor, and (pair) an
+  individual count within the native layout. The assumed `error_rate`
+  may take any documented value because the native kernels receive
+  precomputed emission tables. A whole-cohort input outside the
+  remaining contract is not aborted: that component runs the pure-R
+  reference, which can take orders of magnitude longer on large cohorts.
+  The call warns once per component and records the reason in
+  `params$native_status$components`; this is not a missing-symbol or
+  unsafe-build fallback. Use `backend = "R"` to select the pure-R path
+  explicitly. `max_individuals` is an optional user ceiling, not
+  evidence that the ceiling has been validated; when omitted, only the R
+  matrix and native integer layout limits apply. `working_bytes`
+  optionally bounds the estimated new working set: genotype copies,
+  internal pair matrices, pair indices and relations, Stirling storage,
+  diagnostics and worker slices. Its default `Inf` removes the fixed
+  development-machine budget but does not reduce the estimate or the
+  quadratic memory requirement; supply a finite value for an early
+  refusal. `"all"` includes its known full pair output in the pre-core
+  check; `"none"` has no public pair output; `"fs"` and `"fs_hs"` defer
+  the unknown emitted rows and check the exact output bytes after
+  membership is known but before the public table is allocated. A
+  pre-core request that exceeds a supplied bound or an R layout limit
+  stops before those allocations; a deferred `"fs"`/`"fs_hs"` request
+  can therefore reject after inference, with the realized row count and
+  estimate reported. `exact_max` bounds full family-partition
+  enumeration; it is not a unified bound on every exponential search.
+  `split_exact_max` bounds the separate exhaustive binary split of a 4-
+  to 16-member family during refinement and confirmation; the default 16
+  preserves the previous behaviour, and 0 disables that exhaustive split
+  (the separate heuristic hclust alternative remains). The default
+  `"unscreened"` retains the ordinary closure candidate set; it does not
+  enumerate all pedigrees or guarantee global optimality. `"screened"`
+  selects the accepted screened optimization, which uses the same scores
+  and confirmation but may evaluate different candidates. It admits a
+  block pair with a retained cross-block edge, or when one cheap joint
+  proposal decreases the description length: the union as one family,
+  all current families kept intact, or one existing family from each
+  side merged while the others stay intact. When the global 40,000-edge
+  pool cap applies, it also retains up to 12 FS-favored and 8 HS-favored
+  eligible edges per individual in addition to the global high-scoring
+  edges. The retained subset, including the per-individual additions, is
+  returned in the established deterministic `ord2` order; the retained
+  set and cap accounting are unchanged. These are coverage starting
+  values, not a claim that every true pair is retained; retained and
+  added counts and individuals without a retained edge are reported in
   `diagnostics$closure$pool_state`.
 
 - verbose:
@@ -153,6 +158,11 @@ print(x, ...)
   unavailable on macOS because Accelerate can crash in a forked child;
   explicitly requesting it there errors before core work. Nested worker
   requests also error. Each call records its own actual maximum.
+
+- error_rate:
+
+  Assumed genotyping-error probability, a scalar in `[0, 1)` with
+  default `0.01`. The same rate applies to every marker.
 
 - x, object:
 
@@ -222,14 +232,14 @@ A `sibswift_fs_reconstruction` object containing:
 
 - params:
 
-  Frequencies/source, sample and marker mappings, resolved controls
-  (`exact_max`, `split_exact_max`, `search`, `backend`), model, backend,
-  `algorithm_version`, `hs_support_scope`, `n_cores_requested`,
-  `n_cores` and `fs_pair_threads`. The first two core fields are the
-  closure request and this call's actual maximum, respectively; they can
-  differ under serial fallback or when no closure work is needed.
-  `fs_pair_threads` is the resolved native pair-scoring thread count.
-  `reduction_backend` reports the kernel that actually ran
+  Frequencies/source, the assumed `error_rate`, sample and marker
+  mappings, resolved controls (`exact_max`, `split_exact_max`, `search`,
+  `backend`), model, backend, `algorithm_version`, `hs_support_scope`,
+  `n_cores_requested`, `n_cores` and `fs_pair_threads`. The first two
+  core fields are the closure request and this call's actual maximum,
+  respectively; they can differ under serial fallback or when no closure
+  work is needed. `fs_pair_threads` is the resolved native pair-scoring
+  thread count. `reduction_backend` reports the kernel that actually ran
   (`"cpp_fs_reduction"` or `"R"`); `backend_requested` is the resolved
   control value. `native_status` records the requested and dispatch
   backends, the status reason, the certified reproduction-profile result
@@ -265,17 +275,19 @@ exports its public tables.
 ## Details
 
 Assumes HWE founders, Mendelian transmission, independent markers
-conditional on parents, genotype error 0.01, dropout 0.001 and a
-Stirling/label description length with label bound
+conditional on parents, the supplied `error_rate` (default 0.01),
+dropout 0.001 and a Stirling/label description length with label bound
 `k_max = max(1024, n)`. Missing observations are marginalized without
-imputation. The inherited finite floor (996 bits) and seven unfloored
-error-grid models are retained; the grid spans `e` from 0 to 0.01 and
-`delta` from 0 to 0.01, and the `e` upper bound is not widened. Model
-acceptance requires the selected explanation to beat distinct
-alternatives by at least one bit in the default model and remain
-strictly positive across comparable grid models. All-impossible models
-are uninformative. Margins are in log2 bits and are not posterior
-probabilities, confidence levels or error rates.
+imputation. The inherited finite floor (996 bits) is retained. The
+confirmation grid contains the supplied error rate, zero error and 0.01
+where distinct, crossed with the supplied dropout rate, zero dropout and
+0.01 where distinct. Repeated models are evaluated once, so its size and
+upper error bound follow the supplied rate. Model acceptance requires
+the selected explanation to beat distinct alternatives by at least one
+bit in the default model and remain strictly positive across comparable
+grid models. All-impossible models are uninformative. Margins are in
+log2 bits and are not posterior probabilities, confidence levels or
+error rates.
 
 Native use is selected by symbol availability, a compile-time safe
 floating-point build, and the documented input contract. Runtime

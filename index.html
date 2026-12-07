@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -58,7 +58,7 @@
 </h1>
 </div>
 <p><strong>Fast sibship reconstruction and parentage assignment from SNP data</strong></p>
-<p><a href="https://www.r-project.org/Licenses/GPL-3" class="external-link"><img src="https://img.shields.io/badge/license-GPL--3-blue.svg" alt="License: GPL-3"></a> <a href="https://github.com/luansheng/sibswift/releases/tag/v0.8.0" class="external-link"><img src="https://img.shields.io/badge/version-0.8.0-blue.svg" alt="Version"></a> <a href="https://luansheng.github.io/sibswift/"><img src="https://img.shields.io/badge/docs-online-brightgreen.svg" alt="Docs"></a> <a href="https://doi.org/10.5281/zenodo.24823961" class="external-link"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24823961.svg" alt="DOI"></a></p>
+<p><a href="https://www.r-project.org/Licenses/GPL-3" class="external-link"><img src="https://img.shields.io/badge/license-GPL--3-blue.svg" alt="License: GPL-3"></a> <a href="https://github.com/luansheng/sibswift" class="external-link"><img src="https://img.shields.io/badge/version-0.9.0-blue.svg" alt="Version"></a> <a href="https://luansheng.github.io/sibswift/"><img src="https://img.shields.io/badge/docs-online-brightgreen.svg" alt="Docs"></a></p>
 <div class="section level2">
 <h2 id="overview">Overview<a class="anchor" aria-label="anchor" href="#overview"></a>
 </h2>
@@ -140,54 +140,72 @@
 <p>sibswift is designed for computationally efficient pedigree inference in large SNP-genotyped cohorts.</p>
 <p>Selected results from internal development and validation benchmarks are summarized below.</p>
 <table class="table">
+<colgroup>
+<col width="13%">
+<col width="18%">
+<col width="18%">
+<col width="13%">
+<col width="18%">
+<col width="18%">
+</colgroup>
 <thead><tr>
 <th>Workflow</th>
 <th align="right">Individuals</th>
 <th align="right">SNPs</th>
+<th>Package version</th>
+<th align="right">Assumed error</th>
 <th align="right">Runtime</th>
 </tr></thead>
 <tbody>
 <tr>
-<td>Family assignment</td>
+<td>Family assignment, G07</td>
 <td align="right">2,015</td>
 <td align="right">1,140</td>
-<td align="right">102.1 s</td>
+<td>0.8.0.9000</td>
+<td align="right">1%</td>
+<td align="right">111.2 s</td>
+</tr>
+<tr>
+<td>Sibship reconstruction, SCALE-001</td>
+<td align="right">9,999</td>
+<td align="right">1,000</td>
+<td>0.8.0.9000</td>
+<td align="right">1%</td>
+<td align="right">208.6 s</td>
 </tr>
 <tr>
 <td>Sibship reconstruction</td>
 <td align="right">3,000</td>
 <td align="right">1,000</td>
+<td>Before 0.8.0</td>
+<td align="right">0.1%</td>
 <td align="right">40.8 s</td>
 </tr>
 <tr>
 <td>Sibship reconstruction</td>
 <td align="right">5,000</td>
 <td align="right">200</td>
+<td>Before 0.8.0</td>
+<td align="right">0.1%</td>
 <td align="right">36.8 s</td>
 </tr>
 <tr>
-<td>Sibship reconstruction</td>
-<td align="right">9,999</td>
-<td align="right">1,000</td>
-<td align="right">7.8 min</td>
-</tr>
-<tr>
-<td>Sibship reconstruction</td>
+<td>Sibship reconstruction, SCALE-001</td>
 <td align="right">9,999</td>
 <td align="right">2,000</td>
-<td align="right">13.5 min</td>
+<td>0.8.0.9000</td>
+<td align="right">1%</td>
+<td align="right">344.1 s</td>
 </tr>
 </tbody>
 </table>
-<p>The family assignment benchmark included 1,810 test individuals, 65 registered families, and 135 candidate parents; its runtime includes the reference check. The runs span different hardware configurations and development stages.</p>
-<p>In the SCALE-001 reconstruction benchmark, sibswift recovered all 300 full-sib families and all 161,667 true full-sib pairs among 9,999 individuals, with no false-positive or false-negative full-sib calls.</p>
-<p>Peak proportional set size (PSS) across the 9,999-individual reconstruction runs ranged from 3.8 to 5.2 GiB.</p>
-<p>These results describe specific benchmark datasets and computational configurations. For benchmark details, runtime measurements, memory requirements, and parallel computing, see <a href="https://luansheng.github.io/sibswift/articles/performance-and-reuse.html">Performance and Reuse</a> and its <a href="https://github.com/luansheng/sibswift/blob/main/vignettes/performance-and-reuse.Rmd#L328-L395" class="external-link">source documentation</a>.</p>
+<p>The G07 run included the reference check and assigned 1,806 of 1,810 test individuals to their registered families. Both current SCALE-001 runs recovered all 300 full-sib families and all 161,667 true full-sib pairs, with no false-positive or false-negative full-sib calls.</p>
+<p>The runs used different hardware and software configurations. For details, see <a href="https://luansheng.github.io/sibswift/articles/performance-and-reuse.html">Performance and Reuse</a> and the <a href="https://github.com/luansheng/sibswift/blob/main/vignettes/performance-and-reuse.Rmd#a-larger-measured-example" class="external-link">assignment benchmark source</a>.</p>
 </div>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>sibswift 0.8.0 is available from GitHub. It is not on CRAN.</p>
+<p>Install the development version of sibswift from GitHub.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("pak")  # once</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"luansheng/sibswift"</span><span class="op">)</span></span></code></pre></div>
@@ -261,7 +279,7 @@
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">pairs</span><span class="op">$</span><span class="va">discovery</span><span class="op">$</span><span class="va">discovery_status</span><span class="op">)</span></span></code></pre></div>
-<p>Here 37 pairs are <code>CANDIDATE</code> and 7 are <code>UNCERTAIN</code>.</p>
+<p>Here 40 pairs are <code>CANDIDATE</code> and 4 are <code>UNCERTAIN</code>.</p>
 </div>
 <div class="section level3">
 <h3 id="id_3-reconstruct-sibships-without-parents">3. Reconstruct sibships without parents<a class="anchor" aria-label="anchor" href="#id_3-reconstruct-sibships-without-parents"></a>
@@ -401,8 +419,8 @@
 <h2 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
 </h2>
 <p>If you use sibswift in published work, cite the package:</p>
-<p>Luan, S. (2026). <em>sibswift: Fast sibship reconstruction and parentage assignment from SNP data</em> (Version 0.8.0). Zenodo. <a href="https://doi.org/10.5281/zenodo.24823961" class="external-link uri">https://doi.org/10.5281/zenodo.24823961</a></p>
-<p><code>citation("sibswift")</code> returns the citation for the installed version.</p>
+<p>Luan, S. (2026). <em>sibswift: Fast sibship reconstruction and parentage assignment from SNP data</em> (R package version 0.8.0). <a href="https://github.com/luansheng/sibswift" class="external-link uri">https://github.com/luansheng/sibswift</a></p>
+<p>Archived release 0.8.0 is preserved on Zenodo at <a href="https://doi.org/10.5281/zenodo.24823961" class="external-link uri">https://doi.org/10.5281/zenodo.24823961</a>. <code>citation("sibswift")</code> returns the citation for the installed version.</p>
 </div>
 <div class="section level2">
 <h2 id="support-and-license">Support and License<a class="anchor" aria-label="anchor" href="#support-and-license"></a>

@@ -45,10 +45,13 @@ The likelihood treats the data as:
 - unrelated founder individuals in Hardy-Weinberg equilibrium;
 - Mendelian transmission from the parental pair to each offspring;
 - markers conditionally independent given the parental genotypes;
-- a fixed genotype error/dropout model (`e = 0.01`, `delta = 0.001`),
-  with missing genotypes marginalized rather than imputed;
-- a seven-cell sensitivity grid spanning `e` from 0 to 0.01 and `delta`
-  from 0 to 0.01.
+- a genotype error model with `error_rate = 0.01` by default and a
+  dropout rate of 0.001, with missing dosages represented explicitly
+- confirmation across distinct error and dropout settings, with the
+  fitted error rate also used in the grid. Native pair and split scoring
+  support 0.001 and 0.01 at the default dropout and floor. Other rates
+  use the corresponding R implementations, with the reason recorded in
+  `params$native_status`.
 
 These are working assumptions, not tests that the function performs.
 Population structure, inbreeding, related founders, and strong linkage

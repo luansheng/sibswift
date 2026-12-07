@@ -15,7 +15,7 @@ pedigree confirmations."><meta property="og:image" content="https://luansheng.gi
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -37,7 +37,7 @@ pedigree confirmations."><meta property="og:image" content="https://luansheng.gi
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Convert sibswift results to an individual-level pedigree</h1>
-      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/v0.8.0/R/pedigree_export.R" class="external-link"><code>R/pedigree_export.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/main/R/pedigree_export.R" class="external-link"><code>R/pedigree_export.R</code></a></small>
       <div class="d-none name"><code>as_pedigree.Rd</code></div>
     </div>
 
@@ -122,9 +122,9 @@ group-table order, with two consecutive IDs per FS group. The default
 local to one result; use distinct short prefixes when combining analyses.
 They must not be interpreted as observed parents or unrelated founders.</p>
 <p>Candidate discovery retains every test individual only after explicit
-provisional export is enabled. <code>CANDIDATE</code> rows retain their typed candidate
-sire and dam; <code>UNCERTAIN</code> rows receive missing parents even if a leading
-pair remains in the discovery table. <code>source_group_id</code> is the computational
+provisional export is enabled. Clean <code>CANDIDATE</code> rows retain their typed candidate
+sire and dam. Candidates flagged for review and <code>UNCERTAIN</code> rows receive
+missing parents even if a leading pair remains in the discovery table. <code>source_group_id</code> is the computational
 <code>candidate_id</code>, never a registered family ID.</p>
 <p>Reference checks export the original maps frozen in <code>contract</code>, not the
 filtered <code>checked_ref_sibs</code> or <code>checked_parents</code>. They therefore retain

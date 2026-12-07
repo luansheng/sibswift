@@ -2,12 +2,11 @@
 
 ## Installation
 
-The current release is `0.8.0`. Install it from GitHub, or install a
-source checkout:
+Install `sibswift` from GitHub or from a source checkout:
 
 ``` r
 
-# Install the GitHub release.
+# Install from GitHub.
 # install.packages("pak")
 pak::pak("luansheng/sibswift")
 
@@ -289,16 +288,11 @@ subset(
   status == "REJECT",
   select = c("individual_id", "reject_reason")
 )
-#>    individual_id
-#> 21    UNKNOWN001
-#> 22    UNKNOWN002
-#> 23    UNKNOWN003
-#> 24    UNKNOWN004
-#>                                                                    reject_reason
-#> 21 known_vs_unknown_below_threshold;conflict_too_high;relationship_unknown_like;
-#> 22 known_vs_unknown_below_threshold;conflict_too_high;relationship_unknown_like;
-#> 23 known_vs_unknown_below_threshold;conflict_too_high;relationship_unknown_like;
-#> 24 known_vs_unknown_below_threshold;conflict_too_high;relationship_unknown_like;
+#>    individual_id                                               reject_reason
+#> 21    UNKNOWN001 known_vs_unknown_below_threshold;relationship_unknown_like;
+#> 22    UNKNOWN002 known_vs_unknown_below_threshold;relationship_unknown_like;
+#> 23    UNKNOWN003 known_vs_unknown_below_threshold;relationship_unknown_like;
+#> 24    UNKNOWN004 known_vs_unknown_below_threshold;relationship_unknown_like;
 ```
 
 In this simulation the twenty registered offspring are assigned and the

@@ -19,7 +19,7 @@ Mendelian conflict and reference-sibling IBS similarity remains a diagnostic."><
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -41,7 +41,7 @@ Mendelian conflict and reference-sibling IBS similarity remains a diagnostic."><
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>sibswift family assignment</h1>
-      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/v0.8.0/R/assign.R" class="external-link"><code>R/assign.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/main/R/assign.R" class="external-link"><code>R/assign.R</code></a></small>
       <div class="d-none name"><code>assign_families.Rd</code></div>
     </div>
 
@@ -206,10 +206,17 @@ affects the relationship rejection rule.</p></li>
 <li><p><code>tau_resolution_bf</code>: minimum gap for resolving a shared-parent
 ambiguity. Default <code>NULL</code>, which uses <code>tau_relation_bf</code>. It affects the
 shared-parent rejection annotation.</p></li>
-<li><p><code>max_conflict</code>: maximum Mendelian conflict rate for a registered family.
-Default <code>0.1</code>. It affects rejection. For candidate-cross competition,
-omitting it derives a separate limit from <code>error_rate</code> and the cohort
-conflict distribution; a supplied value overrides the derived limit.</p></li>
+<li><p><code>conflict_action</code>: <code>"flag"</code> (default), <code>"reject"</code> or <code>"off"</code>.
+The marker-specific upper-tail check in <code><a href="discover_parent_pairs.html">discover_parent_pairs()</a></code>
+applies to the reported candidate cross or registered family with
+observed parents. Registered families and candidate crosses use
+separately estimated diagnostic error rates. <code>"flag"</code> retains the
+assignment and marks the result for review. <code>"reject"</code> refuses the
+selected family or candidate cross if its conflict count is excessive.</p></li>
+<li><p><code>max_conflict</code>: optional numeric conflict-rate ceiling in <code>[0, 1]</code>
+for both registered families and candidate crosses. The default
+<code>NULL</code> leaves conflict handling to <code>conflict_action</code>. A numeric
+ceiling uses fixed rejection and replaces the marker-specific check.</p></li>
 <li><p><code>min_effective_markers</code>: minimum number of non-missing markers with
 family-specific evidence. Default <code>20L</code>. It affects rejection.</p></li>
 <li><p><code>ref_sib_contamination</code>: per-marker mixture probability that a reference
@@ -234,9 +241,10 @@ rejected test members that the cluster-self-only tier requires.</p></li>
 <li><p><code>single_parent_cluster_check</code>: logical, default <code>TRUE</code>. It enables the
 one-parent, one-reference-sibling cluster check. It can turn an otherwise
 rejected test into an assignment with an explicit evidence scope.</p></li>
-<li><p><code>store_full_matrices</code>: logical, default <code>FALSE</code>. <code>TRUE</code> keeps the full
-new-cross and latent-parent matrix columns. It changes storage, not any
-decision.</p></li>
+<li><p><code>store_full_matrices</code>: logical, default <code>FALSE</code>. Registered-family
+<code>conflict_matrix</code> columns are always retained; <code>TRUE</code> additionally keeps
+the full new-cross and latent-parent matrix columns. It changes storage,
+not any decision.</p></li>
 </ul></dd>
 
 
@@ -288,7 +296,11 @@ sent.</p></dd>
 second candidate, their conditional log Bayes factors and ranking scores,
 <code>family_gap_log_score</code> (a separation score, not a probability), parent and
 reference-sibling evidence counts, conflict and relationship diagnostics,
-and the assignment decision. <code>assigned_family</code> is a label, not always a
+and the assignment decision. Every conflict mode includes
+<code>conflict_expected</code>, <code>conflict_tail_p</code>, <code>conflict_flag</code>, and
+<code>review_reason</code>; unevaluated entries are <code>NA</code>. A fixed ceiling sets the
+flag from the observed rate without computing a tail probability.
+<code>assigned_family</code> is a label, not always a
 registered family ID: it can be a registered family ID, a <code>VIRTUAL:</code>
 candidate-cross label, a <code>LATENT:</code> latent-parent node label, or the
 sentinel <code>REJECT</code>. <code>REJECT</code> is not a family ID; read
@@ -328,7 +340,10 @@ records used by the decision.</p></dd>
 
 <dt>params</dt>
 <dd><p>Model, frequency source, frozen thresholds and actual run
-conditions. It does not duplicate <code>schema_version</code> or
+conditions (<code>max_conflict</code> records the fixed ceiling when used;
+<code>conflict_calibration</code> describes the registered-family check, and
+<code>cross_conflict_calibration</code> is recorded when candidate crosses are
+evaluated). It does not duplicate <code>schema_version</code> or
 <code>package_version</code>.</p></dd>
 
 
@@ -398,13 +413,13 @@ unreleased version.</p>
 <span class="r-in"><span><span class="va">tmp_parents</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">parents</span>, <span class="va">tmp_parents</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">parents</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_parents.html">read_parents</a></span><span class="op">(</span><span class="va">tmp_parents</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading parents file: <span style="color: #0000BB;">/tmp/RtmpXRj3CP/file1bcb14452935.csv</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading parents file: <span style="color: #0000BB;">/tmp/RtmphOWRNE/file1bc06c5c390e.csv</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Read 3 candidate families</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">tmp_ref_sibs</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">ref_sibs</span>, <span class="va">tmp_ref_sibs</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">ref_sibs</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_ref_sibs.html">read_ref_sibs</a></span><span class="op">(</span><span class="va">tmp_ref_sibs</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading reference-sibling file: <span style="color: #0000BB;">/tmp/RtmpXRj3CP/file1bcb62554438.csv</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading reference-sibling file: <span style="color: #0000BB;">/tmp/RtmphOWRNE/file1bc06ab0773c.csv</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Read 6 reference siblings from 3 families</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">result</span> <span class="op">&lt;-</span> <span class="fu">assign_families</span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span>, <span class="va">parents</span>, <span class="va">ref_sibs</span><span class="op">)</span></span></span>

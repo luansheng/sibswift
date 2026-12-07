@@ -21,7 +21,7 @@ symbol or unsafe build stops the call with toolchain guidance. The explicit
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -43,7 +43,7 @@ symbol or unsafe build stops the call with toolchain guidance. The explicit
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Reconstruct full-sib families and shared-parent groups</h1>
-      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/v0.8.0/R/fs_reconstruction.R" class="external-link"><code>R/fs_reconstruction.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/main/R/fs_reconstruction.R" class="external-link"><code>R/fs_reconstruction.R</code></a></small>
       <div class="d-none name"><code>reconstruct_sibships.Rd</code></div>
     </div>
 
@@ -66,7 +66,8 @@ symbol or unsafe build stops the call with toolchain guidance. The explicit
 <span>  pairs <span class="op">=</span> <span class="st">"fs"</span>,</span>
 <span>  control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  n_cores <span class="op">=</span> <span class="fl">2L</span></span>
+<span>  n_cores <span class="op">=</span> <span class="fl">2L</span>,</span>
+<span>  error_rate <span class="op">=</span> <span class="fl">0.01</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'sibswift_fs_reconstruction'</span></span>
@@ -135,10 +136,14 @@ duplicate R computation is attempted, including for a working-memory
 refusal or hit-count overflow. The component admission is the same for
 every <code>pairs</code> mode; even <code>pairs = "none"</code> requires the reduction, pair and
 split kernels under <code>"cpp"</code>, because the internal pair-scoring contract is
-unchanged. Admission cannot see the real input size, so the compiled pair
+unchanged. The assumed error rate is used for reconstruction and the
+fitted settings of the confirmation grid. Repeated grid settings are
+evaluated once. Admission cannot see the real input size, so the compiled pair
 and split kernels also enforce an input contract: at most 100000 markers,
-the default error grid and floor, and (pair) an individual count within
-the native layout. A whole-cohort input outside it is not aborted: that
+the default dropout rate and floor, and (pair) an individual count within
+the native layout. The assumed <code>error_rate</code> may take any documented value
+because the native kernels receive precomputed emission tables. A
+whole-cohort input outside the remaining contract is not aborted: that
 component runs the pure-R reference, which can take orders of magnitude
 longer on large cohorts. The call warns once per component and records
 the reason in <code>params$native_status$components</code>; this is not a
@@ -201,6 +206,11 @@ errors before core work. Nested worker requests also error. Each call
 records its own actual maximum.</p></dd>
 
 
+<dt id="arg-error-rate">error_rate<a class="anchor" aria-label="anchor" href="#arg-error-rate"></a></dt>
+<dd><p>Assumed genotyping-error probability, a scalar in
+<code>[0, 1)</code> with default <code>0.01</code>. The same rate applies to every marker.</p></dd>
+
+
 <dt id="arg-x-object">x, object<a class="anchor" aria-label="anchor" href="#arg-x-object"></a></dt>
 <dd><p>A <code>sibswift_fs_reconstruction</code> object.</p></dd>
 
@@ -260,7 +270,7 @@ does not mean excluded.</p></dd>
 lengths, screening, search/closure/relocation counts and stop reasons.</p></dd>
 
 <dt>params</dt>
-<dd><p>Frequencies/source, sample and marker mappings, resolved
+<dd><p>Frequencies/source, the assumed <code>error_rate</code>, sample and marker mappings, resolved
 controls (<code>exact_max</code>, <code>split_exact_max</code>, <code>search</code>, <code>backend</code>), model,
 backend, <code>algorithm_version</code>, <code>hs_support_scope</code>, <code>n_cores_requested</code>,
 <code>n_cores</code> and <code>fs_pair_threads</code>. The first two core fields are the closure
@@ -299,11 +309,13 @@ counts. <code><a href="validate_result_object.html">validate_result_object()</a>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Assumes HWE founders, Mendelian transmission, independent markers conditional
-on parents, genotype error 0.01, dropout 0.001 and a Stirling/label description
-length with label bound <code>k_max = max(1024, n)</code>. Missing observations are
-marginalized without imputation. The inherited finite floor (996 bits) and
-seven unfloored error-grid models are retained; the grid spans <code>e</code> from 0 to
-0.01 and <code>delta</code> from 0 to 0.01, and the <code>e</code> upper bound is not widened.
+on parents, the supplied <code>error_rate</code> (default 0.01), dropout 0.001 and a
+Stirling/label description length with label bound <code>k_max = max(1024, n)</code>.
+Missing observations are marginalized without imputation. The inherited
+finite floor (996 bits) is retained. The confirmation grid contains the
+supplied error rate, zero error and 0.01 where distinct, crossed with the
+supplied dropout rate, zero dropout and 0.01 where distinct. Repeated models
+are evaluated once, so its size and upper error bound follow the supplied rate.
 Model acceptance requires the
 selected explanation to beat distinct alternatives by at least one bit in
 the default model and remain strictly positive across comparable grid

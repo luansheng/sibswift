@@ -76,7 +76,7 @@ roles <- data.frame(
 catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/Rtmp4kaRBJ/file208b3d2b8d67.csv
+#> ℹ Reading candidate parents file: /tmp/Rtmp9lViuM/file207d33fc8b3.csv
 #> ✔ Read 6 candidate parents
 catalog
 #>   parent_id role
@@ -105,7 +105,6 @@ fit <- discover_parent_pairs(
   tau_known_bf = log(100),
   tau_gap_bf = log(10),
   tau_relation_bf = log(10),
-  max_conflict = NULL,
   min_effective_markers = 20L,
   backend = "cpp",
   n_cores = 1L,
@@ -166,13 +165,16 @@ against the UNKNOWN background, not against a known alternative.
 relationship alternative; that alternative now includes the
 unsampled-population background, one-parent-unsampled hypotheses, and
 IBD-marginalized first- and second-degree relative hypotheses.
-`max_conflict = NULL` derives a conflict limit from `error_rate` and the
-robust cohort distribution of best-pair conflict rates; a numeric value
-overrides the calibration. `min_effective_markers` prevents a decision
-from resting on too few informative markers. These are evidence
-thresholds, not posterior probabilities. The derived conflict limit and
-its method are recorded in `fit$params$max_conflict` and
-`fit$params$conflict_calibration`.
+`min_effective_markers` sets the minimum marker support. The default
+`conflict_action = "flag"` records excess incompatibility in the leading
+trio or duo. For trios, the upper-tail calculation uses the sum of
+expected conflict probabilities across jointly typed markers and a 0.001
+threshold. The diagnostic error estimate can increase when the median
+ratio of observed to expected conflict exceeds one in at least 20
+qualifying trios. The likelihood continues to use the supplied
+`error_rate`. Use `conflict_action = "reject"` for strict filtering with
+the same tail test. A numeric `max_conflict` selects a fixed rejection
+ceiling. Its default `NULL` leaves the decision to `conflict_action`.
 
 `error_rate = 0` requests an error-free likelihood model, not a missing
 value. An observed genotype that is impossible under every candidate
@@ -227,21 +229,21 @@ wanted <- c(
   "sire_id", "dam_id", "candidate_id",
   "cross_vs_unknown_log_bf", "pair_gap_log_bf",
   "pair_gap_corrected_log_bf", "relation_gap_log_bf",
-  "conflict_rate", "effective_marker_count",
+  "conflict_rate", "conflict_tail_p", "review_reason", "effective_marker_count",
   "n_candidate_support", "cohort_supported"
 )
 available <- intersect(wanted, names(fit$discovery))
 fit$discovery[, available, drop = FALSE]
 #>    individual_id discovery_status clean_new_mating_candidate sire_id dam_id
-#> 1    FAM001_OFF1        UNCERTAIN                      FALSE SIRE001 DAM001
+#> 1    FAM001_OFF1        CANDIDATE                       TRUE SIRE001 DAM001
 #> 2    FAM001_OFF2        CANDIDATE                       TRUE SIRE001 DAM001
 #> 3    FAM001_OFF3        CANDIDATE                       TRUE SIRE001 DAM001
 #> 4    FAM001_OFF4        CANDIDATE                       TRUE SIRE001 DAM001
-#> 5    FAM002_OFF1        UNCERTAIN                      FALSE SIRE002 DAM002
+#> 5    FAM002_OFF1        CANDIDATE                       TRUE SIRE002 DAM002
 #> 6    FAM002_OFF2        CANDIDATE                       TRUE SIRE002 DAM002
 #> 7    FAM002_OFF3        CANDIDATE                       TRUE SIRE002 DAM002
 #> 8    FAM002_OFF4        CANDIDATE                       TRUE SIRE002 DAM002
-#> 9    FAM003_OFF1        UNCERTAIN                      FALSE SIRE003 DAM003
+#> 9    FAM003_OFF1        CANDIDATE                       TRUE SIRE003 DAM003
 #> 10   FAM003_OFF2        CANDIDATE                       TRUE SIRE003 DAM003
 #> 11   FAM003_OFF3        CANDIDATE                       TRUE SIRE003 DAM003
 #> 12   FAM003_OFF4        CANDIDATE                       TRUE SIRE003 DAM003
@@ -258,32 +260,32 @@ fit$discovery[, available, drop = FALSE]
 #> 10 VIRTUAL:SIRE003xDAM003                80.24096        238.5063
 #> 11 VIRTUAL:SIRE003xDAM003                78.48761        254.2894
 #> 12 VIRTUAL:SIRE003xDAM003                91.51103        262.1296
-#>    pair_gap_corrected_log_bf relation_gap_log_bf conflict_rate
-#> 1                   242.0789            17.22708   0.003460208
-#> 2                   244.1355            20.88224   0.000000000
-#> 3                   235.8258            20.18885   0.000000000
-#> 4                   220.9448            19.58273   0.000000000
-#> 5                   251.8545            16.81871   0.003424658
-#> 6                   299.9269            21.97733   0.000000000
-#> 7                   284.4832            21.06402   0.000000000
-#> 8                   267.8714            18.00987   0.000000000
-#> 9                   265.8760            16.34894   0.006756757
-#> 10                  236.3091            18.62505   0.000000000
-#> 11                  252.0922            18.92333   0.000000000
-#> 12                  259.9324            22.25658   0.000000000
-#>    effective_marker_count n_candidate_support cohort_supported
-#> 1                     274                   0            FALSE
-#> 2                     273                   3             TRUE
-#> 3                     272                   3             TRUE
-#> 4                     275                   3             TRUE
-#> 5                     273                   0            FALSE
-#> 6                     274                   3             TRUE
-#> 7                     274                   3             TRUE
-#> 8                     273                   3             TRUE
-#> 9                     274                   0            FALSE
-#> 10                    272                   3             TRUE
-#> 11                    275                   3             TRUE
-#> 12                    273                   3             TRUE
+#>    pair_gap_corrected_log_bf relation_gap_log_bf conflict_rate conflict_tail_p
+#> 1                   242.0789            17.22708   0.003460208      0.34527017
+#> 2                   244.1355            20.88224   0.000000000      1.00000000
+#> 3                   235.8258            20.18885   0.000000000      1.00000000
+#> 4                   220.9448            19.58273   0.000000000      1.00000000
+#> 5                   251.8545            16.81871   0.003424658      0.34834030
+#> 6                   299.9269            21.97733   0.000000000      1.00000000
+#> 7                   284.4832            21.06402   0.000000000      1.00000000
+#> 8                   267.8714            18.00987   0.000000000      1.00000000
+#> 9                   265.8760            16.34894   0.006756757      0.07082658
+#> 10                  236.3091            18.62505   0.000000000      1.00000000
+#> 11                  252.0922            18.92333   0.000000000      1.00000000
+#> 12                  259.9324            22.25658   0.000000000      1.00000000
+#>    review_reason effective_marker_count n_candidate_support cohort_supported
+#> 1           <NA>                    274                   4             TRUE
+#> 2           <NA>                    273                   4             TRUE
+#> 3           <NA>                    272                   4             TRUE
+#> 4           <NA>                    275                   4             TRUE
+#> 5           <NA>                    273                   4             TRUE
+#> 6           <NA>                    274                   4             TRUE
+#> 7           <NA>                    274                   4             TRUE
+#> 8           <NA>                    273                   4             TRUE
+#> 9           <NA>                    274                   4             TRUE
+#> 10          <NA>                    272                   4             TRUE
+#> 11          <NA>                    275                   4             TRUE
+#> 12          <NA>                    273                   4             TRUE
 ```
 
 The columns shown above are part of the public return contract.
@@ -291,23 +293,30 @@ The columns shown above are part of the public return contract.
 
 ### `CANDIDATE` versus `UNCERTAIN`
 
-`discovery_status = "CANDIDATE"` means the pair passes the evidence
-checks. It does **not** mean the pair is a registered family, and it
-does not mean the pair is confirmed by independent data.
+`discovery_status = "CANDIDATE"` means the pair passes the configured
+evidence checks. It is an unverified computational candidate, **not** a
+registered family and **not** pedigree confirmation from independent
+data.
 
 `discovery_status = "UNCERTAIN"` means one or more evidence checks
 failed: the evidence may be insufficient, the offspring may conflict
-with the leading pair, or the leading pair may be too close to the
-relationship alternative. It does not mean the function observed that
-the true parent is absent. An uncertain row is a reason to inspect the
-top-k table and the failed checks, not a reason to force the nearest
-pair into the pedigree.
+with the leading pair when a conflict ceiling is active, or the leading
+pair may be too close to the relationship alternative. It does not mean
+the function observed that the true parent is absent. An uncertain row
+is a reason to inspect the top-k table and the failed checks, not a
+reason to force the nearest pair into the pedigree.
 
-The `clean_new_mating_candidate` flag (the clean flag) is a diagnostic,
-not a second assignment. A clean candidate has no remaining blocking
-token under the configured thresholds. A non-clean candidate can still
-be a useful lead. A zero-gap duplicate or a related candidate must not
-become clean merely because it is the best-scoring row.
+A `CANDIDATE` can carry `review_reason = "CONFLICT_EXCESS"` with
+`clean_new_mating_candidate = FALSE`. Inspect `conflict_expected`,
+`conflict_tail_p`, the observed `conflict_rate`, and the pedigree
+records. Only clean candidates contribute to same-pair support or supply
+links to the provisional pedigree export.
+
+Sample QC can help interpret the conflict flag.
+[`assignment_preflight()`](https://luansheng.github.io/sibswift/reference/assignment_preflight.md)
+reports missing calls and heterozygosity by sample and can screen for
+duplicate genotypes. In particular, a mixed sample whose genotype calls
+shift toward heterozygotes can escape the Mendelian conflict check.
 
 ### Top-k and the pair gaps
 
@@ -379,15 +388,17 @@ parents.
 
 If the true parent is absent from the catalog, the best on-roster pair
 may still receive support from the offspring’s other parent. The
-function now compares that pair with one-parent-unsampled and
-IBD-marginalized relative alternatives and applies a calibrated conflict
-limit, so a close relative of an absent parent is normally reported as
-`UNCERTAIN` rather than a clean `CANDIDATE`. Sparse parental coverage
-does not bypass this check: when one parent has only a few observed
-calls, the alternatives are still evaluated and normally remain close to
-the pair, so the relationship check fails. This is still not a proof of
-absence: if an on-roster candidate is genetically indistinguishable from
-the missing parent at the observed markers (for example, an identical
+function compares that pair with one-parent-unsampled and
+IBD-marginalized relative alternatives. A close relative can be left
+`UNCERTAIN` if a relationship alternative is too competitive. A pair
+that clears the evidence checks can still be flagged for excess
+conflicts, for example if the candidate is a near-duplicate of the
+missing parent. Sparse parental coverage does not bypass the
+relationship check: when one parent has only a few observed calls, the
+alternatives are still evaluated and normally remain close to the pair,
+so the relationship check fails. This is still not a proof of absence:
+if an on-roster candidate is genetically indistinguishable from the
+missing parent at the observed markers (for example, an identical
 genotype copy), genotype-only inference cannot detect the substitution,
 and the pair may still pass as `CANDIDATE`. Verify parent identity and
 roster uniqueness with external records. `UNCERTAIN` means the evidence
@@ -409,10 +420,8 @@ as the candidates:
 - the candidate hypothesis is “this dam is the offspring’s dam and the
   sire’s gamete is drawn from `population_af`”; the background is “both
   gametes are drawn from `population_af`”;
-- the catalog needs no candidate of the other role. Rows of the other
-  role are kept but not searched, and a message reports how many; with
-  `population_af = NULL` they still contribute to the estimated
-  frequencies.
+- the catalog needs no candidate of the other role. A message reports
+  how many rows of the other role were excluded from the search.
 
 Both layouts scan the complete roster. In a single-parent search, the
 leading parent and the separation from the next parent follow the raw
@@ -430,7 +439,7 @@ dam_file <- tempfile(fileext = ".csv")
 dam_roles <- roles[roles$role == "DAM", , drop = FALSE]
 write.csv(dam_roles, dam_file, row.names = FALSE)
 dam_catalog <- read_candidate_parents(dam_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/Rtmp4kaRBJ/file208b51452bd7.csv
+#> ℹ Reading candidate parents file: /tmp/Rtmp9lViuM/file207d5da0c87d.csv
 #> ✔ Read 3 candidate parents
 
 reference_ids <- c(sim$true_parents$sire_id, sim$true_parents$dam_id)
@@ -447,15 +456,10 @@ fit_dam <- discover_parent_pairs(
 )
 ```
 
-The unsampled sire’s gamete is drawn from `population_af`, so the
-frequency reference matters more here than in the pair search. A roster
-of a few hundred dams that represents the breeding population can serve
-as its own reference with `population_af = NULL`. This toy roster has
-only three dams, so the example passes frequencies from an external
-reference instead; the six simulated parents stand in for it. Supply
-independent `population_af` when only one catalog parent has genotype
-calls. Its own estimated frequencies make the parent and background
-predictions identical.
+The unsampled sire’s gamete is drawn from `population_af`. Single-parent
+discovery requires these frequencies to be supplied from the relevant
+breeding population. In the toy example, the six simulated parents stand
+in for that frequency reference.
 
 ``` r
 
@@ -547,9 +551,13 @@ str(fit_dam$params[c(
 #>  $ n_examined          : int 3
 #>  $ n_pool_sire         : int 0
 #>  $ n_pool_dam          : int 3
-#>  $ conflict_calibration:List of 2
-#>   ..$ method          : chr "duo_marker_error_tail"
-#>   ..$ tail_probability: num 0.01
+#>  $ conflict_calibration:List of 6
+#>   ..$ method               : chr "marker_error_tail"
+#>   ..$ error_rate_estimated : num [1:300] 0.001 0.001 0.001 0.001 0.001 0.001 0.001 0.001 0.001 0.001 ...
+#>   ..$ error_scale          : num 1
+#>   ..$ n_calibration        : int 0
+#>   ..$ trio_tail_probability: num 0.001
+#>   ..$ duo_tail_probability : num 0.01
 ```
 
 A three-dam simulation with unrelated dams is an easy case. It shows the
@@ -582,20 +590,20 @@ order and duplicate samples must be excluded with external records.
 
 The conflict rate is the parent-offspring opposite-homozygote rate (dam
 `0` with offspring `2`, or the reverse) over the markers typed in both.
-With `max_conflict = NULL`, marker error rates give conflict-probability
-bounds `1 - (1 - error_rate)^2`. The check uses a binomial tail when
-those bounds are equal and a conservative upper bound when they vary,
-assuming independent marker errors. An upper tail below 0.01 is flagged
-as `conflict_too_high`. The result records `duo_marker_error_tail` and
-`tail_probability` in `params$conflict_calibration`. A numeric
-`max_conflict` sets a fixed rate limit.
+Marker error rates give conflict-probability bounds of
+`1 - (1 - error_rate)^2`. The default check uses a binomial tail for
+equal bounds and a conservative upper bound for heterogeneous markers.
+With independent markers, an upper tail below 0.01 is flagged for
+review.
 
 ### Limits of single-parent discovery
 
 - One parent carries less parentage evidence than a pair. With the same
   markers, a correct dam is more often `UNCERTAIN`, and the full-sib
   alternative costs recall when markers are few or the error rate is
-  high. Add markers rather than lowering thresholds.
+  high. Add markers. Aim for at least 500 informative markers.
+  Single-parent discovery requires `population_af` from the relevant
+  breeding population.
 - The search names a dam. It does not infer the sire and does not
   separate full sibs from maternal half sibs among the offspring of one
   dam; `n_candidate_support` counts offspring that share the dam, not
@@ -679,7 +687,7 @@ sessionInfo()
 #> [1] stats     graphics  grDevices utils     datasets  methods   base     
 #> 
 #> other attached packages:
-#> [1] sibswift_0.8.0
+#> [1] sibswift_0.9.0
 #> 
 #> loaded via a namespace (and not attached):
 #>  [1] cli_3.6.6           knitr_1.52          rlang_1.3.0        

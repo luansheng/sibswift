@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -57,7 +57,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Getting Started with sibswift</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/v0.8.0/vignettes/getting-started.Rmd" class="external-link"><code>vignettes/getting-started.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/main/vignettes/getting-started.Rmd" class="external-link"><code>vignettes/getting-started.Rmd</code></a></small>
       <div class="d-none name"><code>getting-started.Rmd</code></div>
     </div>
 
@@ -66,10 +66,10 @@
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>The current release is <code>0.8.0</code>. Install it from GitHub, or
-install a source checkout:</p>
+<p>Install <code>sibswift</code> from GitHub or from a source
+checkout:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># Install the GitHub release.</span></span>
+<code class="sourceCode R"><span><span class="co"># Install from GitHub.</span></span>
 <span><span class="co"># install.packages("pak")</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"luansheng/sibswift"</span><span class="op">)</span></span>
 <span></span>
@@ -356,16 +356,11 @@ evidence behind the decision.</p>
 <span>  <span class="va">status</span> <span class="op">==</span> <span class="st">"REJECT"</span>,</span>
 <span>  select <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"individual_id"</span>, <span class="st">"reject_reason"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt;    individual_id</span></span>
-<span><span class="co">#&gt; 21    UNKNOWN001</span></span>
-<span><span class="co">#&gt; 22    UNKNOWN002</span></span>
-<span><span class="co">#&gt; 23    UNKNOWN003</span></span>
-<span><span class="co">#&gt; 24    UNKNOWN004</span></span>
-<span><span class="co">#&gt;                                                                    reject_reason</span></span>
-<span><span class="co">#&gt; 21 known_vs_unknown_below_threshold;conflict_too_high;relationship_unknown_like;</span></span>
-<span><span class="co">#&gt; 22 known_vs_unknown_below_threshold;conflict_too_high;relationship_unknown_like;</span></span>
-<span><span class="co">#&gt; 23 known_vs_unknown_below_threshold;conflict_too_high;relationship_unknown_like;</span></span>
-<span><span class="co">#&gt; 24 known_vs_unknown_below_threshold;conflict_too_high;relationship_unknown_like;</span></span></code></pre></div>
+<span><span class="co">#&gt;    individual_id                                               reject_reason</span></span>
+<span><span class="co">#&gt; 21    UNKNOWN001 known_vs_unknown_below_threshold;relationship_unknown_like;</span></span>
+<span><span class="co">#&gt; 22    UNKNOWN002 known_vs_unknown_below_threshold;relationship_unknown_like;</span></span>
+<span><span class="co">#&gt; 23    UNKNOWN003 known_vs_unknown_below_threshold;relationship_unknown_like;</span></span>
+<span><span class="co">#&gt; 24    UNKNOWN004 known_vs_unknown_below_threshold;relationship_unknown_like;</span></span></code></pre></div>
 <p>In this simulation the twenty registered offspring are assigned and
 the four unknown-family individuals are rejected. A rejection is a
 result, not a failure: the individual did not pass the known-family,

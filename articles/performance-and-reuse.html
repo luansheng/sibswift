@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -57,7 +57,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Performance and Reuse</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/v0.8.0/vignettes/performance-and-reuse.Rmd" class="external-link"><code>vignettes/performance-and-reuse.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/main/vignettes/performance-and-reuse.Rmd" class="external-link"><code>vignettes/performance-and-reuse.Rmd</code></a></small>
       <div class="d-none name"><code>performance-and-reuse.Rmd</code></div>
     </div>
 
@@ -199,8 +199,8 @@ rounding.</p>
 <span>  elapsed_seconds <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">time_cpp</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span>, <span class="va">time_r</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;   backend elapsed_seconds</span></span>
-<span><span class="co">#&gt; 1     cpp           0.088</span></span>
-<span><span class="co">#&gt; 2       R           0.281</span></span>
+<span><span class="co">#&gt; 1     cpp           0.079</span></span>
+<span><span class="co">#&gt; 2       R           0.246</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span></span>
 <span>  <span class="va">fit_cpp</span><span class="op">$</span><span class="va">assignment</span><span class="op">[</span>, <span class="va">decision_cols</span><span class="op">]</span>,</span>
@@ -318,6 +318,11 @@ until Q5.</td>
 <div class="section level2">
 <h2 id="a-larger-measured-example">A larger measured example<a class="anchor" aria-label="anchor" href="#a-larger-measured-example"></a>
 </h2>
+<p>A local Linux replay of the 2,015-individual G07 dataset with
+sibswift 0.8.0.9000, an assumed error rate of 0.01, and eight forked
+lanes took 111.239 seconds. The main process high-water mark was
+1,436.43 MiB. All 1,806 assigned individuals agreed with the registered
+pedigree. Six individuals received a conflict review flag.</p>
 <p>One release-candidate validation run on x86_64 Ubuntu used 2,015
 genotyped individuals and 1,140 markers, including 1,810 test
 individuals, 65 registered families, 135 candidate parents, and 4,493
@@ -419,7 +424,7 @@ including macOS and Windows:</p>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Assignment finished: 16 assigned, 3 not assigned (REJECT)</span></span>
 <span></span>
 <span><span class="va">time_psock</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span></span>
-<span><span class="co">#&gt; [1] 0.681</span></span>
+<span><span class="co">#&gt; [1] 0.624</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span></span>
 <span>  <span class="va">fit_serial</span><span class="op">$</span><span class="va">assignment</span><span class="op">[</span>, <span class="va">decision_cols</span><span class="op">]</span>,</span>
@@ -471,6 +476,12 @@ public fields, canonical TSVs and truth were exact to FS-061;
 diagnostics differed only in the F3 stage-1 curve and evaluation counts
 on the capped screened path, with no membership, pair, HS or table
 change.</p>
+<p>Local Linux replays of the frozen SCALE-001 inputs with sibswift
+0.8.0.9000 and an assumed error rate of 0.01 took 208.611 seconds at
+1,000 SNPs and 344.074 seconds at 2,000 SNPs. Both runs recovered all
+300 full-sib families and 161,667 true full-sib pairs. The original
+campaign used a different hardware configuration and measured PSS. The
+local peak process RSS measurements are in the benchmark summary.</p>
 <p>A separate targeted pair-stage benchmark on Linux with R 4.5.3 and
 GCC 13.3 measured <code>fs_pairs_cpp()</code> directly at n = 9,999 and
 m = 1,000 with fixed symmetric tables. The previous implementation took
@@ -537,7 +548,7 @@ from the reference tables, and compares the two storage settings.</p>
 <span><span class="va">catalog_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">roles</span>, <span class="va">catalog_file</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span><span class="va">catalog_file</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpH4sumj/file210d3470fc2b.csv</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpamcncL/file20fd53a04b9c.csv</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Read 8 candidate parents</span></span>
 <span></span>
 <span><span class="va">error_fit_catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/estimate_marker_error.html">estimate_marker_error</a></span><span class="op">(</span></span>

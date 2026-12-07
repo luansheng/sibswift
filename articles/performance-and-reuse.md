@@ -143,8 +143,8 @@ data.frame(
   elapsed_seconds = c(time_cpp[["elapsed"]], time_r[["elapsed"]])
 )
 #>   backend elapsed_seconds
-#> 1     cpp           0.088
-#> 2       R           0.281
+#> 1     cpp           0.079
+#> 2       R           0.246
 
 identical(
   fit_cpp$assignment[, decision_cols],
@@ -237,6 +237,12 @@ default-`auto` matrix must not be reported as complete.
 | Windows | Not verified in this candidate; Win-builder deferred to Q5. |
 
 ## A larger measured example
+
+A local Linux replay of the 2,015-individual G07 dataset with sibswift
+0.8.0.9000, an assumed error rate of 0.01, and eight forked lanes took
+111.239 seconds. The main process high-water mark was 1,436.43 MiB. All
+1,806 assigned individuals agreed with the registered pedigree. Six
+individuals received a conflict review flag.
 
 One release-candidate validation run on x86_64 Ubuntu used 2,015
 genotyped individuals and 1,140 markers, including 1,810 test
@@ -348,7 +354,7 @@ time_psock <- system.time(
 #> ✔ Assignment finished: 16 assigned, 3 not assigned (REJECT)
 
 time_psock[["elapsed"]]
-#> [1] 0.681
+#> [1] 0.624
 
 identical(
   fit_serial$assignment[, decision_cols],
@@ -402,6 +408,13 @@ calls. The four substantive public fields, canonical TSVs and truth were
 exact to FS-061; diagnostics differed only in the F3 stage-1 curve and
 evaluation counts on the capped screened path, with no membership, pair,
 HS or table change.
+
+Local Linux replays of the frozen SCALE-001 inputs with sibswift
+0.8.0.9000 and an assumed error rate of 0.01 took 208.611 seconds at
+1,000 SNPs and 344.074 seconds at 2,000 SNPs. Both runs recovered all
+300 full-sib families and 161,667 true full-sib pairs. The original
+campaign used a different hardware configuration and measured PSS. The
+local peak process RSS measurements are in the benchmark summary.
 
 A separate targeted pair-stage benchmark on Linux with R 4.5.3 and GCC
 13.3 measured `fs_pairs_cpp()` directly at n = 9,999 and m = 1,000 with
@@ -473,7 +486,7 @@ roles <- data.frame(
 catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmpH4sumj/file210d3470fc2b.csv
+#> ℹ Reading candidate parents file: /tmp/RtmpamcncL/file20fd53a04b9c.csv
 #> ✔ Read 8 candidate parents
 
 error_fit_catalog <- estimate_marker_error(

@@ -28,7 +28,8 @@ discover_parent_pairs(
   store_full_matrices = FALSE,
   cross_multiplicity_correction = c("log_n", "none"),
   cross_block_bytes = NULL,
-  parent_role = c("pair", "dam", "sire")
+  parent_role = c("pair", "dam", "sire"),
+  conflict_action = "flag"
 )
 ```
 
@@ -60,12 +61,11 @@ discover_parent_pairs(
   Named values are aligned by marker ID; an unnamed vector must follow
   marker column order. An unnamed scalar is broadcast to every marker; a
   named scalar is not broadcast and must name every marker or the call
-  errors. If `NULL`, frequencies are estimated only from
-  candidate-parent rows; test individuals and other genotype rows are
-  excluded. The candidate roster is then an unvalidated and potentially
-  unrepresentative frequency reference. Single-parent discovery requires
-  supplied frequencies when only one catalog parent has observed calls.
-  After QC, subset by retained marker names.
+  errors. For pair discovery with `NULL`, frequencies are estimated only
+  from candidate-parent rows. The roster can be an unrepresentative
+  frequency reference. Single-parent discovery requires supplied
+  frequencies from the relevant breeding population. After QC, subset by
+  retained marker names.
 
 - error_rate:
 
@@ -102,13 +102,9 @@ discover_parent_pairs(
 
 - max_conflict:
 
-  Maximum allowable Mendelian conflict rate when enough informative
-  markers are available. For parent pairs, `NULL` derives the limit from
-  `error_rate` and the distribution of best-pair conflict rates. For a
-  single parent, `NULL` checks whether the observed conflict count has
-  an upper-tail probability bound below 0.01, using the error rates on
-  markers typed in both individuals and assuming independent marker
-  errors. A numeric value sets a fixed rate limit.
+  Optional numeric conflict-rate ceiling in `[0, 1]`. The default `NULL`
+  leaves conflict handling to `conflict_action`. A numeric ceiling uses
+  fixed rejection and replaces the marker-specific check.
 
 - min_effective_markers:
 
@@ -167,9 +163,25 @@ discover_parent_pairs(
   relative of the true parent and a full sib of the test individual.
   They are evaluated for every retained candidate. The conflict check
   uses parent-offspring opposite homozygotes. With fewer informative
-  markers, a correct parent is more often left `UNCERTAIN`. Use
+  markers, a correct parent is more often left `UNCERTAIN`.
+  Single-parent discovery requires `population_af` from the relevant
+  breeding population. Aim for at least 500 informative markers. Use
   [`reconstruct_sibships()`](https://luansheng.github.io/sibswift/reference/reconstruct_sibships.md)
   to distinguish full sibs from half sibs sharing the candidate parent.
+
+- conflict_action:
+
+  `"flag"` (default when the ceiling is omitted), `"reject"`, or
+  `"off"`. For the leading candidate, the trio check uses a Poisson
+  upper tail at 0.001 with the exact per-marker Mendelian conflict
+  expectations. The duo check uses the opposite-homozygote error bound
+  at 0.01. Both use only markers typed for all members of the
+  comparison. The trio error rates can increase for this check if the
+  median observed to expected conflict count exceeds one across at least
+  20 candidates that pass the other evidence checks. The likelihood uses
+  the supplied `error_rate`. Tail probabilities assume independent
+  markers. `"reject"` makes a flagged candidate `UNCERTAIN`. `"off"`
+  skips the check.
 
 ## Value
 
@@ -187,10 +199,11 @@ An object of class `sibswift_parent_pair_discovery`, containing:
 
   One row per test individual, with `candidate_id`, `sire_id`, `dam_id`,
   `discovery_status`, evidence gaps, conflict and marker diagnostics,
-  and descriptive cohort support. `CANDIDATE` means every evidence check
-  passed. `UNCERTAIN` retains the leading pair, when available, but
-  reports the failed checks in `reject_reason`. Neither status is an
-  assignment or independent confirmation.
+  and descriptive cohort support. The conflict check returns
+  `conflict_expected` (an upper bound for a duo), `conflict_tail_p`,
+  `conflict_flag` and `review_reason`. A flagged `CANDIDATE` retains its
+  rank and has `clean_new_mating_candidate = FALSE`; it contributes no
+  support. `UNCERTAIN` reports failed checks in `reject_reason`.
 
 - topk:
 
@@ -232,9 +245,9 @@ An object of class `sibswift_parent_pair_discovery`, containing:
   Input frequencies and their reference metadata, thresholds, candidate
   and block counts, backend, parallel run record, complete search
   status, the searched `parent_role`, and the `conflict_calibration`
-  record describing the conflict check. Automatic single-parent runs
-  record method `duo_marker_error_tail` and its `tail_probability`, with
-  `max_conflict = NULL`.
+  record. The marker-specific check records the diagnostic
+  `error_rate_estimated` vector, its scaling factor, the number of
+  eligible calibration trios, and both tail thresholds.
 
 ## Details
 
@@ -256,9 +269,10 @@ first- and second-degree relative hypotheses. This reduces false
 is present, but it does not make an absent parent identifiable. If a
 candidate is genetically indistinguishable from the true parent at the
 observed markers (for example, an identical on-roster genotype copy),
-genotype-only inference cannot detect the substitution; such a pair may
-still pass as `CANDIDATE`. Verify parent identity and roster uniqueness
-with external records.
+genotype-only inference cannot detect the substitution. Excess Mendelian
+conflicts flag the leading candidate for review by default. Review the
+genotype calls and pedigree records before using a flagged candidate as
+an inferred parent.
 
 With `parent_role = "dam"` or `"sire"`, the same engine searches single
 parents instead of pairs (for example a genotyped dam roster with no
@@ -314,8 +328,10 @@ pairs$discovery
 #> 1                       TRUE                UNVERIFIED                 61.3623
 #>   pair_gap_log_bf pair_gap_corrected_log_bf relation_gap_log_bf
 #> 1        67.47459                  66.08829            13.23981
-#>   top_alternative_relationship conflict_rate effective_marker_count
-#> 1           DAM_RELATIVE_PO_FS             0                     87
+#>   top_alternative_relationship conflict_rate conflict_expected conflict_tail_p
+#> 1           DAM_RELATIVE_PO_FS             0           1.16446               1
+#>   conflict_flag review_reason effective_marker_count
+#> 1         FALSE          <NA>                     87
 #>   relationship_effective_marker_count n_candidate_support cohort_supported
 #> 1                                  87                   1            FALSE
 #>           reject_reason search_status
@@ -355,8 +371,10 @@ dam_hits$discovery
 #> 1                       TRUE                UNVERIFIED                26.92992
 #>   pair_gap_log_bf pair_gap_corrected_log_bf relation_gap_log_bf
 #> 1        37.72462                  37.03147            2.706681
-#>   top_alternative_relationship conflict_rate effective_marker_count
-#> 1    DAM_FULL_SIB_OF_OFFSPRING             0                     58
+#>   top_alternative_relationship conflict_rate conflict_expected conflict_tail_p
+#> 1    DAM_FULL_SIB_OF_OFFSPRING             0            1.8905               1
+#>   conflict_flag review_reason effective_marker_count
+#> 1         FALSE          <NA>                     58
 #>   relationship_effective_marker_count n_candidate_support cohort_supported
 #> 1                                  58                   1            FALSE
 #>           reject_reason search_status

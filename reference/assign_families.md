@@ -172,11 +172,20 @@ assign_families(
     ambiguity. Default `NULL`, which uses `tau_relation_bf`. It affects
     the shared-parent rejection annotation.
 
-  - `max_conflict`: maximum Mendelian conflict rate for a registered
-    family. Default `0.1`. It affects rejection. For candidate-cross
-    competition, omitting it derives a separate limit from `error_rate`
-    and the cohort conflict distribution; a supplied value overrides the
-    derived limit.
+  - `conflict_action`: `"flag"` (default), `"reject"` or `"off"`. The
+    marker-specific upper-tail check in
+    [`discover_parent_pairs()`](https://luansheng.github.io/sibswift/reference/discover_parent_pairs.md)
+    applies to the reported candidate cross or registered family with
+    observed parents. Registered families and candidate crosses use
+    separately estimated diagnostic error rates. `"flag"` retains the
+    assignment and marks the result for review. `"reject"` refuses the
+    selected family or candidate cross if its conflict count is
+    excessive.
+
+  - `max_conflict`: optional numeric conflict-rate ceiling in `[0, 1]`
+    for both registered families and candidate crosses. The default
+    `NULL` leaves conflict handling to `conflict_action`. A numeric
+    ceiling uses fixed rejection and replaces the marker-specific check.
 
   - `min_effective_markers`: minimum number of non-missing markers with
     family-specific evidence. Default `20L`. It affects rejection.
@@ -212,9 +221,10 @@ assign_families(
     otherwise rejected test into an assignment with an explicit evidence
     scope.
 
-  - `store_full_matrices`: logical, default `FALSE`. `TRUE` keeps the
-    full new-cross and latent-parent matrix columns. It changes storage,
-    not any decision.
+  - `store_full_matrices`: logical, default `FALSE`. Registered-family
+    `conflict_matrix` columns are always retained; `TRUE` additionally
+    keeps the full new-cross and latent-parent matrix columns. It
+    changes storage, not any decision.
 
 - backend:
 
@@ -273,12 +283,15 @@ An object of class `sibswift_result`, a list containing:
   candidate, their conditional log Bayes factors and ranking scores,
   `family_gap_log_score` (a separation score, not a probability), parent
   and reference-sibling evidence counts, conflict and relationship
-  diagnostics, and the assignment decision. `assigned_family` is a
-  label, not always a registered family ID: it can be a registered
-  family ID, a `VIRTUAL:` candidate-cross label, a `LATENT:`
-  latent-parent node label, or the sentinel `REJECT`. `REJECT` is not a
-  family ID; read `assigned_node_type` with `assigned_family`. `status`
-  is `ASSIGNED` when one candidate family carries the required
+  diagnostics, and the assignment decision. Every conflict mode includes
+  `conflict_expected`, `conflict_tail_p`, `conflict_flag`, and
+  `review_reason`; unevaluated entries are `NA`. A fixed ceiling sets
+  the flag from the observed rate without computing a tail probability.
+  `assigned_family` is a label, not always a registered family ID: it
+  can be a registered family ID, a `VIRTUAL:` candidate-cross label, a
+  `LATENT:` latent-parent node label, or the sentinel `REJECT`. `REJECT`
+  is not a family ID; read `assigned_node_type` with `assigned_family`.
+  `status` is `ASSIGNED` when one candidate family carries the required
   known-family evidence and separation; `REJECT` means no candidate
   passed every applicable rule. REJECT means evidence insufficient to
   assign; UNKNOWN controls are included, and it is not an error rate or
@@ -315,8 +328,12 @@ An object of class `sibswift_result`, a list containing:
 
 - params:
 
-  Model, frequency source, frozen thresholds and actual run conditions.
-  It does not duplicate `schema_version` or `package_version`.
+  Model, frequency source, frozen thresholds and actual run conditions
+  (`max_conflict` records the fixed ceiling when used;
+  `conflict_calibration` describes the registered-family check, and
+  `cross_conflict_calibration` is recorded when candidate crosses are
+  evaluated). It does not duplicate `schema_version` or
+  `package_version`.
 
 [`validate_result_object()`](https://luansheng.github.io/sibswift/reference/validate_result_object.md)
 checks this structure.
@@ -385,13 +402,13 @@ sim <- simulate_sibship_data(n_families = 3, n_snps = 100, seed = 1)
 tmp_parents <- tempfile(fileext = ".csv")
 write.csv(sim$parents, tmp_parents, row.names = FALSE)
 parents <- read_parents(tmp_parents, sim$genotype)
-#> ℹ Reading parents file: /tmp/RtmpXRj3CP/file1bcb14452935.csv
+#> ℹ Reading parents file: /tmp/RtmphOWRNE/file1bc06c5c390e.csv
 #> ✔ Read 3 candidate families
 
 tmp_ref_sibs <- tempfile(fileext = ".csv")
 write.csv(sim$ref_sibs, tmp_ref_sibs, row.names = FALSE)
 ref_sibs <- read_ref_sibs(tmp_ref_sibs, sim$genotype)
-#> ℹ Reading reference-sibling file: /tmp/RtmpXRj3CP/file1bcb62554438.csv
+#> ℹ Reading reference-sibling file: /tmp/RtmphOWRNE/file1bc06ab0773c.csv
 #> ✔ Read 6 reference siblings from 3 families
 
 result <- assign_families(sim$genotype, parents, ref_sibs)

@@ -95,7 +95,7 @@ roles <- data.frame(
 catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/Rtmpx8epyK/file20c96fe49578.csv
+#> ℹ Reading candidate parents file: /tmp/RtmpBDvBOV/file20bb2ebbfafc.csv
 #> ✔ Read 4 candidate parents
 test_id <- grep("_OFF", rownames(sim$genotype), value = TRUE)[1]
 fit_discovery <- discover_parent_pairs(

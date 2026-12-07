@@ -33,9 +33,10 @@ to the console; use `print.sibswift_discovery_summary()` for display.
 
 ## Details
 
-`n_candidate` counts test individuals whose `discovery_status` is
-`CANDIDATE`, and `n_uncertain` counts those with `UNCERTAIN`. Neither
-count is an assignment, pedigree registration or independent
+`n_candidate` counts clean test-individual candidates without a conflict
+review flag, `n_flagged_candidate` counts `CANDIDATE` rows retained for
+review, and `n_uncertain` counts those with `UNCERTAIN`. None of these
+counts is an assignment, pedigree registration or independent
 confirmation. `rejection_counts` covers only `UNCERTAIN` rows and is not
 mutually exclusive: one individual can carry several semicolon-separated
 reasons. The numeric summaries count non-finite values as missing, which

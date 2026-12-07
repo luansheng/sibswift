@@ -17,7 +17,7 @@ independently confirm a final parent pair."><meta property="og:image" content="h
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -39,7 +39,7 @@ independently confirm a final parent pair."><meta property="og:image" content="h
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Discover candidate parent pairs without registered families</h1>
-      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/v0.8.0/R/parent_pair_discovery.R" class="external-link"><code>R/parent_pair_discovery.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/main/R/parent_pair_discovery.R" class="external-link"><code>R/parent_pair_discovery.R</code></a></small>
       <div class="d-none name"><code>discover_parent_pairs.Rd</code></div>
     </div>
 
@@ -71,7 +71,8 @@ independently confirm a final parent pair.</p>
 <span>  store_full_matrices <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  cross_multiplicity_correction <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"log_n"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
 <span>  cross_block_bytes <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  parent_role <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"pair"</span>, <span class="st">"dam"</span>, <span class="st">"sire"</span><span class="op">)</span></span>
+<span>  parent_role <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"pair"</span>, <span class="st">"dam"</span>, <span class="st">"sire"</span><span class="op">)</span>,</span>
+<span>  conflict_action <span class="op">=</span> <span class="st">"flag"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -103,11 +104,10 @@ frequencies (the allele counted by dosage <code>2</code>), one value per marker,
 minor-allele frequency. Named values are aligned by marker ID; an unnamed
 vector must follow marker column order. An unnamed scalar is broadcast to
 every marker; a named scalar is not broadcast and must name every marker
-or the call errors. If <code>NULL</code>, frequencies are estimated only from
-candidate-parent rows; test individuals and other genotype rows are
-excluded. The candidate roster is then an unvalidated and potentially
+or the call errors. For pair discovery with <code>NULL</code>, frequencies are
+estimated only from candidate-parent rows. The roster can be an
 unrepresentative frequency reference. Single-parent discovery requires
-supplied frequencies when only one catalog parent has observed calls.
+supplied frequencies from the relevant breeding population.
 After QC, subset by retained marker names.</p></dd>
 
 
@@ -145,13 +145,10 @@ IBD-marginalized first- and second-degree relative hypotheses.</p></dd>
 
 
 <dt id="arg-max-conflict">max_conflict<a class="anchor" aria-label="anchor" href="#arg-max-conflict"></a></dt>
-<dd><p>Maximum allowable Mendelian conflict rate when enough
-informative markers are available. For parent pairs, <code>NULL</code> derives the
-limit from <code>error_rate</code> and the distribution of best-pair conflict rates.
-For a single parent, <code>NULL</code> checks whether the observed conflict count
-has an upper-tail probability bound below 0.01, using the error rates
-on markers typed in both individuals and assuming independent marker
-errors. A numeric value sets a fixed rate limit.</p></dd>
+<dd><p>Optional numeric conflict-rate ceiling in <code>[0, 1]</code>.
+The default <code>NULL</code> leaves conflict handling to <code>conflict_action</code>.
+A numeric ceiling uses fixed rejection and replaces the marker-specific
+check.</p></dd>
 
 
 <dt id="arg-min-effective-markers">min_effective_markers<a class="anchor" aria-label="anchor" href="#arg-min-effective-markers"></a></dt>
@@ -211,8 +208,23 @@ alternatives are a first- or second-degree relative of the true parent and
 a full sib of the test individual. They are evaluated for every retained
 candidate. The conflict check uses parent-offspring opposite homozygotes.
 With fewer informative markers, a correct parent is more often left
-<code>UNCERTAIN</code>. Use <code><a href="reconstruct_sibships.html">reconstruct_sibships()</a></code> to distinguish full sibs from
+<code>UNCERTAIN</code>. Single-parent discovery requires <code>population_af</code> from the
+relevant breeding population. Aim for at least 500 informative markers.
+Use <code><a href="reconstruct_sibships.html">reconstruct_sibships()</a></code> to distinguish full sibs from
 half sibs sharing the candidate parent.</p></dd>
+
+
+<dt id="arg-conflict-action">conflict_action<a class="anchor" aria-label="anchor" href="#arg-conflict-action"></a></dt>
+<dd><p><code>"flag"</code> (default when the ceiling is omitted),
+<code>"reject"</code>, or <code>"off"</code>. For the leading candidate, the trio check uses a
+Poisson upper tail at 0.001 with the exact per-marker Mendelian conflict
+expectations. The duo check uses the opposite-homozygote error bound
+at 0.01. Both use only markers typed for all members of the comparison.
+The trio error rates can increase for this check if the median observed
+to expected conflict count exceeds one across at least 20 candidates
+that pass the other evidence checks. The likelihood uses the supplied
+<code>error_rate</code>. Tail probabilities assume independent markers.
+<code>"reject"</code> makes a flagged candidate <code>UNCERTAIN</code>. <code>"off"</code> skips the check.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -226,10 +238,11 @@ half sibs sharing the candidate parent.</p></dd>
 <dt>discovery</dt>
 <dd><p>One row per test individual, with <code>candidate_id</code>,
 <code>sire_id</code>, <code>dam_id</code>, <code>discovery_status</code>, evidence gaps, conflict and
-marker diagnostics, and descriptive cohort support. <code>CANDIDATE</code> means
-every evidence check passed. <code>UNCERTAIN</code> retains the leading pair, when
-available, but reports the failed checks in <code>reject_reason</code>. Neither
-status is an assignment or independent confirmation.</p></dd>
+marker diagnostics, and descriptive cohort support. The conflict check
+returns <code>conflict_expected</code> (an upper bound for a duo), <code>conflict_tail_p</code>,
+<code>conflict_flag</code> and <code>review_reason</code>. A flagged <code>CANDIDATE</code> retains
+its rank and has <code>clean_new_mating_candidate = FALSE</code>; it contributes
+no support. <code>UNCERTAIN</code> reports failed checks in <code>reject_reason</code>.</p></dd>
 
 <dt>topk</dt>
 <dd><p>A named list of per-individual candidate-pair data frames.</p></dd>
@@ -263,9 +276,9 @@ only when full matrices are requested.</p></dd>
 <dd><p>Input frequencies and their reference metadata, thresholds,
 candidate and block counts, backend, parallel run record, complete
 search status, the searched <code>parent_role</code>, and the
-<code>conflict_calibration</code> record describing the conflict check. Automatic
-single-parent runs record method <code>duo_marker_error_tail</code> and its
-<code>tail_probability</code>, with <code>max_conflict = NULL</code>.</p></dd>
+<code>conflict_calibration</code> record. The marker-specific check records
+the diagnostic <code>error_rate_estimated</code> vector, its scaling factor,
+the number of eligible calibration trios, and both tail thresholds.</p></dd>
 
 
 </dl></div>
@@ -288,8 +301,9 @@ when the true parent is absent and a close relative is present, but it does
 not make an absent parent identifiable. If a candidate is genetically
 indistinguishable from the true parent at the observed markers (for example,
 an identical on-roster genotype copy), genotype-only inference cannot detect
-the substitution; such a pair may still pass as <code>CANDIDATE</code>. Verify parent
-identity and roster uniqueness with external records.</p>
+the substitution. Excess Mendelian conflicts flag the leading candidate
+for review by default. Review the genotype calls and pedigree records
+before using a flagged candidate as an inferred parent.</p>
 <p>With <code>parent_role = "dam"</code> or <code>"sire"</code>, the same engine searches single
 parents instead of pairs (for example a genotyped dam roster with no
 genotyped sires). A candidate's ID is <code>DAM:&lt;dam_id&gt;</code> or <code>SIRE:&lt;sire_id&gt;</code>,
@@ -344,8 +358,10 @@ then refer to single-parent candidates; the unsearched role's pool count is
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1                       TRUE                UNVERIFIED                 61.3623</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   pair_gap_log_bf pair_gap_corrected_log_bf relation_gap_log_bf</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1        67.47459                  66.08829            13.23981</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   top_alternative_relationship conflict_rate effective_marker_count</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1           DAM_RELATIVE_PO_FS             0                     87</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   top_alternative_relationship conflict_rate conflict_expected conflict_tail_p</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           DAM_RELATIVE_PO_FS             0           1.16446               1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   conflict_flag review_reason effective_marker_count</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE          &lt;NA&gt;                     87</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   relationship_effective_marker_count n_candidate_support cohort_supported</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1                                  87                   1            FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           reject_reason search_status</span>
@@ -385,8 +401,10 @@ then refer to single-parent candidates; the unsearched role's pool count is
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1                       TRUE                UNVERIFIED                26.92992</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   pair_gap_log_bf pair_gap_corrected_log_bf relation_gap_log_bf</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1        37.72462                  37.03147            2.706681</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   top_alternative_relationship conflict_rate effective_marker_count</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1    DAM_FULL_SIB_OF_OFFSPRING             0                     58</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   top_alternative_relationship conflict_rate conflict_expected conflict_tail_p</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    DAM_FULL_SIB_OF_OFFSPRING             0            1.8905               1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   conflict_flag review_reason effective_marker_count</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         FALSE          &lt;NA&gt;                     58</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   relationship_effective_marker_count n_candidate_support cohort_supported</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1                                  58                   1            FALSE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           reject_reason search_status</span>

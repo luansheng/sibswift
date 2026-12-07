@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.8.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -29,9 +29,35 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/luansheng/sibswift/blob/v0.8.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/luansheng/sibswift/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.9.0" id="changes-in-version-090">Changes in version 0.9.0<a class="anchor" aria-label="anchor" href="#changes-in-version-090"></a></h2>
+<div class="section level3">
+<h3 id="mendelian-conflict-review-0-9-0">Mendelian conflict review<a class="anchor" aria-label="anchor" href="#mendelian-conflict-review-0-9-0"></a></h3>
+<p><code><a href="../reference/discover_parent_pairs.html">discover_parent_pairs()</a></code> and <code><a href="../reference/assign_families.html">assign_families()</a></code> flag excess conflict by default. Flagged discovery candidates remain visible as <code>CANDIDATE</code> with <code>review_reason = "CONFLICT_EXCESS"</code>. They contribute no clean support and supply no links to the provisional pedigree export. A flagged registered assignment retains its family. The marker-specific check uses a trio Poisson tail and a conservative duo tail bound. A diagnostic trio error estimate can adjust for higher conflict across a batch. The supplied <code>error_rate</code> continues to control the likelihood model.</p>
+<p>Final registered and latent-parent assignments are reviewed against their actual observed parents, including duo fallbacks for wholly missing parental calls. CSO/SPC rows without a recorded parent carry missing final-binding diagnostics rather than a discarded candidate’s flag. All conflict modes return the four assignment diagnostic columns in a stable order. Numeric ceilings cover duos, are recorded as <code>fixed_ceiling</code>, and leave tail-only fields missing. Conflict refusals are distinct from X-scope refusals and preserve existing reason tokens.</p>
+<p>Discovery summaries count only clean candidates in <code>n_candidate</code> and report <code>n_flagged_candidate</code> separately. Reason exports include <code>CONFLICT_EXCESS</code>, and provisional pedigree output retains source-native <code>evidence_status</code> while omitting parent links for flagged candidates.</p>
+<table class="table"><thead><tr><th>Conflict policy</th>
+<th>Discovery argument or assignment control entry</th>
+</tr></thead><tbody><tr><td>Flag for review (default)</td>
+<td><code>conflict_action = "flag"</code></td>
+</tr><tr><td>Reject flagged results</td>
+<td><code>conflict_action = "reject"</code></td>
+</tr><tr><td>Skip the additional check</td>
+<td><code>conflict_action = "off"</code></td>
+</tr><tr><td>Apply a fixed rejection ceiling</td>
+<td>Numeric <code>max_conflict</code>
+</td>
+</tr></tbody></table><p><code>max_conflict</code> defaults to <code>NULL</code>. To reproduce the exact historical 0.8.0 thresholds, run that release.</p>
+<p>Single-parent discovery now requires <code>population_af</code> from the relevant breeding population. With sparse markers, an otherwise plausible parent can remain uncertain.</p>
+</div>
+<div class="section level3">
+<h3 id="sibship-reconstruction-0-9-0">Sibship reconstruction<a class="anchor" aria-label="anchor" href="#sibship-reconstruction-0-9-0"></a></h3>
+<p><code><a href="../reference/reconstruct_sibships.html">reconstruct_sibships()</a></code> accepts a scalar <code>error_rate</code> and records the assumed value. The default remains 0.01. Confirmation evaluates repeated settings once. The native pair and split kernels accept every documented error rate because they receive precomputed emission tables. Calculations outside the remaining native input contract use the corresponding R implementations and report the reason.</p>
+</div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.8.0" id="changes-in-version-080">Changes in version 0.8.0<a class="anchor" aria-label="anchor" href="#changes-in-version-080"></a></h2>
 <div class="section level3">
@@ -52,6 +78,7 @@
 </div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.7.1" id="changes-in-version-071">Changes in version 0.7.1<a class="anchor" aria-label="anchor" href="#changes-in-version-071"></a></h2>
+<p>The CRAN submission runs a representative subset of tests within CRAN’s time and process limits. Local and CI runs retain the full suite.</p>
 <div class="section level3">
 <h3 id="documentation-0-7-1">Documentation<a class="anchor" aria-label="anchor" href="#documentation-0-7-1"></a></h3>
 <ol style="list-style-type: decimal"><li><p><strong>Workflow-oriented README</strong>: The README now presents the registered-family, candidate parent-pair, and offspring-only workflows with a shared diagram, a verified performance table linked to the benchmark vignette, and a shared-sire quick start that runs all three workflows.</p></li>
