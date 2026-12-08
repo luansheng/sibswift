@@ -57,7 +57,7 @@
       <img src="../logo.png" class="logo" alt=""><h1>Individual Pedigree Export</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/main/vignettes/pedigree-export.Rmd" class="external-link"><code>vignettes/pedigree-export.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/luansheng/sibswift/blob/v0.9.0/vignettes/pedigree-export.Rmd" class="external-link"><code>vignettes/pedigree-export.Rmd</code></a></small>
       <div class="d-none name"><code>pedigree-export.Rmd</code></div>
     </div>
 
@@ -162,7 +162,7 @@ requires an explicit provisional-export choice because
 <span><span class="va">catalog_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">roles</span>, <span class="va">catalog_file</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span><span class="va">catalog_file</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpUZaXN0/file21046b7b076e.csv</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpFQBTcd/file20d8133a930a.csv</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Read 4 candidate parents</span></span>
 <span><span class="va">test_id</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grep</a></span><span class="op">(</span><span class="st">"_OFF"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span>, value <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span></span>
 <span><span class="va">fit_discovery</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/discover_parent_pairs.html">discover_parent_pairs</a></span><span class="op">(</span></span>

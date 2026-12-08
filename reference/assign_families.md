@@ -402,13 +402,13 @@ sim <- simulate_sibship_data(n_families = 3, n_snps = 100, seed = 1)
 tmp_parents <- tempfile(fileext = ".csv")
 write.csv(sim$parents, tmp_parents, row.names = FALSE)
 parents <- read_parents(tmp_parents, sim$genotype)
-#> ℹ Reading parents file: /tmp/RtmpTk5K5Z/file1c09746946d7.csv
+#> ℹ Reading parents file: /tmp/RtmpRsicUL/file1bdb7ea538d3.csv
 #> ✔ Read 3 candidate families
 
 tmp_ref_sibs <- tempfile(fileext = ".csv")
 write.csv(sim$ref_sibs, tmp_ref_sibs, row.names = FALSE)
 ref_sibs <- read_ref_sibs(tmp_ref_sibs, sim$genotype)
-#> ℹ Reading reference-sibling file: /tmp/RtmpTk5K5Z/file1c095444db8e.csv
+#> ℹ Reading reference-sibling file: /tmp/RtmpRsicUL/file1bdb6c6997d6.csv
 #> ✔ Read 6 reference siblings from 3 families
 
 result <- assign_families(sim$genotype, parents, ref_sibs)

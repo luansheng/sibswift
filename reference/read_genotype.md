@@ -98,7 +98,7 @@ geno_data <- data.frame(
 )
 write.csv(geno_data, tmp, row.names = FALSE)
 geno <- read_genotype(tmp)
-#> ℹ Reading genotype file: /tmp/RtmpTk5K5Z/file1c0938336577.csv
+#> ℹ Reading genotype file: /tmp/RtmpRsicUL/file1bdb73ec56d.csv
 #> ✔ Read 2 individuals x 2 markers
 unlink(tmp)
 ```
