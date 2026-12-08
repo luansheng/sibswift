@@ -79,6 +79,6 @@ test_that("pair matrices support a member subset", {
   full <- .fs_pair_matrices(kern)
   idx <- c(2L, 5L, 7L, 11L)
   sub <- .fs_pair_matrices(kern, idx)
-  expect_equal(sub$llFS, full$llFS[idx, idx], tolerance = 1e-12)
-  expect_equal(sub$llHS, full$llHS[idx, idx], tolerance = 1e-12)
+  expect_identical(sub$llFS, full$llFS[idx, idx])
+  expect_identical(sub$llHS, full$llHS[idx, idx])
 })

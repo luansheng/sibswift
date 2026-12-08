@@ -55,7 +55,7 @@
   }
 }
 
-# One capacity decision for reconstruction, .fs_pair_layout() and the compiled
+# One capacity decision for reconstruction, .fs_pair_within_capacity() and the compiled
 # pair entry.  The estimate is a documented working-set budget, not a measured
 # RSS limit; it covers the new genotype copies, internal pair matrices, pair
 # index and relations, Stirling storage, diagnostics, stage-1 active-edge

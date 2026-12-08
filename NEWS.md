@@ -47,6 +47,19 @@ rate because they receive precomputed emission tables. Calculations outside the
 remaining native input contract use the corresponding R implementations and
 report the reason.
 
+The R implementation and the native kernel now compute pair likelihoods from
+the same per-marker genotype-code tables. These tables use only elementwise
+arithmetic, so the results no longer depend on the BLAS library, BLAS thread
+count, matrix shape, or `options(matprod)`. This fixes mismatches between the
+two implementations under multithreaded OpenBLAS. Pair log-likelihoods can
+differ from 0.8.0 in the last bits, so a pair exactly at a decision threshold
+may be classified differently.
+
+Binary split searches treat description-length differences within a small
+floating-point tolerance as ties, retaining the first enumerated split in
+both the R and native implementations. This avoids inconsistent split
+membership when BLAS rounding differs across platforms.
+
 # Changes in version 0.8.0
 
 ## Breaking changes

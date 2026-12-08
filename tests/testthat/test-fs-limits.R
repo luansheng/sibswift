@@ -340,12 +340,12 @@ test_that("public reconstruction completes at 1025, 1707 and 2048", {
   }
 })
 
-test_that("pair layout and the compiled entry share the capacity bound", {
-  expect_false(is.null(.fs_pair_layout(1025L, 10000L)))
-  expect_null(.fs_pair_layout(1025L, 1024L))
-  expect_null(.fs_pair_layout(10000L, 9999L))
-  expect_false(is.null(.fs_pair_layout(10000L, 10000L)))
-  expect_false(is.null(.fs_pair_layout(10000L, .Machine$integer.max)))
+test_that("pair capacity and the compiled entry share the capacity bound", {
+  expect_true(.fs_pair_within_capacity(1025L, 10000L))
+  expect_false(.fs_pair_within_capacity(1025L, 1024L))
+  expect_false(.fs_pair_within_capacity(10000L, 9999L))
+  expect_true(.fs_pair_within_capacity(10000L, 10000L))
+  expect_true(.fs_pair_within_capacity(10000L, .Machine$integer.max))
 
   fs_test_require_reduction()
   fs_test_require_pair()

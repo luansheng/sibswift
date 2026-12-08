@@ -12,7 +12,7 @@
 
 .fs_pair_test_exact <- function(a, b) identical(a, b, num.eq = FALSE, single.NA = FALSE)
 
-test_that("guarded pair lookup preserves directed edge rows and complete matrices", {
+test_that("guarded pair lookup matches complete reference matrices across sizes", {
   fs_test_require_reduction()
   fs_test_require_pair()
   force_native_siblings()
@@ -84,22 +84,27 @@ test_that("the e = 0.01 default is admitted by native pair scoring", {
   })
 })
 
-test_that("padded tail columns match the R reference outside the tail rows", {
+test_that("pair tables and the R reference do not depend on matrix products", {
   set.seed(34019)
-  n <- 33L
+  n <- 270L
   m <- 7L
   codes <- matrix(sample.int(4L, n * m, replace = TRUE), n, m)
   p <- rep(c(0, 1, .163, .417, .731, .99, .01), length.out = m)
   kern <- .fs_kernels(p, n, .01, .001, 996, codes)
-  layout <- .fs_pair_layout(n)
-  tab <- .fs_pair_prepare(kern, layout)
+  tables <- .fs_pair_tables(kern)
   reference <- .fs_pair_matrices(kern)
-  rows <- layout$rows
-  keep <- setdiff(seq_len(n), rows)
-  expect_identical(tab$ef, reference$llFS[rows, , drop = FALSE])
-  expect_identical(tab$eh, reference$llHS[rows, , drop = FALSE])
-  expect_identical(tab$cf[keep, , drop = FALSE], reference$llFS[keep, rows, drop = FALSE])
-  expect_identical(tab$ch[keep, , drop = FALSE], reference$llHS[keep, rows, drop = FALSE])
+  # The internal matrix product accumulates in extended precision, so any
+  # matrix product left in the pair path would change result bits here.
+  withr::with_options(list(matprod = "internal"), {
+    expect_true(.fs_pair_test_exact(.fs_pair_tables(kern), tables))
+    expect_true(.fs_pair_test_exact(.fs_pair_matrices(kern), reference))
+  })
+  expect_true(tables$symmetric)
+  idx <- c(270L, 3L, 257L, 17L, 256L)
+  subset <- .fs_pair_matrices(kern, idx)
+  expect_true(.fs_pair_test_exact(subset$llFS, reference$llFS[idx, idx]))
+  expect_true(.fs_pair_test_exact(subset$llHS, reference$llHS[idx, idx]))
+  expect_true(.fs_pair_test_exact(subset$llU, reference$llU[idx]))
 })
 
 test_that("pair lookup uses the genuine R reference outside the admitted envelope", {
@@ -337,7 +342,7 @@ test_that("native decline stops without a pure-R retry", {
     expect_error(score(kern), "No pure-R retry")
     expect_identical(calls, 1L)
 
-    tab <- .fs_pair_prepare(kern, .fs_pair_layout(kern$n))
+    tab <- .fs_pair_tables(kern)
     expect_null(.Call("fs_pairs_cpp", kern$codes, tab$fs, tab$hs, tab$ff, tab$hf, tab$lp, NA,
                       10000L, 1L, PACKAGE = "sibswift"))
     bad_codes <- kern$codes
