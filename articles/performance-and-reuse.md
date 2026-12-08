@@ -143,8 +143,8 @@ data.frame(
   elapsed_seconds = c(time_cpp[["elapsed"]], time_r[["elapsed"]])
 )
 #>   backend elapsed_seconds
-#> 1     cpp           0.090
-#> 2       R           0.285
+#> 1     cpp           0.094
+#> 2       R           0.295
 
 identical(
   fit_cpp$assignment[, decision_cols],
@@ -194,8 +194,10 @@ calls, not the workers’.
 
 The H3 family-model kernel uses the same static dispatch contract. Its
 first stage, reused base blocks, second stage and P13 product are
-compared with the R reference in the test suite, including different
-`matprod` settings; runtime dispatch does not read `matprod` or re-check
+compared with the R reference in the test suite under both `matprod`
+settings. Neither the R reference nor the kernel calls BLAS for these
+products, so their bit-for-bit agreement does not depend on the BLAS
+library. Runtime dispatch does not read `matprod` or re-check
 floating-point controls during construction.
 `options(sibswift.h3_family_model = )` accepts `"r"`, `"auto"` (the
 default), `"assembly"` and `"full"`. `"auto"` and the two explicit
@@ -354,7 +356,7 @@ time_psock <- system.time(
 #> ✔ Assignment finished: 16 assigned, 3 not assigned (REJECT)
 
 time_psock[["elapsed"]]
-#> [1] 0.668
+#> [1] 0.703
 
 identical(
   fit_serial$assignment[, decision_cols],
@@ -486,7 +488,7 @@ roles <- data.frame(
 catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmpmtyHEI/file211b2fbe5b3d.csv
+#> ℹ Reading candidate parents file: /tmp/Rtmp6TFs4D/file212e7cdce75e.csv
 #> ✔ Read 8 candidate parents
 
 error_fit_catalog <- estimate_marker_error(

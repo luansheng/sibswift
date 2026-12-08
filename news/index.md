@@ -1,5 +1,32 @@
 # Changelog
 
+## Changes in version 0.9.0.9000
+
+### Bug fixes
+
+- The R implementation of binary split scoring in
+  [`reconstruct_sibships()`](https://luansheng.github.io/sibswift/reference/reconstruct_sibships.md)
+  no longer uses a BLAS matrix product for its count-weighted log sums.
+  It now computes the four products per marker and sums them in a fixed
+  order, the same values the native split kernel reads from its lookup
+  table. The two implementations now agree bit for bit on one machine
+  whatever the BLAS library, its kernel choice, or `options(matprod)`.
+  Previously, some OpenBLAS kernels rounded the last columns of a matrix
+  product differently, so the R and native split log-likelihoods could
+  differ in the last bit.
+- The native family model used by
+  [`assign_families()`](https://luansheng.github.io/sibswift/reference/assign_families.md),
+  [`check_reference_records()`](https://luansheng.github.io/sibswift/reference/check_reference_records.md)
+  and
+  [`discover_parent_pairs()`](https://luansheng.github.io/sibswift/reference/discover_parent_pairs.md)
+  no longer calls the BLAS routine `dgemv` for the offspring genotype
+  distribution. The R and native implementations both use three products
+  per genotype summed in a fixed order, so the native stage matches the
+  R implementation under every `options(matprod)` setting.
+- Split log-likelihoods and offspring predictive probabilities can
+  differ from 0.9.0 in the last bit. Decisions change only for a split
+  or individual exactly at a threshold or tie.
+
 ## Changes in version 0.9.0
 
 ### Mendelian conflict review

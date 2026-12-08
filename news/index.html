@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -29,9 +29,18 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/luansheng/sibswift/blob/v0.9.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/luansheng/sibswift/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.9.0.9000" id="changes-in-version-0909000">Changes in version 0.9.0.9000<a class="anchor" aria-label="anchor" href="#changes-in-version-0909000"></a></h2>
+<div class="section level3">
+<h3 id="bug-fixes-0-9-0-9000">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-9-0-9000"></a></h3>
+<ul><li>The R implementation of binary split scoring in <code><a href="../reference/reconstruct_sibships.html">reconstruct_sibships()</a></code> no longer uses a BLAS matrix product for its count-weighted log sums. It now computes the four products per marker and sums them in a fixed order, the same values the native split kernel reads from its lookup table. The two implementations now agree bit for bit on one machine whatever the BLAS library, its kernel choice, or <code>options(matprod)</code>. Previously, some OpenBLAS kernels rounded the last columns of a matrix product differently, so the R and native split log-likelihoods could differ in the last bit.</li>
+<li>The native family model used by <code><a href="../reference/assign_families.html">assign_families()</a></code>, <code><a href="../reference/check_reference_records.html">check_reference_records()</a></code> and <code><a href="../reference/discover_parent_pairs.html">discover_parent_pairs()</a></code> no longer calls the BLAS routine <code>dgemv</code> for the offspring genotype distribution. The R and native implementations both use three products per genotype summed in a fixed order, so the native stage matches the R implementation under every <code>options(matprod)</code> setting.</li>
+<li>Split log-likelihoods and offspring predictive probabilities can differ from 0.9.0 in the last bit. Decisions change only for a split or individual exactly at a threshold or tie.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.9.0" id="changes-in-version-090">Changes in version 0.9.0<a class="anchor" aria-label="anchor" href="#changes-in-version-090"></a></h2>
 <div class="section level3">
