@@ -712,37 +712,60 @@
       cell = NA_character_
   )
 }
+# Per-marker genotype-code tables shared by the pure-R pair reference and the
+# native pair kernel. Row a + 4 * (b - 1) of each 16 x m table holds the pair
+# term for codes a and b. Every product is accumulated over latent parental
+# states in a fixed order with elementwise arithmetic, never with a matrix
+# product, so a pair term cannot depend on the BLAS library, its kernels, its
+# thread partitions, the matrix shape or `options(matprod)`. Each step adds the
+# same two factors in either code order, so the tables are symmetric.
+.fs_pair_tables <- function(kern) {
+  m <- kern$m
+  sw <- sqrt(kern$h)
+  first <- rep(1:4, times = 4L)
+  second <- rep(1:4, each = 4L)
+  fs <- hs <- matrix(0, 16L, m)
+  for (b in 1:3) {
+    for (a in 1:3) {
+      v <- outer(kern$TE[, a, b], sw[, a] * sw[, b])
+      fs <- fs + v[first, , drop = FALSE] * v[second, , drop = FALSE]
+    }
+  }
+  for (a in 1:3) {
+    v <- t(matrix(kern$giE[, , a], m, 4L) * sw[, a])
+    hs <- hs + v[first, , drop = FALSE] * v[second, , drop = FALSE]
+  }
+  swap <- second + 4L * (first - 1L)
+  same <- function(x) identical(x, x[swap, , drop = FALSE], num.eq = FALSE, single.NA = FALSE)
+  list(
+    fs = log2(pmax(fs, kern$tiny)), hs = log2(pmax(hs, kern$tiny)),
+    ff = fs <= 0, hf = hs <= 0, lp = t(kern$lp), symmetric = same(fs) && same(hs)
+  )
+}
 .fs_pair_matrices <- function(kern, idx = NULL) {
   codes <- if (is.null(idx)) kern$codes else kern$codes[idx, , drop = FALSE]
   n <- nrow(codes)
-  m <- kern$m
+  tab <- .fs_pair_tables(kern)
   ll_fs <- matrix(0, n, n)
   ll_hs <- matrix(0, n, n)
   ll_u <- numeric(n)
   hits <- c(FS = 0L, HS = 0L)
-  sw <- sqrt(kern$h)
-  w9 <- array(0, dim = c(m, 3, 3))
-  for (a in 1:3) for (b in 1:3) w9[, a, b] <- sw[, a] * sw[, b]
-  te_flat <- matrix(kern$TE, nrow = 4, ncol = 9)
-  tiny <- kern$tiny
-  # Accumulate in row blocks so each temporary is block x n, not n x n. The
-  # final llFS/llHS matrices are still full size because subset indexing needs
-  # them, but the per-marker allocation churn is reduced.
-  block_size <- min(n, 256L)
-  row_blocks <- split(seq_len(n), ceiling(seq_len(n) / block_size))
-  for (k in seq_len(m)) {
+  # Row blocks keep each index temporary at block x n. Values are gathered from
+  # the marker tables, so the blocking does not affect any result bit.
+  row_blocks <- split(seq_len(n), ceiling(seq_len(n) / min(n, 256L)))
+  for (k in seq_len(kern$m)) {
     ck <- codes[, k]
-    wv <- as.vector(w9[k, , ])
-    v <- te_flat[ck, , drop = FALSE] * rep(wv, each = n)
-    gie_m <- kern$giE[k, , ]
-    vh <- gie_m[ck, , drop = FALSE] * rep(sw[k, ], each = n)
-    for (idx in row_blocks) {
-      mk <- tcrossprod(v[idx, , drop = FALSE], v)
-      hits[["FS"]] <- hits[["FS"]] + sum(mk <= 0)
-      ll_fs[idx, ] <- ll_fs[idx, ] + log2(pmax(mk, tiny))
-      mh <- tcrossprod(vh[idx, , drop = FALSE], vh)
-      hits[["HS"]] <- hits[["HS"]] + sum(mh <= 0)
-      ll_hs[idx, ] <- ll_hs[idx, ] + log2(pmax(mh, tiny))
+    fs <- tab$fs[, k]
+    hs <- tab$hs[, k]
+    ff <- tab$ff[, k]
+    hf <- tab$hf[, k]
+    column <- 4L * (ck - 1L)
+    for (rows in row_blocks) {
+      cell <- outer(ck[rows], column, "+")
+      hits[["FS"]] <- hits[["FS"]] + sum(ff[cell])
+      ll_fs[rows, ] <- ll_fs[rows, ] + fs[cell]
+      hits[["HS"]] <- hits[["HS"]] + sum(hf[cell])
+      ll_hs[rows, ] <- ll_hs[rows, ] + hs[cell]
     }
     ll_u <- ll_u + kern$lp[k, ck]
   }
