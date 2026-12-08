@@ -347,7 +347,7 @@ for the public API and output definitions.
 If you use sibswift in published work, cite the package:
 
 Luan, S. (2026). *sibswift: Fast sibship reconstruction and parentage
-assignment from SNP data* (R package version 0.8.0).
+assignment from SNP data* (R package version 0.9.0).
 <https://github.com/luansheng/sibswift>
 
 Archived release 0.8.0 is preserved on Zenodo at

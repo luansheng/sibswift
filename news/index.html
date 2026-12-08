@@ -56,6 +56,8 @@
 <div class="section level3">
 <h3 id="sibship-reconstruction-0-9-0">Sibship reconstruction<a class="anchor" aria-label="anchor" href="#sibship-reconstruction-0-9-0"></a></h3>
 <p><code><a href="../reference/reconstruct_sibships.html">reconstruct_sibships()</a></code> accepts a scalar <code>error_rate</code> and records the assumed value. The default remains 0.01. Confirmation evaluates repeated settings once. The native pair and split kernels accept every documented error rate because they receive precomputed emission tables. Calculations outside the remaining native input contract use the corresponding R implementations and report the reason.</p>
+<p>The R implementation and the native kernel now compute pair likelihoods from the same per-marker genotype-code tables. These tables use only elementwise arithmetic, so the results no longer depend on the BLAS library, BLAS thread count, matrix shape, or <code>options(matprod)</code>. This fixes mismatches between the two implementations under multithreaded OpenBLAS. Pair log-likelihoods can differ from 0.8.0 in the last bits, so a pair exactly at a decision threshold may be classified differently.</p>
+<p>Binary split searches treat description-length differences within a small floating-point tolerance as ties, retaining the first enumerated split in both the R and native implementations. This avoids inconsistent split membership when BLAS rounding differs across platforms.</p>
 </div>
 </div>
     <div class="section level2">
