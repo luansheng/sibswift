@@ -92,13 +92,17 @@
   acc_other <- if (length(la_other)) Reduce(`+`, la_other) else matrix(0, kern$m, 3L)
   if (!all(is.finite(acc_other))) return(NULL)
   # Four counts in 0..16 use a fixed base-17 key, independent of family labels.
-  # Preserve the installed crossprod rounding for each of the nine emission terms.
+  # Each split side holds at most `size` members, so the kernel reads only keys
+  # whose counts sum to at most `size`; the other rows keep the registered table
+  # shape and are never read. The values come from the same `.fs_count_log_sum()`
+  # as the R reference, so table and reference agree bit for bit.
   index <- 0:(17L^4L - 1L)
-  counts <- vapply(0:3, function(j) (index %/% 17L^j) %% 17L, numeric(length(index)))
-  counts <- t(counts)
+  counts <- vapply(c(1L, 17L, 289L, 4913L), function(place) (index %/% place) %% 17L, integer(length(index)))
+  reachable <- which(rowSums(counts) <= size)
+  counts <- t(counts[reachable, , drop = FALSE])
   dots <- matrix(0, length(index), 9L)
   for (a in 1:3) for (b in 1:3) {
-    dots[, (a - 1L) * 3L + b] <- .fs_count_log_sum(counts, kern$lTE[, a, b])
+    dots[reachable, (a - 1L) * 3L + b] <- .fs_count_log_sum(counts, kern$lTE[, a, b])
   }
   list(codes = codes, lh = kern$lh, other = acc_other, dots = dots,
     price = .fs_block_bits(stirling, nb, length(other_fams) + 2L))

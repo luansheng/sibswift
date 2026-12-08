@@ -7,8 +7,9 @@
 // Arithmetic conventions:
 //   - `sum()`, `rowSums()` and `colSums()` accumulate sequentially in long
 //     double;
-//   - 1x3 by 3x3 `%*%` calls `dgemv("T")`, whose accumulation differs from
-//     both `sum()` and dgemm;
+//   - The 1x3 by 3x3 child-by-emission product (P13) is `colSums()` of the
+//     element-wise products, not `%*%`: no BLAS routine is called, so results
+//     do not depend on the BLAS build or `options(matprod)`;
 //   - Every multiply-add rounds to double before adding: `volatile`
 //     temporaries stop the compiler from merging them into an FMA, because the
 //     same expression in R is two independent roundings;
@@ -50,7 +51,6 @@
 
 #include <R.h>
 #include <R_ext/Arith.h>
-#include <R_ext/BLAS.h>
 #include <Rinternals.h>
 
 // Same discipline as the candidate kernel: when development loads at -O0 and
@@ -410,22 +410,20 @@ void h3_partial_child(const double* shared, const double* unrelated,
 // ---------------------------------------------------------------------------
 // P13: true offspring distribution times emission
 //
-// R's `child %*% emission` (1x3 by 3x3) goes through the vector-matrix routine,
-// not dgemm: on 2026-10-24, 20,000 cases were measured on Dell (reference BLAS)
-// and on H100 (OpenBLAS), and `dgemv("T")` was 20,000/20,000 byte-for-byte
-// identical on both; dgemm on H100 matched only 12,526/20,000. On Dell dgemm
-// also matched every case, because the reference BLAS computes both as the same
-// naive loop -- that machine's readings therefore cannot distinguish the two
-// paths, and only the variant that matched on both machines is written here.
-// The transposed problem: y = emission^T %*% child, which is the result of
-// `child %*% emission`.
+// R computes `.child_emission_product()`, i.e. `colSums(child * emission)`:
+// three double products per column, then a sequential long double sum down the
+// column, the same discipline as P10/P11. No BLAS routine is called on either
+// side, so the product does not depend on the BLAS build, its kernel choice or
+// `options(matprod)`.
 void h3_matmul(const double* child, const double* emission, double* out) {
-  const double one = 1.0;
-  const double zero = 0.0;
-  const int size = 3;
-  const int inc = 1;
-  F77_CALL(dgemv)("T", &size, &size, &one, emission, &size, child, &inc, &zero,
-                  out, &inc FCONE);
+  for (int column = 0; column < 3; ++column) {
+    long double total = 0.0L;
+    for (int row = 0; row < 3; ++row) {
+      volatile double product = child[row] * emission[row + 3 * column];
+      total += product;
+    }
+    out[column] = static_cast<double>(total);
+  }
 }
 
 // ---------------------------------------------------------------------------

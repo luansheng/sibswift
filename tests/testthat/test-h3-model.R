@@ -213,9 +213,12 @@ test_that("a zero-probability family raises the same condition on every path", {
   }
 })
 
-# P13 is the fixed native `dgemv("T")` product. Under the default `matprod`
-# it must match R's `%*%` byte for byte; the native product itself must not
-# change when `matprod` changes, because dispatch no longer keys on it.
+# P13 is a fixed-order product with no BLAS call on either side: three double
+# products per column, summed sequentially in extended precision. It must match
+# the R reference `.child_emission_product()` byte for byte under every
+# `matprod` value, and neither side may change when `matprod` changes. The last
+# two cases make the summation order visible: a BLAS product that reorders or
+# fuses the terms can round them differently.
 h3_p13_cases <- function() {
   list(
     list(child = c(0.2, 0.3, 0.4), emission = .genotype_emission(0.03)),
@@ -236,29 +239,27 @@ h3_p13_cases <- function() {
   )
 }
 
-test_that("P13 matches R under the default matprod and is matprod-invariant", {
+test_that("P13 matches the R reference under every matprod value", {
   h3_test_kernel()
   h3_test_require()
   cases <- h3_p13_cases()
-  withr::local_options(list(matprod = "default"))
-  default <- lapply(cases, function(case) {
-    .h3_primitive(9L, list(case$child, as.numeric(case$emission)))
-  })
-  for (index in seq_along(cases)) {
-    case <- cases[[index]]
-    expect_h3_same(
-      as.numeric(case$child %*% case$emission),
-      default[[index]]
-    )
-  }
-
-  withr::with_options(list(matprod = "internal"), {
-    internal <- lapply(cases, function(case) {
-      .h3_primitive(9L, list(case$child, as.numeric(case$emission)))
+  run <- function(value) {
+    withr::with_options(list(matprod = value), {
+      lapply(cases, function(case) {
+        list(
+          reference = .child_emission_product(case$child, case$emission),
+          kernel = .h3_primitive(9L, list(case$child, as.numeric(case$emission)))
+        )
+      })
     })
-  })
+  }
+  default <- run("default")
+  internal <- run("internal")
   for (index in seq_along(cases)) {
-    expect_h3_same(default[[index]], internal[[index]])
+    expect_h3_same(default[[index]]$reference, default[[index]]$kernel)
+    expect_h3_same(internal[[index]]$reference, internal[[index]]$kernel)
+    expect_h3_same(default[[index]]$kernel, internal[[index]]$kernel)
+    expect_h3_same(default[[index]]$reference, internal[[index]]$reference)
   }
 })
 
@@ -276,17 +277,17 @@ test_that("the full H3 stage dispatches under either matprod", {
   })
   expect_identical(internal$status$full, 1L)
   expect_identical(internal$status$fallback, 0L)
-  # The full model is not compared across `matprod`: R prepares
-  # `background_obs` with the current `%*%`, so the two native calls receive
-  # different inputs even though the kernel's P13 routine is fixed. Byte
-  # equality of the full R and C++ paths is checked under the default value in
-  # the cold/reuse tests above; stage one has no BLAS product, so it remains
-  # byte-exact under both values.
+  # Within one `matprod` value the R path and both native stages are byte
+  # identical: no stage calls BLAS. The models are not compared across values,
+  # because R prepares the shared input `background_obs` with `%*%` once and
+  # passes the same vector to both paths.
   for (value in c("default", "internal")) {
     withr::with_options(list(matprod = value), {
       reference <- h3_test_build(fixture, "r", h3_test_cache())
-      kernel <- h3_test_build(fixture, "assembly", h3_test_cache())
+      assembly <- h3_test_build(fixture, "assembly", h3_test_cache())
+      full <- h3_test_build(fixture, "full", h3_test_cache())
     })
-    expect_h3_model_same(reference$model, kernel$model)
+    expect_h3_model_same(reference$model, assembly$model)
+    expect_h3_model_same(reference$model, full$model)
   }
 })
