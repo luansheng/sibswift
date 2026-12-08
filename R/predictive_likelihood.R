@@ -203,6 +203,16 @@
   }, numeric(1))
 }
 
+# Observed-genotype distribution of an offspring: true-genotype probabilities
+# (length 3) times the 3-by-3 emission matrix. Each column is three double
+# products summed sequentially in extended precision, the same order as
+# `h3_matmul()` in the native H3 kernel. A BLAS product (`%*%`) is not used:
+# its accumulation follows the BLAS build and `options(matprod)`, so R and the
+# native kernel would agree only while both happened to call the same routine.
+.child_emission_product <- function(child, emission) {
+  .colSums(child * emission, 3L, 3L)
+}
+
 .hwe_probs <- function(allele_frequency) {
   checkmate::assert_number(allele_frequency, lower = 0, upper = 1, finite = TRUE)
   as.vector(.hwe_probs_matrix(allele_frequency))
@@ -778,13 +788,17 @@
   for (c in 1:4) out[c, ] <- colSums(sub == c)
   out
 }
+# Each marker column is summed in one fixed order: four double products, then a
+# sequential extended-precision column sum. No BLAS product is used, because a
+# BLAS kernel can round the last columns of a block differently from the rest;
+# the native split reads these values from a table keyed by the count pattern,
+# so a value must not depend on its column position, the BLAS build or
+# `options(matprod)`.
 .fs_count_log_sum <- function(cnt, log_probability) {
-  if (is.null(dim(log_probability)) && all(is.finite(log_probability))) {
-    return(as.vector(crossprod(cnt, log_probability)))
-  }
   terms <- cnt * log_probability
-  zero_impossible <- cnt == 0 & is.infinite(log_probability) & log_probability < 0
-  terms[zero_impossible] <- 0
+  if (any(log_probability == -Inf, na.rm = TRUE)) {
+    terms[cnt == 0 & is.infinite(log_probability) & log_probability < 0] <- 0
+  }
   colSums(terms)
 }
 .fs_ll_hs <- function(kern, cnt) {

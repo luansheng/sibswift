@@ -181,7 +181,9 @@ workers, the parent reports its own calls, not the workers'.
 
 The H3 family-model kernel uses the same static dispatch contract. Its first
 stage, reused base blocks, second stage and P13 product are compared with the
-R reference in the test suite, including different `matprod` settings; runtime
+R reference in the test suite under both `matprod` settings. Neither the R
+reference nor the kernel calls BLAS for these products, so their bit-for-bit
+agreement does not depend on the BLAS library. Runtime
 dispatch does not read `matprod` or re-check floating-point controls during
 construction. `options(sibswift.h3_family_model = )` accepts `"r"`, `"auto"`
 (the default), `"assembly"` and `"full"`. `"auto"` and the two explicit native

@@ -135,8 +135,8 @@ test_that("matprod no longer decides H3 dispatch", {
   expect_identical(internal$status$full, 1L)
   expect_identical(internal$status$fallback, 0L)
 
-  # Stage one has no BLAS product, so its R/C++ comparison is byte-exact
-  # under both values.
+  # Neither native stage calls BLAS, so the R/C++ comparison is byte-exact
+  # under both values; `test-h3-model.R` covers the full stage.
   for (value in c("default", "internal")) {
     withr::with_options(list(matprod = value), {
       reference <- h3_test_build(fixture, "r", h3_test_cache())

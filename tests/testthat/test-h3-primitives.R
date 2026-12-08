@@ -132,11 +132,11 @@ test_that("P00/P06/P07/P08-P13 match the real single-marker functions", {
         )
 
         expect_h3_same(
-          as.numeric(child %*% emission),
+          .child_emission_product(child, emission),
           .h3_primitive(9L, list(child, as.numeric(emission)))
         )
         expect_h3_same(
-          as.numeric(paternal %*% emission),
+          .child_emission_product(paternal, emission),
           .h3_primitive(9L, list(paternal, as.numeric(emission)))
         )
       }
@@ -171,7 +171,7 @@ test_that("P08 keeps R's NA-before-NaN max rule and reports non-finite", {
 # double**: that needs separately constructed cases, with readings in
 # `discrimination.csv` under `benchmarks/h3_proof_primitives.R`; this file does
 # not repeat them.
-test_that("P10 margins and the P13 product match rowSums/colSums and %*%", {
+test_that("P10 margins and the P13 product match rowSums/colSums", {
   h3_test_kernel()
   states <- list(
     matrix(c(1, 1e-17, 1e-17, 1e-17, 1, 1e-17, 1e-17, 1e-17, 1), 3L, 3L),
@@ -186,7 +186,7 @@ test_that("P10 margins and the P13 product match rowSums/colSums and %*%", {
   child <- c(0.2, 0.3, 0.4)
   emission <- .genotype_emission(0.03)
   expect_h3_same(
-    as.numeric(child %*% emission),
+    as.numeric(colSums(child * emission)),
     .h3_primitive(9L, list(child, as.numeric(emission)))
   )
 })

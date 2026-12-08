@@ -6,51 +6,25 @@ testthat::skip_on_cran()
     stirling = .fs_stirling_table(size, 1024L), nb = size, max_size = 16L)
 }
 
-# Native vs pure-R binary split contract: structural fields (`g1`, `g2`,
-# member names, attributes, nullness) and non-finite masks must match
-# identically, while floating log-likelihood and description-length leaves
-# (`ll`, `bits`, `all_ll`) are compared with `tolerance = 1e-12`.
-.fs_split_values_equal <- function(actual, expected, tolerance = 1e-12) {
+# Native vs pure-R binary split contract on one machine: every field, including
+# the floating log-likelihood and description-length leaves (`ll`, `bits`,
+# `all_ll`), must be byte identical. Neither path calls BLAS, so no tolerance is
+# needed; cross-platform fixtures use their own ULP helpers.
+.fs_split_values_equal <- function(actual, expected) {
   is.double(actual) && is.double(expected) &&
-    length(actual) == length(expected) &&
-    identical(attributes(actual), attributes(expected)) &&
-    identical(is.na(actual), is.na(expected)) &&
-    identical(is.nan(actual), is.nan(expected)) &&
-    isTRUE(all.equal(actual, expected, tolerance = tolerance))
+    identical(actual, expected, num.eq = FALSE, single.NA = FALSE)
 }
 
-.fs_split_equal <- function(actual, expected, tolerance = 1e-12) {
-  if (is.null(actual) || is.null(expected)) {
-    return(identical(actual, expected))
-  }
-  same_meta <- is.list(actual) && is.list(expected) &&
-    identical(names(actual), names(expected)) &&
-    identical(attributes(actual), attributes(expected))
-  if (!same_meta) return(FALSE)
-  for (name in setdiff(names(expected), c("ll", "bits"))) {
-    if (!identical(actual[[name]], expected[[name]])) return(FALSE)
-  }
-  for (name in intersect(c("ll", "bits"), names(expected))) {
-    if (!.fs_split_values_equal(actual[[name]], expected[[name]], tolerance)) {
-      return(FALSE)
-    }
-  }
-  TRUE
+.fs_split_equal <- function(actual, expected) {
+  identical(actual, expected, num.eq = FALSE, single.NA = FALSE)
 }
 
-expect_fs_split <- function(actual, expected, tolerance = 1e-12, info = NULL) {
-  testthat::expect_true(
-    .fs_split_equal(actual, expected, tolerance = tolerance),
-    info = info
-  )
+expect_fs_split <- function(actual, expected, info = NULL) {
+  testthat::expect_true(.fs_split_equal(actual, expected), info = info)
 }
 
-expect_fs_split_values <- function(actual, expected, tolerance = 1e-12,
-                                   info = NULL) {
-  testthat::expect_true(
-    .fs_split_values_equal(actual, expected, tolerance = tolerance),
-    info = info
-  )
+expect_fs_split_values <- function(actual, expected, info = NULL) {
+  testthat::expect_true(.fs_split_values_equal(actual, expected), info = info)
 }
 
 test_that("standalone binary scoring retains the R path and no split pointer is stored", {
@@ -294,16 +268,16 @@ test_that("directional final contributions preserve every candidate across marke
   expect_null(.fs_fused_state$pointer)
 })
 
-test_that("split helper enforces exact structure while allowing 1e-12 floating tolerance", {
+test_that("split helper rejects a one-ULP difference and any structural change", {
   ref_ll <- readBin(
     as.raw(c(0x11, 0xd9, 0x16, 0xa1, 0xc3, 0xe8, 0x79, 0xc0)),
     what = "double", n = 1L, size = 8L, endian = "little"
   )
-  arm64_ll <- readBin(
+  one_ulp_ll <- readBin(
     as.raw(c(0x10, 0xd9, 0x16, 0xa1, 0xc3, 0xe8, 0x79, 0xc0)),
     what = "double", n = 1L, size = 8L, endian = "little"
   )
-  expect_false(identical(arm64_ll, ref_ll, num.eq = FALSE, single.NA = FALSE))
+  expect_false(identical(one_ulp_ll, ref_ll, num.eq = FALSE, single.NA = FALSE))
 
   expected <- list(
     g1 = stats::setNames(c(1L, 3L), c("m1", "m3")),
@@ -312,16 +286,14 @@ test_that("split helper enforces exact structure while allowing 1e-12 floating t
     bits = -ref_ll
   )
   actual_1ulp <- expected
-  actual_1ulp$ll <- arm64_ll
-  actual_1ulp$bits <- -arm64_ll
+  actual_1ulp$ll <- one_ulp_ll
+  actual_1ulp$bits <- -one_ulp_ll
 
-  expect_true(.fs_split_values_equal(c(-100, arm64_ll), c(-100, ref_ll)))
-  expect_true(.fs_split_equal(actual_1ulp, expected))
+  expect_true(.fs_split_values_equal(c(-100, ref_ll), c(-100, ref_ll)))
+  expect_false(.fs_split_values_equal(c(-100, one_ulp_ll), c(-100, ref_ll)))
+  expect_true(.fs_split_equal(expected, expected))
+  expect_false(.fs_split_equal(actual_1ulp, expected))
   expect_true(.fs_split_equal(NULL, NULL))
-
-  drifted <- expected
-  drifted$ll <- ref_ll * (1 + 1e-10)
-  expect_false(.fs_split_equal(drifted, expected))
 
   swapped <- expected
   swapped$g1 <- stats::setNames(c(1L, 2L), c("m1", "m3"))
@@ -334,6 +306,51 @@ test_that("split helper enforces exact structure while allowing 1e-12 floating t
   expect_false(.fs_split_equal(NULL, expected))
   expect_false(.fs_split_values_equal(c(NA_real_, 1), c(NaN, 1)))
   expect_false(.fs_split_values_equal(c(Inf, 1), c(-Inf, 1)))
+})
+
+test_that("count log-sums do not depend on matprod or column position", {
+  set.seed(161)
+  m <- 23L
+  cnt <- matrix(sample(0:16, 4L * m, replace = TRUE), 4L, m)
+  storage.mode(cnt) <- "double"
+  weights <- log(c(0.4999, 0.0002, 0.25, 0.2499))
+  default <- withr::with_options(
+    list(matprod = "default"), .fs_count_log_sum(cnt, weights)
+  )
+  internal <- withr::with_options(
+    list(matprod = "internal"), .fs_count_log_sum(cnt, weights)
+  )
+  expect_identical(default, internal)
+  for (column in seq_len(m)) {
+    expect_identical(
+      .fs_count_log_sum(cnt[, column, drop = FALSE], weights),
+      default[[column]]
+    )
+  }
+  with_zero <- cnt
+  with_zero[2L, ] <- 0
+  expect_true(all(is.finite(.fs_count_log_sum(with_zero, c(-1, -Inf, -2, -3)))))
+})
+
+test_that("native split equals the R reference byte for byte on random codes", {
+  fs_test_require_reduction()
+  force_native_siblings()
+  set.seed(1610)
+  for (size in c(9L, 12L)) {
+    markers <- 23L
+    codes <- matrix(sample(1:4, size * markers, replace = TRUE), size, markers)
+    p <- stats::runif(markers, 0.05, 0.95)
+    input <- list(
+      kern = .fs_kernels(p, size, .01, .001, 996, codes), f = seq_len(size),
+      other_fams = list(), cnt1 = lapply(seq_len(size), function(i) .fs_counts(codes, i)),
+      stirling = .fs_stirling_table(size, 1024L), nb = size, max_size = 16L
+    )
+    reference <- .fs_fused_scope(do.call(.fs_best_binary_split_r, input), backend = "R")
+    .fs_fused_scope({
+      fs_test_require_split()
+      expect_fs_split(do.call(.fs_best_binary_split, input), reference, info = size)
+    })
+  }
 })
 
 test_that("size = 16 rev()-named tied splits keep canonical mask across backends and BLAS", {

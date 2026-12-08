@@ -675,7 +675,7 @@
     child_probability <- vapply(seq_len(3L), function(genotype) {
       sum(state_probability * cache$transmission[, , genotype])
     }, numeric(1))
-    predictive[marker, ] <- as.numeric(child_probability %*% cache$emission[marker, , ])
+    predictive[marker, ] <- .child_emission_product(child_probability, cache$emission[marker, , ])
   }
   informative <- has_evidence & rowSums(
     abs(predictive - background_obs) > 64 * .Machine$double.eps
