@@ -335,3 +335,77 @@ test_that("split helper enforces exact structure while allowing 1e-12 floating t
   expect_false(.fs_split_values_equal(c(NA_real_, 1), c(NaN, 1)))
   expect_false(.fs_split_values_equal(c(Inf, 1), c(-Inf, 1)))
 })
+
+test_that("size = 16 rev()-named tied splits keep canonical mask across backends and BLAS", {
+  fs_test_require_reduction()
+  force_native_siblings()
+  input <- .fs_split_fixture(16L)
+  input$f <- stats::setNames(rev(input$f), paste0("member", seq_len(16L)))
+
+  expected_g1 <- stats::setNames(
+    c(3L, 7L, 11L, 15L, 16L),
+    c("member14", "member10", "member6", "member2", "member1")
+  )
+
+  r_pure <- .fs_fused_scope(
+    do.call(.fs_best_binary_split_r, input),
+    backend = "R"
+  )
+  expect_identical(r_pure$g1, expected_g1)
+
+  .fs_fused_scope({
+    fs_test_require_split()
+    native_default <- do.call(.fs_best_binary_split, input)
+    r_scoped <- do.call(.fs_best_binary_split_r, input)
+    expect_identical(native_default$g1, expected_g1)
+    expect_fs_split(native_default, r_scoped)
+    expect_fs_split(native_default, r_pure)
+
+    prepared_default <- do.call(.fs_split_inputs, input)
+    raw_default <- .Call(
+      "fs_split_cpp", prepared_default$codes, prepared_default$lh,
+      prepared_default$other, prepared_default$dots,
+      as.double(prepared_default$price), FALSE,
+      PACKAGE = test_pkg_name()
+    )
+    expect_identical(raw_default$mask, 4369L)
+
+    withr::with_options(list(matprod = "internal"), {
+      native_internal <- do.call(.fs_best_binary_split, input)
+      r_internal <- do.call(.fs_best_binary_split_r, input)
+      expect_identical(native_internal$g1, expected_g1)
+      expect_fs_split(native_internal, native_default)
+      expect_fs_split(r_internal, native_default)
+
+      prepared_internal <- do.call(.fs_split_inputs, input)
+      raw_internal <- .Call(
+        "fs_split_cpp", prepared_internal$codes, prepared_internal$lh,
+        prepared_internal$other, prepared_internal$dots,
+        as.double(prepared_internal$price), FALSE,
+        PACKAGE = test_pkg_name()
+      )
+      expect_identical(raw_internal$mask, 4369L)
+    })
+
+    # Explicitly exercise 2-lane pairwise SIMD reduction order (Apple Accelerate
+    # arm64 `fmla` + `faddp`), which differs by 1 ULP on tied count patterns.
+    idx <- 0:(17L^4L - 1L)
+    cnt <- t(vapply(0:3, function(j) (idx %/% 17L^j) %% 17L, numeric(length(idx))))
+    dots_simd <- matrix(0, length(idx), 9L)
+    for (a in 1:3) {
+      for (b in 1:3) {
+        w <- input$kern$lTE[, a, b]
+        dots_simd[, (a - 1L) * 3L + b] <-
+          (cnt[1L, ] * w[1L] + cnt[3L, ] * w[3L]) +
+          (cnt[2L, ] * w[2L] + cnt[4L, ] * w[4L])
+      }
+    }
+    raw_simd <- .Call(
+      "fs_split_cpp", prepared_default$codes, prepared_default$lh,
+      prepared_default$other, dots_simd,
+      as.double(prepared_default$price), FALSE,
+      PACKAGE = test_pkg_name()
+    )
+    expect_identical(raw_simd$mask, 4369L)
+  })
+})

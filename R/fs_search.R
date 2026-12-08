@@ -1007,6 +1007,13 @@
   .fs_hclust_groups_from_tree(tree, k)
 }
 
+# Require improvements beyond `.fs_dl_tolerance` so mathematically tied splits
+# keep the canonical lowest-mask winner across BLAS/libm rounding differences.
+.fs_split_improves <- function(bits, best) {
+  is.finite(bits) &&
+    (!is.finite(best) || bits < best - .fs_dl_tolerance(best, bits))
+}
+
 # Exhaustive binary split for a family small enough to enumerate. Fixing the
 # first member removes the complementary duplicate; every non-trivial split is
 # priced by the same block description length as the greedy path.
@@ -1040,7 +1047,7 @@
     acc <- acc_other + log_a_of(sort(g1)) + log_a_of(g2)
     ll <- sum(.fs_logsumexp2(kern$lh + acc))
     bits <- -ll + split_price
-    if (is.finite(bits) && bits < best) {
+    if (.fs_split_improves(bits, best)) {
       best <- bits
       best_g1 <- sort(g1)
       best_g2 <- g2
