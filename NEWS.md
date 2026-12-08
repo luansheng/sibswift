@@ -47,6 +47,11 @@ rate because they receive precomputed emission tables. Calculations outside the
 remaining native input contract use the corresponding R implementations and
 report the reason.
 
+Binary split searches treat description-length differences within a small
+floating-point tolerance as ties, retaining the first enumerated split in
+both the R and native implementations. This avoids inconsistent split
+membership when BLAS rounding differs across platforms.
+
 # Changes in version 0.8.0
 
 ## Breaking changes
