@@ -159,12 +159,12 @@ sim <- simulate_sibship_data(n_families = 2, n_snps = 80, seed = 1)
 tmp_parents <- tempfile(fileext = ".csv")
 write.csv(sim$parents, tmp_parents, row.names = FALSE)
 parents <- read_parents(tmp_parents, sim$genotype)
-#> ℹ Reading parents file: /tmp/Rtmpl3rXXP/file1bce311eb4eb.csv
+#> ℹ Reading parents file: /tmp/RtmpbRS3IB/file1e4854871b08.csv
 #> ✔ Read 2 candidate families
 tmp_ref_sibs <- tempfile(fileext = ".csv")
 write.csv(sim$ref_sibs, tmp_ref_sibs, row.names = FALSE)
 ref_sibs <- read_ref_sibs(tmp_ref_sibs, sim$genotype)
-#> ℹ Reading reference-sibling file: /tmp/Rtmpl3rXXP/file1bce69fa51ab.csv
+#> ℹ Reading reference-sibling file: /tmp/RtmpbRS3IB/file1e486e43680b.csv
 #> ✔ Read 4 reference siblings from 2 families
 result <- assign_families(sim$genotype, parents, ref_sibs)
 #> ℹ Step 1/5: Freezing the parent and reference-sibling reference check...

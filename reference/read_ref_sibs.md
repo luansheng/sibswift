@@ -57,7 +57,7 @@ write.csv(
   row.names = FALSE
 )
 ref_sibs <- read_ref_sibs(tmp, geno)
-#> ℹ Reading reference-sibling file: /tmp/Rtmpl3rXXP/file1bceb9bc7.csv
+#> ℹ Reading reference-sibling file: /tmp/RtmpbRS3IB/file1e481317cc19.csv
 #> ✔ Read 2 reference siblings from 1 families
 ref_sibs
 #>   individual_id family_id weight
