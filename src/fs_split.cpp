@@ -60,6 +60,19 @@ static bool fs_split_matrix(SEXP x, SEXPTYPE type, int rows, int columns) {
     INTEGER(d)[0] == rows && INTEGER(d)[1] == columns;
 }
 
+// Match `.fs_dl_tolerance(best, bits)` so mathematically tied splits retain the
+// canonical lowest-mask winner across BLAS/libm rounding differences.
+static bool fs_split_improves(double bits, double best) {
+  if (!R_FINITE(bits)) return false;
+  if (!R_FINITE(best)) return true;
+  double scale = 1.0;
+  const double abs_best = std::fabs(best);
+  const double abs_bits = std::fabs(bits);
+  if (abs_best > scale) scale = abs_best;
+  if (abs_bits > scale) scale = abs_bits;
+  return bits < best - 8.0 * DBL_EPSILON * scale;
+}
+
 extern "C" SEXP fs_split_cpp(SEXP codes, SEXP lh, SEXP other, SEXP dots, SEXP price, SEXP audit) {
   return sibswift_native_boundary([&]() -> SEXP {
   if (!fs_fp_ok()) return R_NilValue;
@@ -167,7 +180,7 @@ extern "C" SEXP fs_split_cpp(SEXP codes, SEXP lh, SEXP other, SEXP dots, SEXP pr
     volatile double ll = static_cast<double>(sums[candidate]);
     volatile double bits = -ll + REAL(price)[0];
     if (LOGICAL(audit)[0]) REAL(all_ll)[candidate] = ll;
-    if (R_FINITE(bits) && bits < best) { best = bits; best_ll = ll; winning = candidate; }
+    if (fs_split_improves(bits, best)) { best = bits; best_ll = ll; winning = candidate; }
   }
   const char* names[] = {"mask", "ll", "bits", "evaluated", "all_ll", ""};
   SEXP out = PROTECT(Rf_mkNamed(VECSXP, names));
