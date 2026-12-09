@@ -374,11 +374,11 @@ test_that("fork lanes give the same reuse result from real child processes", {
   withr::local_options(sibswift.parallel_backend = "fork")
   testthat::local_mocked_bindings(
     .parallel_worker = function(job, fun, jit_level, score_backend = NULL,
-                                     wrap = FALSE, candidate = NULL) {
+                                     wrap = FALSE, worker_options = NULL) {
       file.create(file.path(
         dir, paste0(Sys.getpid(), "-", basename(tempfile("w")))
       ))
-      worker(job, fun, jit_level, score_backend, wrap, candidate)
+      worker(job, fun, jit_level, score_backend, wrap, worker_options)
     }
   )
   forked <- .reuse_assign(

@@ -1,3 +1,14 @@
+# Changes in version 0.9.1.9000
+
+## Bug fixes
+
+* Parallel workers now receive the caller's `options(matprod)` and
+  `options(sibswift.candidate_batch)` on every dispatch, including when a PSOCK
+  cluster is reused. Previously, PSOCK workers used their own defaults, which
+  could produce last-bit differences in reference-check results compared with
+  serial execution when the caller selected internal matrix products. Backend
+  selection, default settings and assignment rules are unchanged.
+
 # Changes in version 0.9.1
 
 ## Bug fixes
