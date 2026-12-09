@@ -76,7 +76,7 @@ roles <- data.frame(
 catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmpatAvt6/file21ac4e51596a.csv
+#> ℹ Reading candidate parents file: /tmp/Rtmp58ykY0/file219f3bcf61d9.csv
 #> ✔ Read 6 candidate parents
 catalog
 #>   parent_id role
@@ -439,7 +439,7 @@ dam_file <- tempfile(fileext = ".csv")
 dam_roles <- roles[roles$role == "DAM", , drop = FALSE]
 write.csv(dam_roles, dam_file, row.names = FALSE)
 dam_catalog <- read_candidate_parents(dam_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmpatAvt6/file21ac66bf627.csv
+#> ℹ Reading candidate parents file: /tmp/Rtmp58ykY0/file219f4ef2782.csv
 #> ✔ Read 3 candidate parents
 
 reference_ids <- c(sim$true_parents$sire_id, sim$true_parents$dam_id)
@@ -687,7 +687,7 @@ sessionInfo()
 #> [1] stats     graphics  grDevices utils     datasets  methods   base     
 #> 
 #> other attached packages:
-#> [1] sibswift_0.9.1
+#> [1] sibswift_0.9.1.9000
 #> 
 #> loaded via a namespace (and not attached):
 #>  [1] cli_3.6.6           knitr_1.52          rlang_1.3.0        
