@@ -1,6 +1,6 @@
 Package: sibswift
 Title: Fast Sibship Reconstruction and Parentage Assignment from SNP Data
-Version: 0.9.1
+Version: 0.9.1.9000
 Authors@R:
     person("Sheng", "Luan", email = "luansheng@foxmail.com",
            role = c("aut", "cre"))

@@ -20,8 +20,8 @@ testthat::skip_on_cran()
 # why. They are asked in full in every other run, `R CMD check` included.
 # ============================================================================
 
-.backend_fixture <- function(n_snps = 200L, seed = 1L) {
-  sim <- simulate_sibship_data(n_families = 3, n_snps = n_snps, seed = seed)
+.backend_fixture <- function(n_snps = 200L, seed = 1L, n_families = 3L) {
+  sim <- simulate_sibship_data(n_families = n_families, n_snps = n_snps, seed = seed)
   list(
     genotype = sim$genotype,
     parents = sim$parents,
@@ -102,7 +102,7 @@ test_that("the fork backend carries the dispatch wherever the package supports i
   forked <- list()
   testthat::local_mocked_bindings(
     .parallel_fork = function(jobs, fun, jit_level, score_backend, wrap,
-                                   candidate = NULL) {
+                                   worker_options = NULL) {
       forked[[length(forked) + 1L]] <<- jobs
       synchronous_envelope(jobs, fun, score_backend, wrap)
     },
@@ -131,7 +131,7 @@ test_that("where the platform cannot fork, the socket backend carries the dispat
       stop("the fork backend must not be reached on a platform without forking")
     },
     .parallel_psock = function(jobs, fun, jit_level, score_backend, wrap,
-                                    candidate = NULL) {
+                                    worker_options = NULL) {
       sockets[[length(sockets) + 1L]] <<- jobs
       synchronous_envelope(jobs, fun, score_backend, wrap)
     }
@@ -174,10 +174,11 @@ test_that("the dispatch refuses to run when the serial backend was selected", {
   )
 })
 
-test_that("the socket backend returns the numbers the serial path returns", {
+test_that("the socket backend matches serial with internal matrix products", {
   test_socket_library()
   lanes <- test_lanes(2L)
-  fixture <- .backend_fixture()
+  fixture <- .backend_fixture(n_snps = 600L, seed = 11L, n_families = 6L)
+  withr::local_options(matprod = "internal")
 
   withr::local_options(sibswift.parallel_backend = "serial")
   serial <- assign_families(
@@ -400,6 +401,48 @@ test_that("every parallel entry is refused inside a socket worker", {
 # it holds a context that was sent to it once instead of on every dispatch, and
 # a call that is interrupted has to take its worker sessions with it.
 # ============================================================================
+
+test_that("workers receive numerical options on every dispatch", {
+  test_socket_library()
+  lanes <- test_lanes(2L)
+  saved <- .parallel_scope_begin(lanes, axis_bound = lanes)
+  withr::defer(.parallel_scope_end(saved))
+  backends <- "psock"
+  if (getFromNamespace(".parallel_can_fork", test_pkg_name())()) {
+    backends <- c(backends, "fork")
+  }
+  read_back <- function(i) {
+    list(
+      pid = Sys.getpid(),
+      matprod = getOption("matprod"),
+      batch = getOption("sibswift.candidate_batch")
+    )
+  }
+  for (backend in backends) {
+    withr::local_options(sibswift.parallel_backend = backend)
+    previous_pids <- NULL
+    settings <- list(
+      list(matprod = "internal", sibswift.candidate_batch = FALSE),
+      list(matprod = "blas", sibswift.candidate_batch = TRUE),
+      list(matprod = "default", sibswift.candidate_batch = NULL)
+    )
+    for (setting in settings) {
+      withr::local_options(setting)
+      got <- .parallel_map(seq_len(lanes), read_back, lanes)
+      pids <- vapply(got, `[[`, integer(1), "pid")
+      expect_true(all(pids != Sys.getpid()))
+      expect_length(unique(pids), lanes)
+      if (backend == "psock" && !is.null(previous_pids)) {
+        expect_identical(pids, previous_pids)
+      }
+      previous_pids <- pids
+      for (worker in got) {
+        expect_identical(worker$matprod, getOption("matprod"))
+        expect_identical(worker$batch, getOption("sibswift.candidate_batch"))
+      }
+    }
+  }
+})
 
 test_that("the scoring backend is decided in this session and read back in the worker", {
   test_socket_library()
@@ -799,11 +842,12 @@ test_that("an interrupted socket call leaves no worker session behind", {
   skip_if_not(wait_for(master_file), "the probe process never started")
   master <- as.integer(readLines(master_file, warn = FALSE)[[1]])
   on.exit(tools::pskill(master, tools::SIGKILL), add = TRUE)
+  alive <- function(pids) pids[tools::pskill(pids, 0L)]
 
   deadline <- Sys.time() + 120
   kids <- integer(0)
   while (length(kids) < lanes && Sys.time() < deadline &&
-    dir.exists(sprintf("/proc/%d", master))) {
+    length(alive(master)) > 0L) {
     Sys.sleep(0.25)
     if (dir.exists(kid_dir)) {
       kids <- unique(as.integer(list.files(kid_dir)))
@@ -821,13 +865,12 @@ test_that("an interrupted socket call leaves no worker session behind", {
   # rather than resting on one fixed pause, and it waits on the session as well so
   # that a slow exit is caught here instead of leaving a process behind on a
   # shared host.
-  alive <- function(pids) pids[dir.exists(sprintf("/proc/%d", pids))]
   deadline <- Sys.time() + 120
   while (Sys.time() < deadline &&
-    (length(alive(kids)) > 0L || dir.exists(sprintf("/proc/%d", master)))) {
+    (length(alive(kids)) > 0L || length(alive(master)) > 0L)) {
     Sys.sleep(0.25)
   }
   expect_false(file.exists(done_file))
   expect_identical(alive(kids), integer(0))
-  expect_false(dir.exists(sprintf("/proc/%d", master)))
+  expect_identical(alive(master), integer(0))
 })

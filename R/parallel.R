@@ -153,40 +153,23 @@
   getOption(.pkg_opt("score_backend"), "cpp")
 }
 
-# The candidate-scoring kernel's switches, read in the master for the same
-# reason as the scoring backend above: a socket worker never saw the caller's
-# `options()`. The `kernel` value decides the arithmetic, so a call that turned
-# the compiled kernel off would otherwise have its workers decide from their
-# own defaults -- and the serial and parallel paths would be free to reduce the
-# same cache through different routes. The `record` value travels for status
-# and reproduction consistency only; it takes no part in candidate admission.
-# Both values are put back in the worker's `options()` before its first task.
-# `record` is carried as the master holds it, including `NULL` for "not set", so
-# the worker is left with no record option rather than with one of its own.
-.parallel_candidate <- function() {
-  list(
-    kernel = getOption(.pkg_opt("candidate_kernel"), "cpp"),
-    record = getOption(.pkg_opt("candidate_kernel_record"), NULL)
+# Numerical options are read in the master on every dispatch, including when a
+# socket cluster is reused. Workers must use the same matrix-product arithmetic
+# and candidate-scoring path as serial execution. Unset package options travel
+# as NULL to remove any value left by a previous dispatch. The record option is
+# diagnostic only; it does not affect candidate admission.
+.parallel_options <- function() {
+  switches <- list(
+    getOption("matprod", "default"),
+    getOption(.pkg_opt("candidate_kernel"), "cpp"),
+    getOption(.pkg_opt("candidate_kernel_record"), NULL),
+    getOption(.pkg_opt("candidate_batch"), NULL)
   )
-}
-
-# Put the switches the master read into this worker's `options()`. Only the two
-# names the dispatch carries are touched; the rest of the worker's options stay
-# as they were. A switch the master did not set travels as `NULL`, and setting
-# an option to `NULL` removes it, so the worker ends up in the master's state
-# rather than in its own default state -- which is the point: the serial and
-# parallel paths have to reduce the same cache with the same kernel.
-.parallel_set_candidate <- function(candidate) {
-  if (is.null(candidate)) {
-    return(invisible(NULL))
-  }
-  switches <- list(candidate$kernel, candidate$record)
   names(switches) <- c(
-    .pkg_opt("candidate_kernel"),
-    .pkg_opt("candidate_kernel_record")
+    "matprod",
+    .pkg_opt(c("candidate_kernel", "candidate_kernel_record", "candidate_batch"))
   )
-  do.call(options, switches)
-  invisible(NULL)
+  switches
 }
 
 # Refuse nested parallelism before any work starts (design 10.5.5, item 6).
@@ -450,8 +433,7 @@
 # The scoring backend is read here, once, in the master, and travels with the
 # dispatch to both backends: a worker runs the kernel the caller chose, and a
 # socket worker -- which never saw the caller's `options()` -- does not decide
-# for itself (design 10.5.5, item 8). The candidate-scoring kernel's switches
-# travel the same way and for the same reason.
+# for itself (design 10.5.5, item 8). Numerical options travel the same way.
 .parallel_dispatch <- function(jobs, fun, jit_level, n_cores, wrap = FALSE) {
   backend <- .parallel_backend()
   if (identical(backend, "serial")) {
@@ -464,16 +446,16 @@
   # request cannot bypass the public entries' early validation.
   .resolve_cores(n_cores)
   score_backend <- .parallel_score_backend()
-  candidate <- .parallel_candidate()
+  worker_options <- .parallel_options()
   if (identical(backend, "fork") || (identical(backend, "auto") && .parallel_can_fork())) {
     return(.parallel_fork(
-      jobs, fun, jit_level, score_backend, wrap, candidate
+      jobs, fun, jit_level, score_backend, wrap, worker_options
     ))
   }
   failure <- .parallel_state$cluster_failure
   if (is.null(failure)) {
     results <- .parallel_psock(
-      jobs, fun, jit_level, score_backend, wrap, candidate
+      jobs, fun, jit_level, score_backend, wrap, worker_options
     )
     if (!inherits(results, "condition")) {
       return(results)
@@ -584,13 +566,13 @@
 # that ever appear identical across lane counts instead of depending on how the
 # work was split.
 .parallel_fork <- function(jobs, fun, jit_level, score_backend = NULL,
-                                wrap = FALSE, candidate = NULL) {
+                                wrap = FALSE, worker_options = NULL) {
   list(
     value = parallel::mclapply(
       jobs,
       function(job) {
         .parallel_worker(
-          job, fun, jit_level, score_backend, wrap, candidate
+          job, fun, jit_level, score_backend, wrap, worker_options
         )
       },
       mc.cores = length(jobs),
@@ -620,10 +602,8 @@
 #     the same object sends only indices, a dispatch that hands over a different
 #     one is a context the workers have not seen and is filed under a new key.
 #   * A dispatch therefore sends: the key, the JIT level, the frozen scoring
-#     backend, the wrap flag, and the block's own values. That is what
-#     `parLapply()` sees as its `...`, and each of those is a scalar or a short
-#     vector -- no stage context is repeated per dispatch, and none is repeated
-#     per worker.
+#     backend, the wrap flag, the numerical options, and the block's own values.
+#     No stage context is repeated per dispatch or per worker.
 #   * The per-round state the iterative stages rebuild (responsibility, the
 #     family models, the leave-one-out cache) is a different closure each round,
 #     so it is sent again on each of those rounds. That is the cost the design
@@ -645,13 +625,13 @@
 # never learns which block it lost. Ordinary errors stay inside the envelope and
 # keep their block number; this branch is for the ones that do not.
 .parallel_psock <- function(jobs, fun, jit_level, score_backend = NULL,
-                                 wrap = FALSE, candidate = NULL) {
+                                 wrap = FALSE, worker_options = NULL) {
   cl <- .parallel_cluster(length(jobs))
   if (inherits(cl, "condition")) {
     return(cl)
   }
   # The extra arguments are named `key`, `level`, `backend`, `wrapped` and
-  # `candidate` on purpose: everything after `parLapply()`'s third argument
+  # `worker_options` on purpose: everything after `parLapply()`'s third argument
   # reaches the worker's `lapply()` as `...`, and a name that collides with one
   # of `parLapply()`'s own formals -- `fun`, say -- is taken by that formal
   # instead, leaving the wrapper to be passed on as a task argument.
@@ -666,7 +646,7 @@
         level = jit_level,
         backend = score_backend,
         wrapped = wrap,
-        candidate = candidate
+        worker_options = worker_options
       )
     },
     error = function(e) e
@@ -742,17 +722,16 @@
 # carry that frame with it, which means the whole index and the stage's context
 # on the wire again on every dispatch, which is the cost this transport exists
 # to avoid. Nothing here is worker-side policy: the JIT level, the scoring
-# backend and the wrap flag were all decided in the master and arrive as
-# arguments.
+# backend, wrap flag and numerical options were all decided in the master.
 .psock_dispatch <- function(job, key, level, backend, wrapped,
-                                 candidate = NULL) {
+                                 worker_options = NULL) {
   .parallel_worker(
     job,
     .psock_context_get(key),
     level,
     backend,
     wrapped,
-    candidate
+    worker_options
   )
 }
 
@@ -856,16 +835,16 @@
 # dispatch rather than left to the worker's own `options()`, and `wrap` is the
 # same wrapping `.parallel_map()` applies on its serial path -- both are
 # decisions made in the master, which is the only place they can be made once
-# for the whole call. `candidate` carries the candidate kernel's switches for
-# the same reason (see `.parallel_candidate()`).
+# for the whole call. `worker_options` carries the numerical options for the
+# same reason (see `.parallel_options()`).
 .parallel_worker <- function(job, fun, jit_level, score_backend = NULL,
-                                  wrap = FALSE, candidate = NULL) {
+                                  wrap = FALSE, worker_options = NULL) {
   # First thing in the worker: set the JIT level to the one the caller's session
   # runs -- forking has just taken it away, and a socket worker was never told.
   compiler::enableJIT(jit_level)
   .parallel_state$in_worker <- TRUE
   .parallel_state$score_backend <- score_backend
-  .parallel_set_candidate(candidate)
+  options(worker_options)
   fun <- .parallel_wrap(fun, wrap)
   captured <- list()
   value <- tryCatch(

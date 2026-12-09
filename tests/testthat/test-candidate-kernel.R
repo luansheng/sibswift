@@ -1211,8 +1211,8 @@ test_that("the candidate kernel switches travel with the dispatch", {
   testthat::local_mocked_bindings(
     .parallel_can_fork = function() FALSE,
     .parallel_psock = function(jobs, fun, jit_level, score_backend, wrap,
-                                    candidate = NULL) {
-      captured <<- candidate
+                                    worker_options = NULL) {
+      captured <<- worker_options
       list(
         value = lapply(jobs, function(job) {
           list(
@@ -1227,7 +1227,12 @@ test_that("the candidate kernel switches travel with the dispatch", {
     .package = test_pkg_name()
   )
   expect_identical(.parallel_map(1:2, identity, 2L), as.list(1:2))
-  expect_identical(captured, list(kernel = "R", record = record))
+  expect_identical(captured, list(
+    matprod = getOption("matprod"),
+    sibswift.candidate_kernel = "R",
+    sibswift.candidate_kernel_record = record,
+    sibswift.candidate_batch = getOption("sibswift.candidate_batch")
+  ))
 })
 
 test_that("a worker applies the master's switches before its first task", {
@@ -1255,14 +1260,15 @@ test_that("a worker applies the master's switches before its first task", {
   }
   job <- list(block = 1L, values = list(1L))
   result <- worker(
-    job, seen, jit, NULL, FALSE, list(kernel = "R", record = record)
+    job, seen, jit, NULL, FALSE,
+    list(sibswift.candidate_kernel = "R", sibswift.candidate_kernel_record = record)
   )
   expect_identical(result$value[[1L]], list(kernel = "R", record = record))
   # A switch the master did not set is left unset here, not left at a default
   # this session happened to carry: the two paths have to make the same choice.
   result <- worker(
     job, function(i) getOption("sibswift.candidate_kernel_record"), jit, NULL, FALSE,
-    list(kernel = "cpp", record = NULL)
+    list(sibswift.candidate_kernel = "cpp", sibswift.candidate_kernel_record = NULL)
   )
   expect_null(result$value[[1L]])
 })
@@ -1296,7 +1302,8 @@ test_that("a worker runs its first reduction in the kernel", {
   }
   job <- list(block = 1L, values = list(1L))
   result <- worker(
-    job, reduce_once, jit, NULL, FALSE, list(kernel = "cpp", record = record)
+    job, reduce_once, jit, NULL, FALSE,
+    list(sibswift.candidate_kernel = "cpp", sibswift.candidate_kernel_record = record)
   )
   # The child-process entry does not merely write the two switches back: it
   # really sends the reduction into the kernel under those switches.
