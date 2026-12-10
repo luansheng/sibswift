@@ -2,6 +2,12 @@
 
 ## Performance
 
+* CSO/SPC pairwise relationship checks and cluster leave-one-out scores now
+  share the existing lazy per-marker static tables within each cluster-check
+  stage. Previously, every pair rebuilt the same genotype-emission tables.
+  Missing-marker handling, floating-point results and assignment decisions are
+  unchanged.
+
 * Bounded cross-candidate state absorption now uses the native top-k kernel
   with per-test family-ID matrices instead of sorting each test individual in
   R. Alternative payloads reuse the same slot mapping. Candidate order,
