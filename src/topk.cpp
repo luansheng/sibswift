@@ -42,8 +42,23 @@ extern "C" SEXP topk_cpp(SEXP score_sexp, SEXP family_id_sexp, SEXP k_sexp) {
     error("k must be a non-missing integer.");
   }
   const int k = std::min(INTEGER(k_sexp)[0], n_family);
-  if (!isString(family_id_sexp) || LENGTH(family_id_sexp) != n_family) {
-    error("family_id must be a character vector of length ncol(score).");
+  // A matrix supplies one family-ID row per test individual; a vector keeps
+  // the original shared-ID behavior.
+  bool per_test_family = false;
+  bool family_matrix = false;
+  if (isString(family_id_sexp)) {
+    SEXP family_dim = getAttrib(family_id_sexp, R_DimSymbol);
+    family_matrix = TYPEOF(family_dim) == INTSXP && LENGTH(family_dim) == 2;
+    if (family_matrix) {
+      per_test_family = INTEGER(family_dim)[0] == n_test &&
+        INTEGER(family_dim)[1] == n_family;
+    }
+  }
+  if (!isString(family_id_sexp) ||
+      (family_matrix && !per_test_family) ||
+      (!family_matrix && LENGTH(family_id_sexp) != n_family)) {
+    error("family_id must be a character vector of length ncol(score) "
+          "or a character matrix with the same dimensions as score.");
   }
   if (k < 1) {
     error("k must be positive.");
@@ -65,11 +80,13 @@ extern "C" SEXP topk_cpp(SEXP score_sexp, SEXP family_id_sexp, SEXP k_sexp) {
   // Resolve the CHARSXP pointers once, before the per-row C++ buffer is
   // constructed. The sort loop then performs no R API call while `ord` is
   // alive, so an R longjmp cannot skip its destructor.
+  const R_xlen_t family_name_count = per_test_family ?
+    static_cast<R_xlen_t>(n_test) * n_family : n_family;
   const char **family_names = reinterpret_cast<const char**>(
-    R_alloc(static_cast<size_t>(n_family > 0 ? n_family : 1),
+    R_alloc(static_cast<size_t>(family_name_count > 0 ? family_name_count : 1),
             sizeof(const char*))
   );
-  for (int family = 0; family < n_family; ++family) {
+  for (R_xlen_t family = 0; family < family_name_count; ++family) {
     family_names[family] = CHAR(STRING_ELT(family_id_sexp, family));
   }
 
@@ -91,7 +108,15 @@ extern "C" SEXP topk_cpp(SEXP score_sexp, SEXP family_id_sexp, SEXP k_sexp) {
         return true;
       }
       if (lhs == rhs) {
-        return std::strcmp(family_names[left], family_names[right]) < 0;
+        const char *left_name = per_test_family ?
+          family_names[matrix_offset(n_test, ii, left)] : family_names[left];
+        const char *right_name = per_test_family ?
+          family_names[matrix_offset(n_test, ii, right)] : family_names[right];
+        const int name_order = std::strcmp(left_name, right_name);
+        if (name_order != 0) {
+          return name_order < 0;
+        }
+        return left < right;
       }
       return lhs > rhs;
     };

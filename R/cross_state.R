@@ -462,12 +462,109 @@
   )
 }
 
-# Absorb one block. The returned state replaces the previous one; only the
-# state object is copied, never a full X matrix. Ranking uses the raw
-# `log_bf` because `+ 0` does not change the order; the stored `slot_score`
-# applies the X prior odds (exactly `+0`) on the retained entries, and the
-# final `first` / `second` values apply it once at finish.
-.cross_state_absorb <- function(state, index, block_ids, scored) {
+# Merge the previous slots and one block without calling R's sort once per
+# test individual. The score comparison and the ID rank are kept separate, so
+# equal scores retain the scalar radix tie-break and equal ID ranks retain the
+# original column order.
+.cross_state_absorb_slots <- function(state, index, block_ids, scored) {
+  if (state$top_k > 0L && .score_backend("topk_cpp") == "cpp") {
+    return(.cross_state_absorb_slots_cpp(state, index, block_ids, scored))
+  }
+  .cross_state_absorb_slots_r(state, index, block_ids, scored)
+}
+
+.cross_state_absorb_slots_cpp <- function(state, index, block_ids, scored) {
+  n_test <- length(state$test_ids)
+  if (n_test == 0L) {
+    return(state)
+  }
+  slots <- state$top_k
+  n_block <- length(index)
+  log_bf <- scored$log_bf
+  ranking_score <- if (is.null(scored$ranking_score)) log_bf else scored$ranking_score
+  previous_ids <- state$x_ids[state$slot_candidate]
+  dim(previous_ids) <- dim(state$slot_candidate)
+  id_strings <- cbind(
+    previous_ids,
+    matrix(block_ids, n_test, n_block, byrow = TRUE)
+  )
+  scores <- cbind(state$slot_score, ranking_score)
+  valid <- !is.na(scores) & !is.na(id_strings)
+  keep_n <- pmin(slots, rowSums(valid))
+  scores[!valid] <- NA_real_
+  selected <- .topk_indices_cpp(scores, id_strings, slots)$family_index
+  selected[keep_n < col(selected)] <- NA_integer_
+
+  valid_position <- !is.na(selected)
+  rows <- row(selected)
+  select_values <- function(previous, current, missing, template) {
+    out <- matrix(missing, n_test, slots, dimnames = dimnames(template))
+    from_previous <- valid_position & selected <= slots
+    from_current <- valid_position & selected > slots
+    out[from_previous] <- previous[cbind(
+      rows[from_previous], selected[from_previous]
+    )]
+    if (is.null(dim(current))) {
+      out[from_current] <- current[selected[from_current] - slots]
+    } else {
+      out[from_current] <- current[cbind(
+        rows[from_current], selected[from_current] - slots
+      )]
+    }
+    out
+  }
+  block_conflict <- if (is.null(scored$conflict)) {
+    matrix(NA_real_, n_test, n_block)
+  } else {
+    scored$conflict
+  }
+  block_conflict_effective <- if (is.null(scored$conflict_effective)) {
+    matrix(NA_integer_, n_test, n_block)
+  } else {
+    scored$conflict_effective
+  }
+  score_offset <- rep(state$score_offset, length.out = n_block)
+  state$slot_candidate <- select_values(
+    state$slot_candidate, index, NA_integer_, state$slot_candidate
+  )
+  state$slot_score <- select_values(
+    state$slot_score, sweep(ranking_score, 2L, score_offset, "+"),
+    NA_real_, state$slot_score
+  )
+  state$slot_log_bf <- select_values(
+    state$slot_log_bf, log_bf, NA_real_, state$slot_log_bf
+  )
+  state$slot_loglik <- select_values(
+    state$slot_loglik, scored$loglik, NA_real_, state$slot_loglik
+  )
+  state$slot_conflict <- select_values(
+    state$slot_conflict, block_conflict, NA_real_, state$slot_conflict
+  )
+  state$slot_effective <- select_values(
+    state$slot_effective, scored$effective, NA_integer_, state$slot_effective
+  )
+  state$slot_relationship_effective <- select_values(
+    state$slot_relationship_effective, scored$relationship_effective,
+    NA_integer_, state$slot_relationship_effective
+  )
+  state$slot_conflict_effective <- select_values(
+    state$slot_conflict_effective, block_conflict_effective,
+    NA_integer_, state$slot_conflict_effective
+  )
+  state$n_filled[] <- as.integer(keep_n)
+  state$n_valid <- state$n_valid + as.integer(rowSums(!is.na(log_bf)))
+  if (ncol(log_bf) > 0L) {
+    finite <- log_bf
+    finite[!is.finite(finite)] <- -Inf
+    block_max <- finite[cbind(
+      seq_len(n_test), max.col(finite, ties.method = "first")
+    )]
+    state$finite_max <- pmax(state$finite_max, block_max)
+  }
+  state
+}
+
+.cross_state_absorb_slots_r <- function(state, index, block_ids, scored) {
   n_test <- length(state$test_ids)
   slots <- state$top_k
   x_ids <- state$x_ids
@@ -478,7 +575,6 @@
   relationship_effective <- scored$relationship_effective
   conflict <- scored$conflict
   conflict_effective <- scored$conflict_effective
-
   slot_candidate <- state$slot_candidate
   slot_score <- state$slot_score
   slot_log_bf <- state$slot_log_bf
@@ -488,6 +584,7 @@
   slot_relationship_effective <- state$slot_relationship_effective
   slot_conflict_effective <- state$slot_conflict_effective
   n_filled <- state$n_filled
+
   for (row in seq_len(n_test)) {
     keep <- which(!is.na(slot_candidate[row, ]))
     scores <- c(slot_score[row, keep], ranking_score[row, ])
@@ -495,20 +592,13 @@
     order_index <- .rank_family_indices(scores, ids)
     keep_n <- min(slots, length(order_index))
     position <- order_index[seq_len(keep_n)]
-
     candidates <- c(slot_candidate[row, keep], index)
     candidate_index <- candidates[position]
     candidate_score <- c(
-      slot_score[row, keep],
-      ranking_score[row, ] + state$score_offset
+      slot_score[row, keep], ranking_score[row, ] + state$score_offset
     )[position]
     candidate_log_bf <- c(slot_log_bf[row, keep], log_bf[row, ])[position]
     candidate_loglik <- c(slot_loglik[row, keep], loglik[row, ])[position]
-    # A deferred first pass deliberately carries no block-wide conflict
-    # matrix. Keep the selected slots' conflict fields missing until
-    # `.cross_fill_slot_conflicts()` fills exactly the occupied
-    # cells after the original top-k has been fixed. The score and effective
-    # fields still come from this block.
     block_conflict <- if (is.null(conflict)) {
       rep(NA_real_, length(index))
     } else {
@@ -520,14 +610,13 @@
       conflict_effective[row, ]
     }
     candidate_conflict <- c(slot_conflict[row, keep], block_conflict)[position]
-    candidate_effective <-
-      c(slot_effective[row, keep], effective[row, ])[position]
-    candidate_rel_effective <-
-      c(slot_relationship_effective[row, keep], relationship_effective[row, ])[
-        position
-      ]
-    candidate_conflict_effective <-
-      c(slot_conflict_effective[row, keep], block_conflict_effective)[position]
+    candidate_effective <- c(slot_effective[row, keep], effective[row, ])[position]
+    candidate_rel_effective <- c(
+      slot_relationship_effective[row, keep], relationship_effective[row, ]
+    )[position]
+    candidate_conflict_effective <- c(
+      slot_conflict_effective[row, keep], block_conflict_effective
+    )[position]
 
     empty <- seq_len(slots)
     slot_candidate[row, empty] <- NA_integer_
@@ -546,12 +635,10 @@
       slot_loglik[row, filled] <- candidate_loglik
       slot_conflict[row, filled] <- candidate_conflict
       slot_effective[row, filled] <- candidate_effective
-      slot_relationship_effective[row, filled] <-
-        candidate_rel_effective
+      slot_relationship_effective[row, filled] <- candidate_rel_effective
       slot_conflict_effective[row, filled] <- candidate_conflict_effective
     }
     n_filled[[row]] <- keep_n
-
     summary <- .column_top_second(log_bf[row, ])
     state$n_valid[[row]] <- state$n_valid[[row]] + summary$n_valid
     finite <- log_bf[row, ]
@@ -560,6 +647,28 @@
       state$finite_max[[row]] <- max(state$finite_max[[row]], finite)
     }
   }
+
+  state$slot_candidate <- slot_candidate
+  state$slot_score <- slot_score
+  state$slot_log_bf <- slot_log_bf
+  state$slot_loglik <- slot_loglik
+  state$slot_conflict <- slot_conflict
+  state$slot_effective <- slot_effective
+  state$slot_relationship_effective <- slot_relationship_effective
+  state$slot_conflict_effective <- slot_conflict_effective
+  state$n_filled <- n_filled
+  state
+}
+
+# Absorb one block. The returned state replaces the previous one; only the
+# state object is copied, never a full X matrix. Ranking uses the raw
+# `log_bf` because `+ 0` does not change the order; the stored `slot_score`
+# applies the X prior odds (exactly `+0`) on the retained entries, and the
+# final `first` / `second` values apply it once at finish.
+.cross_state_absorb <- function(state, index, block_ids, scored) {
+  log_bf <- scored$log_bf
+  loglik <- scored$loglik
+  state <- .cross_state_absorb_slots(state, index, block_ids, scored)
 
   block_top <- .cross_top_two(
     log_bf,
@@ -665,15 +774,6 @@
     state$groups[[position]] <- group
   }
 
-  state$slot_candidate <- slot_candidate
-  state$slot_score <- slot_score
-  state$slot_log_bf <- slot_log_bf
-  state$slot_loglik <- slot_loglik
-  state$slot_conflict <- slot_conflict
-  state$slot_effective <- slot_effective
-  state$slot_relationship_effective <- slot_relationship_effective
-  state$slot_conflict_effective <- slot_conflict_effective
-  state$n_filled <- n_filled
   state
 }
 
