@@ -170,7 +170,7 @@
   grid$pair_key <- if (nrow(grid) == 0L) {
     character(0)
   } else {
-    mapply(.parent_pair_key, grid$sire_id, grid$dam_id, USE.NAMES = FALSE)
+    .parent_pair_keys(grid$sire_id, grid$dam_id)
   }
   recorded_row <- data.frame(
     sire_id = plan$recorded_sire_id,
@@ -357,20 +357,14 @@
 # Pair keys are built from the two id strings: the sorted ids are joined with
 # ":", and a missing id becomes "?". The encoding is not one-to-one, and no
 # arithmetic over the id sets can say which rows it merges:
-#   * an id may contain ":" (`A x B:C` and `A:B x C` both key to `A:B:C`), and
-#     the empty string and "?" both read as missing;
-#   * `.parent_pair_key()` sorts the two ids in the process locale, so two
-#     distinct ids that compare equal there (a precomposed and a decomposed
-#     form of the same letter under `en_US.UTF-8`, for example) keep their
-#     input order and key the two orientations differently;
-#   * `sort()` is documented as stable only for named vectors, and sorting a
-#     whole vector can reorder tied elements, so even `sort(x)` equal to both
-#     `x` and `sort(rev(x))` does not establish that each pair's two
-#     orientations key alike. A sorted nine-id set can pass such a check and
-#     still key one reversed pair apart.
+#   * an id may contain ":" (`A x B:C` and `A:B x C` both key to `A:B:C`);
+#     an empty string or NA reads as missing, while a literal "?" remains a
+#     distinct ID after encoding;
+#   * `.parent_pair_key()` sorts the two encoded IDs with radix ordering, so
+#     vectorized generation must preserve byte ordering and exact ties.
 # The counter therefore has one mechanism: key every row the builder would
-# materialise with the builder's own `.parent_pair_key()`, dedupe, and
-# count. Identity has one definition and the count has one route.
+# materialise with the builder's key definition, dedupe, and count. Identity
+# has one definition and the count has one route.
 #
 # Keys of concrete rows, with same-ID rows dropped the way the typed grid
 # drops them.
@@ -379,10 +373,7 @@
   if (!any(keep)) {
     return(character(0))
   }
-  mapply(
-    .parent_pair_key, sire_id[keep], dam_id[keep],
-    USE.NAMES = FALSE
-  )
+  .parent_pair_keys(sire_id[keep], dam_id[keep])
 }
 
 # Pair-key work while counting. The guard only needs to know whether a
@@ -1140,16 +1131,32 @@
   invisible(TRUE)
 }
 
-.parent_pair_key <- function(sire_id, dam_id) {
-  encode <- function(id) {
-    if (!.has_id(id)) {
-      return("?")
-    }
-    id <- gsub("%", "%25", as.character(id), fixed = TRUE)
-    utils::URLencode(id, reserved = TRUE)
+.parent_id_key <- function(id) {
+  if (!.has_id(id)) {
+    return("?")
   }
-  pair <- c(encode(sire_id), encode(dam_id))
+  id <- gsub("%", "%25", as.character(id), fixed = TRUE)
+  utils::URLencode(id, reserved = TRUE)
+}
+
+.parent_pair_key <- function(sire_id, dam_id) {
+  pair <- c(.parent_id_key(sire_id), .parent_id_key(dam_id))
   paste(sort(pair, method = "radix"), collapse = ":")
+}
+
+# Vector form of repeated `.parent_pair_key()` calls. Comparing positions in
+# the radix-sorted encoding table preserves scalar ordering without using the
+# process locale, and each distinct ID is encoded only once per call.
+.parent_pair_keys <- function(sire_id, dam_id) {
+  ids <- unique(c(sire_id, dam_id))
+  encoded <- vapply(ids, .parent_id_key, character(1), USE.NAMES = FALSE)
+  rank <- match(encoded, sort(encoded, method = "radix"))
+  sire <- match(sire_id, ids)
+  dam <- match(dam_id, ids)
+  swap <- rank[dam] < rank[sire]
+  first <- ifelse(swap, encoded[dam], encoded[sire])
+  second <- ifelse(swap, encoded[sire], encoded[dam])
+  paste(first, second, sep = ":")
 }
 
 # 0P+kO provisional parent search (design Section 6.2): families without
@@ -1364,10 +1371,7 @@
       stringsAsFactors = FALSE
     )
   )
-  grid$pair_key <- mapply(
-    .parent_pair_key, grid$sire_id, grid$dam_id,
-    USE.NAMES = FALSE
-  )
+  grid$pair_key <- .parent_pair_keys(grid$sire_id, grid$dam_id)
   sire_genotypes <- lapply(grid$sire_id, function(parent_id) {
     if (.has_id(parent_id)) sire_pool[[parent_id]] else NULL
   })

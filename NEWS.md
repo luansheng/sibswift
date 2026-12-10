@@ -1,5 +1,12 @@
 # Changes in version 0.9.1.9000
 
+## Performance
+
+* Reference parent-candidate grids now encode each distinct parent ID once per
+  vectorized key operation instead of twice per candidate row. Candidate table
+  contents, key ordering, duplicate handling and reference-check decisions are
+  unchanged.
+
 ## Bug fixes
 
 * Parallel workers now receive the caller's `options(matprod)` and
