@@ -41,3 +41,5 @@
 ^tests/testthat/testthat-problems\.rds$
 
 ^cran-comments\.md$
+^\.zenodo\.json$
+^CITATION\.cff$
