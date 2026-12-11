@@ -199,8 +199,8 @@ rounding.</p>
 <span>  elapsed_seconds <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">time_cpp</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span>, <span class="va">time_r</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;   backend elapsed_seconds</span></span>
-<span><span class="co">#&gt; 1     cpp           0.074</span></span>
-<span><span class="co">#&gt; 2       R           0.214</span></span>
+<span><span class="co">#&gt; 1     cpp           0.090</span></span>
+<span><span class="co">#&gt; 2       R           0.287</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span></span>
 <span>  <span class="va">fit_cpp</span><span class="op">$</span><span class="va">assignment</span><span class="op">[</span>, <span class="va">decision_cols</span><span class="op">]</span>,</span>
@@ -426,7 +426,7 @@ including macOS and Windows:</p>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Assignment finished: 16 assigned, 3 not assigned (REJECT)</span></span>
 <span></span>
 <span><span class="va">time_psock</span><span class="op">[[</span><span class="st">"elapsed"</span><span class="op">]</span><span class="op">]</span></span>
-<span><span class="co">#&gt; [1] 0.589</span></span>
+<span><span class="co">#&gt; [1] 0.682</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span></span>
 <span>  <span class="va">fit_serial</span><span class="op">$</span><span class="va">assignment</span><span class="op">[</span>, <span class="va">decision_cols</span><span class="op">]</span>,</span>
@@ -550,7 +550,7 @@ from the reference tables, and compares the two storage settings.</p>
 <span><span class="va">catalog_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">roles</span>, <span class="va">catalog_file</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span><span class="va">catalog_file</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpxSLX9F/file22203e78bfeb.csv</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpxOMWDf/file21434a99262.csv</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Read 8 candidate parents</span></span>
 <span></span>
 <span><span class="va">error_fit_catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/estimate_marker_error.html">estimate_marker_error</a></span><span class="op">(</span></span>

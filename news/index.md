@@ -2,7 +2,67 @@
 
 ## Changes in version 0.9.1.9000
 
+### Performance
+
+- Reference parent-candidate grids now encode each distinct parent ID
+  once per vectorized key operation instead of twice per candidate row.
+  Candidate table contents, key ordering, duplicate handling and
+  reference-check decisions are unchanged.
+
+- Parent equivalence grouping now uses fixed-size numeric fingerprints,
+  exact comparisons within each fingerprint bucket, and union-find
+  connected components instead of comparing every family pair. This
+  avoids retaining marker-length hexadecimal genotype keys.
+  Non-transitive links, `EQ` identifiers, signed zero, and `NA`/`NaN`
+  handling are unchanged.
+
+- Reference-sibling leave-one-out scoring now uses array-indexed
+  subtraction and hoisted marker invariants. State normalization,
+  predictive probabilities, and floating-point accumulation order are
+  unchanged.
+
+- Parent-candidate scoring and zero-parent searches now reuse per-parent
+  genotype encodings. The native usage-mask kernel reads those encodings
+  directly instead of allocating one R index vector per candidate pair;
+  per-block scoring keeps its bounded index construction, and the
+  explicit pure-R backend retains the scalar reference. Scores and
+  candidate order are unchanged.
+
+- Bounded cross-candidate state absorption now uses the native top-k
+  kernel with per-test integer family-ID ranks instead of sorting each
+  test individual in R or constructing string-ID matrices. Offsets are
+  applied only to selected scores, deferred conflicts do not allocate
+  all-missing block matrices, and finite row maxima use a native scan.
+  Alternative payloads reuse the same slot mapping. Candidate order,
+  tie-breaking, missing-value handling and assignment results are
+  unchanged; the explicit pure-R backend retains its scalar reference
+  implementation.
+
+- Screened cross calibration now evaluates relationship alternatives
+  only for tests that actually retain each candidate in the top-k slots,
+  rather than scoring the full test cohort for every candidate. Retained
+  values, empty slots, candidate order and assignment decisions are
+  unchanged.
+
+- CSO/SPC pairwise relationship checks and cluster leave-one-out scores
+  now share the existing lazy per-marker static tables within each
+  cluster-check stage. Previously, every pair rebuilt the same
+  genotype-emission tables. Missing-marker handling, floating-point
+  results and assignment decisions are unchanged.
+
+- The lazy sibling static cache now retains only the reused log tables.
+  Four construction-time objects are recomputed only on the
+  parent-observation or dam paths that still consume them.
+  Parent-state-only paths recompute just the prior and emission, not
+  unused background or offspring probability objects. A fully populated
+  55,000-marker cache uses 33.7% less object memory, with unchanged
+  numerical results.
+
 ### Bug fixes
+
+- Parent-equivalence fingerprint buckets now add links only for exact
+  genotype matches. Parent-ID links are already connected separately, so
+  ID-then-genotype chains are preserved even when fingerprints collide.
 
 - Parallel workers now receive the caller’s `options(matprod)` and
   `options(sibswift.candidate_batch)` on every dispatch, including when
