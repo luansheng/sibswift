@@ -1948,3 +1948,66 @@ extern "C" SEXP candidate_reduce_batch_cpp(SEXP contribution_sexp,
   return out;
   });
 }
+
+extern "C" SEXP parent_pair_usage_cpp(SEXP sire_codes_sexp,
+                                             SEXP dam_codes_sexp,
+                                             SEXP n_marker_sexp,
+                                             SEXP include_missing_sexp) {
+  return call_boundary([&]() -> SEXP {
+    if (TYPEOF(sire_codes_sexp) != VECSXP ||
+        TYPEOF(dam_codes_sexp) != VECSXP ||
+        TYPEOF(n_marker_sexp) != INTSXP ||
+        XLENGTH(n_marker_sexp) != 1 ||
+        INTEGER(n_marker_sexp)[0] == NA_INTEGER ||
+        INTEGER(n_marker_sexp)[0] < 0 ||
+        TYPEOF(include_missing_sexp) != LGLSXP ||
+        XLENGTH(include_missing_sexp) != 1 ||
+        LOGICAL(include_missing_sexp)[0] == NA_LOGICAL) {
+      error("Invalid inputs for parent_pair_usage_cpp.");
+    }
+    const R_xlen_t n_candidate = XLENGTH(sire_codes_sexp);
+    if (XLENGTH(dam_codes_sexp) != n_candidate) {
+      error("Parent code lists must have the same number of candidates.");
+    }
+    const R_xlen_t n_marker = INTEGER(n_marker_sexp)[0];
+    const bool include_missing = LOGICAL(include_missing_sexp)[0] != 0;
+
+    SEXP usage = PROTECT(Rf_allocMatrix(LGLSXP,
+                                        static_cast<int>(n_marker), 16));
+    int *usage_ptr = LOGICAL(usage);
+    if (n_marker > 0) {
+      std::memset(usage_ptr, 0,
+                  static_cast<size_t>(n_marker) * 16 * sizeof(int));
+    }
+
+    for (R_xlen_t candidate = 0; candidate < n_candidate; ++candidate) {
+      if (candidate % 1024 == 0) R_CheckUserInterrupt();
+      SEXP sire = VECTOR_ELT(sire_codes_sexp, candidate);
+      SEXP dam = VECTOR_ELT(dam_codes_sexp, candidate);
+      if (TYPEOF(sire) != INTSXP || TYPEOF(dam) != INTSXP ||
+          XLENGTH(sire) != n_marker || XLENGTH(dam) != n_marker) {
+        error("Parent codes must be integer vectors with one entry per marker.");
+      }
+      const int *sire_code = INTEGER(sire);
+      const int *dam_code = INTEGER(dam);
+      for (R_xlen_t marker = 0; marker < n_marker; ++marker) {
+        const int sire_value = sire_code[marker];
+        const int dam_value = dam_code[marker];
+        if (sire_value < 1 || sire_value > 4 ||
+            dam_value < 1 || dam_value > 4) {
+          error("Parent observation codes must fall in 1..4.");
+        }
+        const R_xlen_t parent_index = sire_value + 4 * (dam_value - 1) - 1;
+        usage_ptr[marker + parent_index * n_marker] = 1;
+      }
+    }
+    if (include_missing) {
+      for (R_xlen_t marker = 0; marker < n_marker; ++marker) {
+        usage_ptr[marker + 15 * n_marker] = 1;
+      }
+    }
+
+    UNPROTECT(1);
+    return usage;
+  });
+}

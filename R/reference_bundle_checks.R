@@ -333,11 +333,27 @@
     max_parent_pairs = control$max_parent_pairs,
     completion_search = completion_search
   )
-  parent_index_usage <- .parent_pair_usage(
+  # Each candidate's index depends only on the two parents' genotype vectors:
+  # encode once per individual, then reuse those encodings for the usage mask
+  # and for each candidate at the point of scoring. The combination expression
+  # is word for word the one used when `.candidate_from_cache()` is called on
+  # its own. The combined result is used only by the current candidate and
+  # discarded afterwards; the list keeps references to each individual's
+  # encoding, so what stays resident is O(parents × markers), independent of
+  # the number of candidate rows.
+  sire_codes <- .parent_candidate_codes(
+    candidates$table$sire_id, sire_pool, ncol(genotype)
+  )
+  dam_codes <- .parent_candidate_codes(
+    candidates$table$dam_id, dam_pool, ncol(genotype)
+  )
+  parent_index_usage <- .parent_pair_usage( # nolint: object_usage_linter. # Optional codes validated by the callee.
     candidates$sire_genotypes,
     candidates$dam_genotypes,
     ncol(genotype),
-    include_missing = TRUE
+    include_missing = TRUE,
+    sire_codes = sire_codes,
+    dam_codes = dam_codes
   )
   cache <- .bundle_candidate_cache(
     genotype = genotype,
@@ -351,20 +367,7 @@
   state_background <- vapply(seq_len(nrow(spec$state)), function(state_index) {
     sum(spec$weighted_background[!spec$state[state_index, ]])
   }, numeric(1))
-  # Each candidate's index depends only on the two parents' genotype vectors:
-  # encode once per individual, then combine per candidate. The combination
-  # expression here is word for word the one used when
-  # `.candidate_from_cache()` is called on its own. The combined result is
-  # used only by the current candidate and discarded afterwards; the list
-  # keeps references to each individual's encoding, so what stays resident is
-  # O(parents × markers), independent of the number of candidate rows.
   n_marker <- dim(cache$contribution)[[1L]]
-  sire_codes <- .parent_candidate_codes(
-    candidates$table$sire_id, sire_pool, n_marker
-  )
-  dam_codes <- .parent_candidate_codes(
-    candidates$table$dam_id, dam_pool, n_marker
-  )
   # Unscreened candidates go in the last row and join the final block together
   # with its candidate-table row.
   n_recorded <- nrow(candidates$table)

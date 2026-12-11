@@ -1256,10 +1256,18 @@
     return(.zero_p_pair_row(family_id, "INSUFFICIENT_INFORMATION"))
   }
   grid <- .zero_p_candidate_grid(sire_pool, dam_pool, max_parent_pairs)
-  parent_index_usage <- .parent_pair_usage(
+  sire_codes <- .parent_candidate_codes(
+    grid$table$sire_id, sire_pool, ncol(genotype)
+  )
+  dam_codes <- .parent_candidate_codes(
+    grid$table$dam_id, dam_pool, ncol(genotype)
+  )
+  parent_index_usage <- .parent_pair_usage( # nolint: object_usage_linter. # Optional codes validated by the callee.
     grid$sire_genotypes,
     grid$dam_genotypes,
-    ncol(genotype)
+    ncol(genotype),
+    sire_codes = sire_codes,
+    dam_codes = dam_codes
   )
   cache <- .bundle_candidate_cache(
     genotype = genotype,
@@ -1289,11 +1297,7 @@
   scores <- numeric(nrow(grid$table))
   for (segment in segments) {
     parent_indices <- lapply(segment, function(index) {
-      .parent_index_pair(
-        grid$sire_genotypes[[index]],
-        grid$dam_genotypes[[index]],
-        n_marker
-      )
+      sire_codes[[index]] + 4L * (dam_codes[[index]] - 1L)
     })
     reduced <- .cand_reduce_batch(
       contribution = cache$contribution,

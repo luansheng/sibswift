@@ -19,6 +19,7 @@ extern SEXP candidate_ld_meta_cpp(void);
 extern SEXP sibswift_compile_fp_safe_cpp(void);
 extern SEXP candidate_reduce_cpp(SEXP, SEXP, SEXP, SEXP);
 extern SEXP candidate_reduce_batch_cpp(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP parent_pair_usage_cpp(SEXP, SEXP, SEXP, SEXP);
 extern SEXP h3_primitive_cpp(SEXP, SEXP);
 extern SEXP h3_compile_fp_safe_cpp(void);
 extern SEXP h3_family_model_cpp(SEXP);
@@ -47,6 +48,7 @@ static const R_CallMethodDef CallEntries[] = {
   {"sibswift_compile_fp_safe_cpp", (DL_FUNC) &sibswift_compile_fp_safe_cpp, 0},
   {"candidate_reduce_cpp", (DL_FUNC) &candidate_reduce_cpp, 4},
   {"candidate_reduce_batch_cpp", (DL_FUNC) &candidate_reduce_batch_cpp, 5},
+  {"parent_pair_usage_cpp", (DL_FUNC) &parent_pair_usage_cpp, 4},
   {"h3_primitive_cpp", (DL_FUNC) &h3_primitive_cpp, 2},
   {"h3_compile_fp_safe_cpp", (DL_FUNC) &h3_compile_fp_safe_cpp, 0},
   {"h3_family_model_cpp", (DL_FUNC) &h3_family_model_cpp, 1},

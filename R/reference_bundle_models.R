@@ -319,22 +319,65 @@
   precompute
 }
 
-.parent_pair_usage <- function(sire_genotypes, dam_genotypes, n_marker,
-                                    include_missing = FALSE) {
+.parent_pair_usage_r <- function(sire_genotypes, dam_genotypes, n_marker,
+                                      include_missing = FALSE,
+                                      sire_codes = NULL, dam_codes = NULL) {
   usage <- matrix(FALSE, nrow = n_marker, ncol = 16L)
+  markers <- seq_len(n_marker)
   for (index in seq_along(sire_genotypes)) {
-    parent_index <- .parent_index_pair(
-      sire_genotypes[[index]],
-      dam_genotypes[[index]],
-      n_marker
-    )
-    usage[cbind(seq_len(n_marker), parent_index)] <- TRUE
+    parent_index <- if (is.null(sire_codes)) {
+      .parent_index_pair(
+        sire_genotypes[[index]],
+        dam_genotypes[[index]],
+        n_marker
+      )
+    } else {
+      sire_codes[[index]] + 4L * (dam_codes[[index]] - 1L)
+    }
+    usage[cbind(markers, parent_index)] <- TRUE
   }
   if (include_missing) {
     missing_index <- .parent_index_pair(NULL, NULL, n_marker)
-    usage[cbind(seq_len(n_marker), missing_index)] <- TRUE
+    usage[cbind(markers, missing_index)] <- TRUE
   }
   usage
+}
+
+.parent_pair_usage <- function(sire_genotypes, dam_genotypes, n_marker,
+                                    include_missing = FALSE,
+                                    sire_codes = NULL, dam_codes = NULL) {
+  stopifnot(is.null(sire_codes) == is.null(dam_codes))
+  if (!is.null(sire_codes)) {
+    stopifnot(
+      length(sire_codes) == length(sire_genotypes),
+      length(dam_codes) == length(dam_genotypes)
+    )
+  }
+  if (is.null(sire_codes) || is.null(.cand_kernel_admit())) {
+    return(.parent_pair_usage_r(
+      sire_genotypes = sire_genotypes,
+      dam_genotypes = dam_genotypes,
+      n_marker = n_marker,
+      include_missing = include_missing,
+      sire_codes = sire_codes,
+      dam_codes = dam_codes
+    ))
+  }
+  if (!is.loaded("parent_pair_usage_cpp", PACKAGE = .pkg_name())) {
+    .native_cpp_abort(
+      "candidate scoring", "parent_pair_usage_cpp",
+      reason = "the `parent_pair_usage_cpp` symbol is not loaded",
+      pure_r = "`options(sibswift.candidate_kernel = \"R\")`"
+    )
+  }
+  .Call(
+    "parent_pair_usage_cpp",
+    sire_codes,
+    dam_codes,
+    as.integer(n_marker),
+    include_missing,
+    PACKAGE = .pkg_name()
+  )
 }
 
 # Wrap one batch's family-independent precomputation as a closure that is

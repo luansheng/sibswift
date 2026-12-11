@@ -7,6 +7,13 @@
   contents, key ordering, duplicate handling and reference-check decisions are
   unchanged.
 
+* Parent-candidate scoring and zero-parent searches now reuse per-parent
+  genotype encodings. The native usage-mask kernel reads those encodings
+  directly instead of allocating one R index vector per candidate pair;
+  per-block scoring keeps its bounded index construction, and the explicit
+  pure-R backend retains the scalar reference. Scores and candidate order are
+  unchanged.
+
 * Bounded cross-candidate state absorption now uses the native top-k kernel
   with per-test family-ID matrices instead of sorting each test individual in
   R. Alternative payloads reuse the same slot mapping. Candidate order,
