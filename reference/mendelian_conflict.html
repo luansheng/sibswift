@@ -11,7 +11,7 @@ with the expected offspring genotypes given the parental cross."><meta property=
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.1.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -96,7 +96,7 @@ Mendelian conflict rates in <code>[0, 1]</code>. Attribute
 <span class="r-in"><span><span class="va">tmp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">parents</span>, <span class="va">tmp</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">parents</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_parents.html">read_parents</a></span><span class="op">(</span><span class="va">tmp</span>, genotype_matrix <span class="op">=</span> <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading parents file: <span style="color: #0000BB;">/tmp/RtmpdNWKt2/file1bfd777dbccd.csv</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading parents file: <span style="color: #0000BB;">/tmp/RtmpA4tNuV/file1bf842cbe591.csv</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Read 3 candidate families</span>
 <span class="r-in"><span><span class="va">cm</span> <span class="op">&lt;-</span> <span class="fu">mendelian_conflict</span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span>, <span class="va">parents</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">tmp</span><span class="op">)</span></span></span>

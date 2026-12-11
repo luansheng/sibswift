@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.1.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -137,7 +137,7 @@ candidate catalog.</p>
 <span><span class="va">catalog_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">roles</span>, <span class="va">catalog_file</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span><span class="va">catalog_file</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpJYmRrd/file20b94e212ab5.csv</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/Rtmp8zP3Kc/file20b578758aa7.csv</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Read 6 candidate parents</span></span>
 <span><span class="va">catalog</span></span>
 <span><span class="co">#&gt;   parent_id role</span></span>
@@ -505,7 +505,7 @@ the sires had never been genotyped:</p>
 <span><span class="va">dam_roles</span> <span class="op">&lt;-</span> <span class="va">roles</span><span class="op">[</span><span class="va">roles</span><span class="op">$</span><span class="va">role</span> <span class="op">==</span> <span class="st">"DAM"</span>, , drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">dam_roles</span>, <span class="va">dam_file</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">dam_catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span><span class="va">dam_file</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpJYmRrd/file20b923317815.csv</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/Rtmp8zP3Kc/file20b55c2757b2.csv</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Read 3 candidate parents</span></span>
 <span></span>
 <span><span class="va">reference_ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">true_parents</span><span class="op">$</span><span class="va">sire_id</span>, <span class="va">sim</span><span class="op">$</span><span class="va">true_parents</span><span class="op">$</span><span class="va">dam_id</span><span class="op">)</span></span>
@@ -762,7 +762,7 @@ production accuracy study.</p>
 <span><span class="co">#&gt; [1] stats     graphics  grDevices utils     datasets  methods   base     </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; other attached packages:</span></span>
-<span><span class="co">#&gt; [1] sibswift_0.9.1.9000</span></span>
+<span><span class="co">#&gt; [1] sibswift_1.0.0</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; loaded via a namespace (and not attached):</span></span>
 <span><span class="co">#&gt;  [1] cli_3.6.6           knitr_1.52          rlang_1.3.0        </span></span>

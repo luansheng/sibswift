@@ -1,6 +1,17 @@
 # Changelog
 
-## Changes in version 0.9.1.9000
+## Changes in version 1.0.0
+
+sibswift 1.0.0 is the first stable major release of the established
+registered- family assignment, candidate parent-pair discovery, and
+offspring-only reconstruction workflows.
+
+This release reduces redundant computation and memory use in reference
+checks, parent-pair discovery, and sibling reconstruction. Public
+interfaces and assignment rules are unchanged. The gains are
+workload-dependent: the largest improvements occur with many families,
+retained cross candidates, or dense marker panels; they are not a
+uniform speedup of every complete workflow.
 
 ### Performance
 

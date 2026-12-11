@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.1.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -33,9 +33,11 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="0.9.1.9000" id="changes-in-version-0919000">Changes in version 0.9.1.9000<a class="anchor" aria-label="anchor" href="#changes-in-version-0919000"></a></h2>
+<h2 class="pkg-version" data-toc-text="1.0.0" id="changes-in-version-100">Changes in version 1.0.0<a class="anchor" aria-label="anchor" href="#changes-in-version-100"></a></h2>
+<p>sibswift 1.0.0 is the first stable major release of the established registered- family assignment, candidate parent-pair discovery, and offspring-only reconstruction workflows.</p>
+<p>This release reduces redundant computation and memory use in reference checks, parent-pair discovery, and sibling reconstruction. Public interfaces and assignment rules are unchanged. The gains are workload-dependent: the largest improvements occur with many families, retained cross candidates, or dense marker panels; they are not a uniform speedup of every complete workflow.</p>
 <div class="section level3">
-<h3 id="performance-0-9-1-9000">Performance<a class="anchor" aria-label="anchor" href="#performance-0-9-1-9000"></a></h3>
+<h3 id="performance-1-0-0">Performance<a class="anchor" aria-label="anchor" href="#performance-1-0-0"></a></h3>
 <ul><li><p>Reference parent-candidate grids now encode each distinct parent ID once per vectorized key operation instead of twice per candidate row. Candidate table contents, key ordering, duplicate handling and reference-check decisions are unchanged.</p></li>
 <li><p>Parent equivalence grouping now uses fixed-size numeric fingerprints, exact comparisons within each fingerprint bucket, and union-find connected components instead of comparing every family pair. This avoids retaining marker-length hexadecimal genotype keys. Non-transitive links, <code>EQ</code> identifiers, signed zero, and <code>NA</code>/<code>NaN</code> handling are unchanged.</p></li>
 <li><p>Reference-sibling leave-one-out scoring now uses array-indexed subtraction and hoisted marker invariants. State normalization, predictive probabilities, and floating-point accumulation order are unchanged.</p></li>
@@ -46,7 +48,7 @@
 <li><p>The lazy sibling static cache now retains only the reused log tables. Four construction-time objects are recomputed only on the parent-observation or dam paths that still consume them. Parent-state-only paths recompute just the prior and emission, not unused background or offspring probability objects. A fully populated 55,000-marker cache uses 33.7% less object memory, with unchanged numerical results.</p></li>
 </ul></div>
 <div class="section level3">
-<h3 id="bug-fixes-0-9-1-9000">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-9-1-9000"></a></h3>
+<h3 id="bug-fixes-1-0-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-0-0"></a></h3>
 <ul><li><p>Parent-equivalence fingerprint buckets now add links only for exact genotype matches. Parent-ID links are already connected separately, so ID-then-genotype chains are preserved even when fingerprints collide.</p></li>
 <li><p>Parallel workers now receive the caller’s <code>options(matprod)</code> and <code>options(sibswift.candidate_batch)</code> on every dispatch, including when a PSOCK cluster is reused. Previously, PSOCK workers used their own defaults, which could produce last-bit differences in reference-check results compared with serial execution when the caller selected internal matrix products. Backend selection, default settings and assignment rules are unchanged.</p></li>
 </ul></div>

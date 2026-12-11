@@ -4,7 +4,8 @@
 
 [![License:
 GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://www.r-project.org/Licenses/GPL-3)
-[![Version](https://img.shields.io/badge/version-0.9.1-blue.svg)](https://github.com/luansheng/sibswift)
+[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/luansheng/sibswift/releases/tag/v1.0.0)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24823960.svg)](https://doi.org/10.5281/zenodo.24823960)
 [![Docs](https://img.shields.io/badge/docs-online-brightgreen.svg)](https://luansheng.github.io/sibswift/)
 
 ## Overview
@@ -119,12 +120,14 @@ source](https://github.com/luansheng/sibswift/blob/main/vignettes/performance-an
 
 ## Installation
 
-Install the development version of sibswift from GitHub.
+Install sibswift 1.0.0 from the GitHub release, or use the unqualified
+GitHub reference for the latest source version.
 
 ``` r
 
 # install.packages("pak")  # once
-pak::pak("luansheng/sibswift")
+pak::pak("luansheng/sibswift@v1.0.0")
+# pak::pak("luansheng/sibswift")  # latest source version
 ```
 
 A source installation requires R \>= 4.1, a C++ compiler, GNU make, and
@@ -347,12 +350,13 @@ for the public API and output definitions.
 If you use sibswift in published work, cite the package:
 
 Luan, S. (2026). *sibswift: Fast sibship reconstruction and parentage
-assignment from SNP data* (R package version 0.9.1).
+assignment from SNP data* (R package version 1.0.0).
 <https://github.com/luansheng/sibswift>
 
-Archived release 0.9.0 is preserved on Zenodo at
-<https://doi.org/10.5281/zenodo.24964652>. `citation("sibswift")`
-returns the citation for the installed version.
+Archived releases are preserved on Zenodo under the concept DOI
+<https://doi.org/10.5281/zenodo.24823960>, which resolves to the latest
+version. See `CITATION.cff` for the version-specific DOI.
+`citation("sibswift")` returns the citation for the installed version.
 
 ## Support and License
 
