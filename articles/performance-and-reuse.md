@@ -143,8 +143,8 @@ data.frame(
   elapsed_seconds = c(time_cpp[["elapsed"]], time_r[["elapsed"]])
 )
 #>   backend elapsed_seconds
-#> 1     cpp           0.090
-#> 2       R           0.287
+#> 1     cpp           0.091
+#> 2       R           0.288
 
 identical(
   fit_cpp$assignment[, decision_cols],
@@ -356,7 +356,7 @@ time_psock <- system.time(
 #> ✔ Assignment finished: 16 assigned, 3 not assigned (REJECT)
 
 time_psock[["elapsed"]]
-#> [1] 0.682
+#> [1] 0.684
 
 identical(
   fit_serial$assignment[, decision_cols],
@@ -488,7 +488,7 @@ roles <- data.frame(
 catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmpxOMWDf/file21434a99262.csv
+#> ℹ Reading candidate parents file: /tmp/Rtmpr6gNHT/file213a3752ea15.csv
 #> ✔ Read 8 candidate parents
 
 error_fit_catalog <- estimate_marker_error(
