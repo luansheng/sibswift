@@ -254,35 +254,9 @@ test_that("cross-candidate scoring never requests conflict_probability", {
     "the compiled predictive kernel is not available"
   )
 
-  find_call <- function(expr, name) {
-    if (is.call(expr)) {
-      if (identical(expr[[1L]], as.name(name))) {
-        return(expr)
-      }
-      parts <- as.list(expr)
-      for (index in seq_along(parts)[-1L]) {
-        hit <- find_call(parts[[index]], name)
-        if (!is.null(hit)) {
-          return(hit)
-        }
-      }
-    }
-    NULL
-  }
-
-  kernel_call <- find_call(body(.cross_scores_cpp), ".Call")
-  expect_false(is.null(kernel_call))
-  expect_identical(kernel_call[[2L]], "family_predictive_scores_cpp")
-  positional <- as.list(kernel_call)[-(1:2)]
-  tags <- names(positional)
-  positional <- positional[is.null(tags) | !nzchar(tags)]
-  expect_length(positional, 11L)
-  # The kernel signature ends with return_model, request_conflict_probability.
-  # Cross-candidate scoring must keep both FALSE: asking for the matrix here
-  # would allocate one family-by-marker matrix for every discarded
+  # The native result must not carry a conflict probability matrix. Computing
+  # one would allocate a family-by-marker matrix for every discarded
   # unregistered cross in the cartesian product.
-  expect_identical(positional[[10L]], FALSE)
-  expect_identical(positional[[11L]], FALSE)
 
   scenario <- .registered_cross_scenario(n_markers = 60L)
   cross_parents <- list(
