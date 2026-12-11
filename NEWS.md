@@ -2,10 +2,9 @@
 
 ## Performance
 
-* CSO/SPC pairwise relationship checks and cluster leave-one-out scores now
-  share the existing lazy per-marker static tables within each cluster-check
-  stage. Previously, every pair rebuilt the same genotype-emission tables.
-  Missing-marker handling, floating-point results and assignment decisions are
+* Reference parent-candidate grids now encode each distinct parent ID once per
+  vectorized key operation instead of twice per candidate row. Candidate table
+  contents, key ordering, duplicate handling and reference-check decisions are
   unchanged.
 
 * Bounded cross-candidate state absorption now uses the native top-k kernel
@@ -13,6 +12,12 @@
   R. Alternative payloads reuse the same slot mapping. Candidate order,
   tie-breaking, missing-value handling and assignment results are unchanged;
   the explicit pure-R backend retains its scalar reference implementation.
+
+* CSO/SPC pairwise relationship checks and cluster leave-one-out scores now
+  share the existing lazy per-marker static tables within each cluster-check
+  stage. Previously, every pair rebuilt the same genotype-emission tables.
+  Missing-marker handling, floating-point results and assignment decisions are
+  unchanged.
 
 ## Bug fixes
 

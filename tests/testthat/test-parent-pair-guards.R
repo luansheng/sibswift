@@ -52,6 +52,18 @@ if (nzchar(Sys.getenv("R_COVR"))) {
   )
 }
 
+.legacy_parent_pair_key <- function(sire_id, dam_id) {
+  encode <- function(id) {
+    if (!.has_id(id)) {
+      return("?")
+    }
+    id <- gsub("%", "%25", as.character(id), fixed = TRUE)
+    utils::URLencode(id, reserved = TRUE)
+  }
+  pair <- c(encode(sire_id), encode(dam_id))
+  paste(sort(pair, method = "radix"), collapse = ":")
+}
+
 # The role table every catalog in this file shares: the sire records first,
 # then the dam records. Keeping the construction here means the grid tests
 # cannot drift in column order or role spelling.
@@ -1364,6 +1376,151 @@ test_that("pair keys keep distinct parent rows separate", {
   pools <- .parent_search_pools(entries)
   check_keys("missing_and_literal_ids", entries$G1, pools$sire, pools$dam,
              TRUE, 2, 0)
+})
+
+test_that("vectorized pair keys reproduce the legacy scalar keys exactly", {
+  ids <- c(
+    "A", "B:C", "A:B", "A%3AB", "%", "?", "", "A B", "A/B",
+    "a", NA_character_, "\u00e9", "e\u0301"
+  )
+  pairs <- expand.grid(
+    sire = ids, dam = ids, stringsAsFactors = FALSE
+  )
+  expected <- mapply(
+    .legacy_parent_pair_key, pairs$sire, pairs$dam, USE.NAMES = FALSE
+  )
+  expect_identical(.parent_pair_keys(pairs$sire, pairs$dam), expected)
+
+  keep <- is.na(pairs$sire) | is.na(pairs$dam) | pairs$sire != pairs$dam
+  expect_identical(.row_keys(pairs$sire, pairs$dam), expected[keep])
+  expect_identical(.parent_pair_keys(character(), character()), character())
+  expect_identical(.row_keys(rep("A", 3L), rep("A", 3L)), character())
+})
+
+test_that("vectorized pair keys encode each distinct ID once per call", {
+  pairs <- expand.grid(
+    sire = c("A", "A", "B", NA, "?"),
+    dam = c("B", "A", "", NA, "?"),
+    stringsAsFactors = FALSE
+  )
+  calls <- 0L
+  real_encode <- .parent_id_key
+  testthat::with_mocked_bindings(
+    .parent_pair_keys(pairs$sire, pairs$dam),
+    .parent_id_key = function(id) {
+      calls <<- calls + 1L
+      real_encode(id)
+    },
+    .package = test_pkg_name()
+  )
+  expect_identical(calls, length(unique(c(pairs$sire, pairs$dam))))
+})
+
+test_that("vectorized candidate keys preserve complete candidate tables", {
+  scalar_build <- function(plan) {
+    pieces <- lapply(plan$sources, function(source) {
+      piece <- .typed_pair_grid(source$sire_ids, source$dam_ids)
+      piece$completion <- rep(identical(source$kind, "completion"), nrow(piece))
+      piece
+    })
+    grid <- do.call(rbind, pieces)
+    grid$pair_key <- if (nrow(grid) == 0L) {
+      character(0)
+    } else {
+      mapply(.legacy_parent_pair_key, grid$sire_id, grid$dam_id, USE.NAMES = FALSE)
+    }
+    recorded_row <- data.frame(
+      sire_id = plan$recorded_sire_id,
+      dam_id = plan$recorded_dam_id,
+      completion = FALSE,
+      pair_key = plan$recorded_key,
+      stringsAsFactors = FALSE
+    )
+    grid <- rbind(
+      recorded_row,
+      grid[grid$pair_key != plan$recorded_key, , drop = FALSE]
+    )
+    grid[!duplicated(grid$pair_key), , drop = FALSE]
+  }
+
+  genotype <- .guard_genotype(c("A", "A:B", "B:C", "C", "?", "T1"))
+  entries <- .normalize_parents(data.frame(
+    family_id = c("F1", "F2", "F3", "F4", "F5"),
+    sire_id = c("A", "A:B", NA, "A", NA),
+    dam_id = c("B:C", "C", "?", NA, "B:C"),
+    stringsAsFactors = FALSE
+  ), genotype)
+  pools <- .parent_search_pools(entries)
+  for (entry in entries) {
+    for (completion in c(TRUE, FALSE)) {
+      plan <- .parent_candidate_plan(entry, pools$sire, pools$dam, completion)
+      expect_identical(.build_parent_candidates(plan), scalar_build(plan))
+    }
+  }
+})
+
+test_that("vectorized keys preserve complete zero-parent candidate grids", {
+  scalar_zero_grid <- function(sire_pool, dam_pool, max_parent_pairs) {
+    typed <- .typed_pair_grid(names(sire_pool), names(dam_pool))
+    truncated <- nrow(typed) > max_parent_pairs
+    if (truncated) {
+      typed <- typed[seq_len(max_parent_pairs), , drop = FALSE]
+    }
+    grid <- rbind(
+      typed,
+      data.frame(
+        sire_id = names(sire_pool),
+        dam_id = rep(NA_character_, length(sire_pool)),
+        stringsAsFactors = FALSE
+      ),
+      data.frame(
+        sire_id = rep(NA_character_, length(dam_pool)),
+        dam_id = names(dam_pool),
+        stringsAsFactors = FALSE
+      ),
+      data.frame(
+        sire_id = NA_character_,
+        dam_id = NA_character_,
+        stringsAsFactors = FALSE
+      )
+    )
+    grid$pair_key <- mapply(
+      .legacy_parent_pair_key, grid$sire_id, grid$dam_id, USE.NAMES = FALSE
+    )
+    sire_genotypes <- lapply(grid$sire_id, function(parent_id) {
+      if (.has_id(parent_id)) sire_pool[[parent_id]] else NULL
+    })
+    dam_genotypes <- lapply(grid$dam_id, function(parent_id) {
+      if (.has_id(parent_id)) dam_pool[[parent_id]] else NULL
+    })
+    list(
+      table = grid,
+      sire_genotypes = sire_genotypes,
+      dam_genotypes = dam_genotypes,
+      truncated = truncated
+    )
+  }
+
+  genotype <- .guard_genotype(c("A", "A:B", "B:C", "C", "?", "T1"))
+  entries <- .normalize_parents(data.frame(
+    family_id = c("F1", "F2", "F3", "F4", "F5"),
+    sire_id = c("A", "A:B", NA, "A", NA),
+    dam_id = c("B:C", "C", "?", NA, "B:C"),
+    stringsAsFactors = FALSE
+  ), genotype)
+  pools <- .parent_search_pools(entries)
+  for (limit in c(1e9, 6L, 5L)) {
+    expect_identical(
+      .zero_p_candidate_grid(pools$sire, pools$dam, limit),
+      scalar_zero_grid(pools$sire, pools$dam, limit)
+    )
+  }
+  expect_false(.zero_p_candidate_grid(pools$sire, pools$dam, 6L)$truncated)
+  expect_true(.zero_p_candidate_grid(pools$sire, pools$dam, 5L)$truncated)
+  expect_identical(
+    .zero_p_candidate_grid(list(), list(), 1e9),
+    scalar_zero_grid(list(), list(), 1e9)
+  )
 })
 
 test_that("a real table exactly at the default limit is not refused", {
