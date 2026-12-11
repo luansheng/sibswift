@@ -653,9 +653,14 @@
   dim(log_state) <- c(n_marker, 3L, 3L)
   observed_marker <- which(!is.na(observed))
   if (ref_sib_weight > .Machine$double.eps && length(observed_marker) > 0L) {
-    for (marker in observed_marker) {
-      log_state[marker, , ] <- log_state[marker, , ] -
-        ref_sib_weight * cache$ref_sib_log_probability[marker, observed[[marker]] + 1L, , ]
+    for (sire in 0:2) {
+      for (dam in 0:2) {
+        target <- observed_marker + sire * n_marker + dam * 3 * n_marker
+        source <- observed_marker + observed[observed_marker] * n_marker +
+          sire * 3 * n_marker + dam * 9 * n_marker
+        log_state[target] <- log_state[target] -
+          ref_sib_weight * cache$ref_sib_log_probability[source]
+      }
     }
   }
 
@@ -666,16 +671,25 @@
   has_evidence <- cache$parent_evidence[family_index, ] |
     cache$ref_sib_evidence_count[family_index, ] - removed_evidence > 0L
   predictive <- matrix(NA_real_, n_marker, 3L)
+  family_id <- dimnames(full_log_state)[[1L]][[family_index]]
+  marker_ids <- rownames(background_obs)
+  transmission <- lapply(seq_len(3L), function(genotype) {
+    cache$transmission[, , genotype]
+  })
   for (marker in seq_len(n_marker)) {
     state_probability <- .normalize_log_state(
       log_state[marker, , ],
-      family_id = dimnames(full_log_state)[[1L]][[family_index]],
-      marker_id = rownames(background_obs)[[marker]]
+      family_id = family_id,
+      marker_id = marker_ids[[marker]]
     )
-    child_probability <- vapply(seq_len(3L), function(genotype) {
-      sum(state_probability * cache$transmission[, , genotype])
-    }, numeric(1))
-    predictive[marker, ] <- .child_emission_product(child_probability, cache$emission[marker, , ])
+    child_probability <- c(
+      sum(state_probability * transmission[[1L]]),
+      sum(state_probability * transmission[[2L]]),
+      sum(state_probability * transmission[[3L]])
+    )
+    predictive[marker, ] <- .child_emission_product( # nolint: object_usage_linter. # In predictive_likelihood.R.
+      child_probability, cache$emission[marker, , ]
+    )
   }
   informative <- has_evidence & rowSums(
     abs(predictive - background_obs) > 64 * .Machine$double.eps

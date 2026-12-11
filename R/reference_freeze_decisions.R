@@ -884,32 +884,161 @@
   list(tier = tier, reason = reason, basis = basis)
 }
 
-.parent_equivalence <- function(parent_entries, family_ids) {
-  group <- seq_along(family_ids)
-  if (length(family_ids) >= 2L) {
-    for (left in seq_len(length(family_ids) - 1L)) {
-      for (right in seq.int(left + 1L, length(family_ids))) {
-        if (.same_parent_pair(
-          parent_entries[[family_ids[[left]]]],
-          parent_entries[[family_ids[[right]]]]
-        )) {
-          old_group <- group[[right]]
-          new_group <- min(group[[left]], group[[right]])
-          group[group == old_group | group == group[[left]]] <- new_group
-        }
+.parent_equivalence_id_key <- function(value) {
+  paste(as.character(serialize(value, NULL, version = 2L)), collapse = "")
+}
+
+# Length, missing count and two fixed weighted sums keep this key fixed-size.
+# Missing values and signed zero follow `.same_genotype()` equality semantics.
+.parent_equivalence_geno_key <- function(genotype, weights = NULL) {
+  if (is.null(genotype)) {
+    return(NA_character_)
+  }
+  value <- as.numeric(genotype)
+  missing <- is.na(value)
+  if (is.null(weights) || length(weights[[1L]]) != length(value)) {
+    marker <- seq_along(value)
+    weights <- list(sqrt(marker), log1p(marker))
+  }
+  value[missing] <- 0
+  value[value == 0] <- 0
+  paste(
+    length(value), sum(missing),
+    sprintf("%a", sum(value * weights[[1L]])),
+    sprintf("%a", sum(value * weights[[2L]])),
+    sep = ":"
+  )
+}
+
+.parent_equivalence_root <- function(parent, index) {
+  while (parent[[index]] != index) {
+    parent[[index]] <- parent[[parent[[index]]]]
+    index <- parent[[index]]
+  }
+  index
+}
+
+.parent_equivalence_union <- function(parent, left, right) {
+  left_root <- .parent_equivalence_root(parent, left)
+  right_root <- .parent_equivalence_root(parent, right)
+  if (left_root == right_root) {
+    return(parent)
+  }
+  if (left_root < right_root) {
+    parent[[right_root]] <- left_root
+  } else {
+    parent[[left_root]] <- right_root
+  }
+  parent
+}
+
+.parent_equivalence_link_keys <- function(parent, keys) {
+  valid <- !is.na(keys)
+  groups <- split(seq_along(keys)[valid], keys[valid])
+  for (indices in groups) {
+    if (length(indices) > 1L) {
+      for (index in indices[-1L]) {
+        parent <- .parent_equivalence_union(parent, indices[[1L]], index)
       }
     }
   }
+  parent
+}
+
+.same_parent_genotype_pair <- function(left, right) {
+  direct <- .same_genotype(left$sire_geno, right$sire_geno) &&
+    .same_genotype(left$dam_geno, right$dam_geno)
+  swapped <- .same_genotype(left$sire_geno, right$dam_geno) &&
+    .same_genotype(left$dam_geno, right$sire_geno)
+  direct || swapped
+}
+
+.parent_equivalence_link_geno <- function(parent, keys, entries) {
+  valid <- !is.na(keys)
+  groups <- split(seq_along(keys)[valid], keys[valid])
+  for (indices in groups) {
+    if (length(indices) < 2L) {
+      next
+    }
+    # ID links are already connected. Only genotype equality may add a link
+    # here; using IDs again would lose ID-then-genotype chains. Keep one
+    # representative per exact parent pair so repeated families do not form a
+    # quadratic number of comparisons.
+    representatives <- indices[[1L]]
+    for (index in indices[-1L]) {
+      matched <- FALSE
+      for (representative in representatives) {
+        if (.same_parent_genotype_pair(entries[[representative]], entries[[index]])) {
+          parent <- .parent_equivalence_union(parent, representative, index)
+          matched <- TRUE
+          break
+        }
+      }
+      if (!matched) {
+        representatives <- c(representatives, index)
+      }
+    }
+  }
+  parent
+}
+
+.parent_equivalence_pair_keys <- function(sire, dam) {
+  keys <- c(sire, dam)
+  sire_code <- match(sire, keys)
+  dam_code <- match(dam, keys)
+  swap <- sire_code > dam_code
+  first <- ifelse(swap, dam_code, sire_code)
+  second <- ifelse(swap, sire_code, dam_code)
+  paste(first, second, sep = ":")
+}
+
+.parent_equivalence <- function(parent_entries, family_ids) {
+  n_family <- length(family_ids)
+  entries <- parent_entries[family_ids]
+  eligible <- vapply(entries, .known_parent_count, integer(1)) >= 2L
+  id_keys <- rep(NA_character_, n_family)
+  genotype_keys <- rep(NA_character_, n_family)
+  if (any(eligible)) {
+    selected <- entries[eligible]
+    sire_ids <- vapply(selected, function(parent) {
+      .parent_equivalence_id_key(parent$sire_id)
+    }, character(1))
+    dam_ids <- vapply(selected, function(parent) {
+      .parent_equivalence_id_key(parent$dam_id)
+    }, character(1))
+    id_keys[eligible] <- .parent_equivalence_pair_keys(sire_ids, dam_ids)
+
+    marker <- seq_along(selected[[1L]]$sire_geno)
+    genotype_weights <- list(sqrt(marker), log1p(marker))
+    sire_keys <- vapply(selected, function(parent) {
+      .parent_equivalence_geno_key(parent$sire_geno, genotype_weights)
+    }, character(1))
+    dam_keys <- vapply(selected, function(parent) {
+      .parent_equivalence_geno_key(parent$dam_geno, genotype_weights)
+    }, character(1))
+    genotype_keys[eligible] <- .parent_equivalence_pair_keys(sire_keys, dam_keys)
+  }
+
+  group <- seq_len(n_family)
+  group <- .parent_equivalence_link_keys(group, id_keys)
+  group <- .parent_equivalence_link_geno(group, genotype_keys, entries)
+  group <- vapply(seq_len(n_family), function(index) {
+    .parent_equivalence_root(group, index)
+  }, integer(1))
+
   unique_group <- unique(group)
   group_id <- stats::setNames(
     paste0("EQ", sprintf("%03d", seq_along(unique_group))),
     unique_group
   )
   equivalence_id <- unname(group_id[as.character(group)])
-  equivalence_set <- vapply(seq_along(family_ids), function(ii) {
-    paste(sort(family_ids[group == group[[ii]]]), collapse = "|")
-  }, character(1))
-  group_size <- vapply(group, function(value) sum(group == value), integer(1))
+  group_index <- match(group, unique_group)
+  equivalence_set <- vapply(unique_group, function(value) {
+    paste(sort(family_ids[group == value]), collapse = "|")
+  }, character(1))[group_index]
+  group_size <- vapply(unique_group, function(value) {
+    sum(group == value)
+  }, integer(1))[group_index]
   data.frame(
     family_id = family_ids,
     equivalence_id = equivalence_id,
@@ -933,11 +1062,7 @@
   if (same_ids) {
     return(TRUE)
   }
-  direct <- .same_genotype(left$sire_geno, right$sire_geno) &&
-    .same_genotype(left$dam_geno, right$dam_geno)
-  swapped <- .same_genotype(left$sire_geno, right$dam_geno) &&
-    .same_genotype(left$dam_geno, right$sire_geno)
-  direct || swapped
+  .same_parent_genotype_pair(left, right)
 }
 
 .same_genotype <- function(left, right) {

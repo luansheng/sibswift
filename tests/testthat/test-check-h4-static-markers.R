@@ -5,10 +5,11 @@ testthat::skip_on_cran()
 #
 # `.check_sibling_bundles()` used to evaluate, for every family, every
 # validity state and every relation, the same per-marker quantities that depend
-# only on (`genotype`, `population_af`, `error_rate`, `ref_sib_contamination`):
-# the HWE prior, the emission matrix, the background observation probability,
-# the offspring dosage probabilities and the two log tables. H4 builds them once
-# per marker and reads them at the original positions.
+# only on (`genotype`, `population_af`, `error_rate`, `ref_sib_contamination`).
+# H4 builds the reused log tables once per marker and reads them at the original
+# positions. The four build-only fields (`prior`, `emission`, `background_obs`,
+# and `offspring_probability`) stay NULL in the stored entry and are recomputed
+# only on parent-observation or dam paths that still consume them.
 #
 # What is NOT in the layer, and must not move into it: parent-conditional state
 # or normalisation, offspring grouping, weights, per-group reductions,
@@ -341,16 +342,16 @@ test_that("H4 static entry holds exactly the reference expressions", {
       .offspring_obs_prob(transmission, emission, observed)
     })
     reference <- list(
-      prior = prior,
-      emission = emission,
-      background_obs = background_obs,
+      prior = NULL,
+      emission = NULL,
+      background_obs = NULL,
       parent_log_state = outer(log(prior), log(prior), "+"),
       parent_normalizer = .log_sum_exp(
         outer(log(prior), log(prior), "+"),
         family_id = "BUNDLE",
         marker_id = colnames(genotype)[[marker]]
       ),
-      offspring_probability = offspring_probability,
+      offspring_probability = NULL,
       full_emission_log = .offspring_emission_log(
         transmission, emission, background_obs, contamination, 0:2
       ),
@@ -366,7 +367,94 @@ test_that("H4 static entry holds exactly the reference expressions", {
       sprintf("marker %d (af=%s error=%s)", marker, af[[marker]],
               error_rate[[marker]])
     )
+    on_demand <- .sibling_static_parent_values(
+      marker, af, error_rate, transmission
+    )
+    .h4_expect_same_deep(
+      on_demand,
+      list(
+        prior = prior,
+        emission = emission,
+        background_obs = background_obs,
+        offspring_probability = offspring_probability
+      ),
+      sprintf("on-demand parent values, marker %d", marker)
+    )
+    .h4_expect_same_deep(
+      .sibling_static_parent_values(
+        marker, af, error_rate, transmission, state_only = TRUE
+      ),
+      list(prior = prior, emission = emission),
+      sprintf("state-only parent values, marker %d", marker)
+    )
   }
+})
+
+test_that("compact static entries omit build-only payloads", {
+  genotype <- .h4_genotype(3L, 7L)
+  static <- .h4_static(
+    genotype, .h4_af(7L), rep(0.001, 7L), 0.01
+  )
+  entry <- static(1L)
+  testthat::expect_null(entry$prior)
+  testthat::expect_null(entry$emission)
+  testthat::expect_null(entry$background_obs)
+  testthat::expect_null(entry$offspring_probability)
+  testthat::expect_false(is.null(entry$full_emission_log))
+  testthat::expect_false(is.null(entry$sire_emission_log))
+  testthat::expect_lt(as.numeric(object.size(entry)), 4000)
+})
+
+test_that("H4 compact cache computes only values consumed by each parent path", {
+  n_marker <- 9L
+  af <- .h4_af(n_marker)
+  error_rate <- rep(0.004, n_marker)
+  parents <- .h4_parents(n_marker)
+  genotype <- .h4_meiosis(parents$sire, parents$dam, 3L)
+  rownames(genotype) <- paste0("C", seq_len(nrow(genotype)))
+  static <- .h4_static(genotype, af, error_rate, 0.01)
+  calls <- logical()
+  original <- .sibling_static_parent_values
+  testthat::local_mocked_bindings(
+    .sibling_static_parent_values = function(marker, population_af, error_rate,
+                                              transmission, state_only = FALSE) {
+      calls <<- c(calls, state_only)
+      original(
+        marker, population_af, error_rate, transmission,
+        state_only = state_only
+      )
+    },
+    .package = test_pkg_name()
+  )
+
+  invisible(.shared_offspring_loglik(
+    genotype, rownames(genotype), rep(1, 3L), parents$sire, NULL,
+    af, error_rate, 0.01, static = static
+  ))
+  testthat::expect_length(calls, n_marker)
+  testthat::expect_true(all(calls))
+
+  for (role in c("sire", "dam")) {
+    calls <- logical()
+    invisible(.shared_parent_loglik(
+      genotype, rownames(genotype), rep(1, 3L), parents[[role]], role,
+      af, error_rate, 0.01, static = static
+    ))
+    testthat::expect_length(calls, n_marker)
+    if (role == "sire") {
+      testthat::expect_true(all(calls))
+    } else {
+      testthat::expect_false(any(calls))
+    }
+  }
+
+  calls <- logical()
+  invisible(.shared_parent_loglik(
+    genotype, rownames(genotype), rep(1, 3L), NULL, "dam",
+    af, error_rate, 0.01, static = static
+  ))
+  testthat::expect_length(calls, n_marker)
+  testthat::expect_false(any(calls))
 })
 
 test_that("H4 static entry is built one marker at a time and kept", {

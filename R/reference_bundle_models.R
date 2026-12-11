@@ -319,22 +319,65 @@
   precompute
 }
 
-.parent_pair_usage <- function(sire_genotypes, dam_genotypes, n_marker,
-                                    include_missing = FALSE) {
+.parent_pair_usage_r <- function(sire_genotypes, dam_genotypes, n_marker,
+                                      include_missing = FALSE,
+                                      sire_codes = NULL, dam_codes = NULL) {
   usage <- matrix(FALSE, nrow = n_marker, ncol = 16L)
+  markers <- seq_len(n_marker)
   for (index in seq_along(sire_genotypes)) {
-    parent_index <- .parent_index_pair(
-      sire_genotypes[[index]],
-      dam_genotypes[[index]],
-      n_marker
-    )
-    usage[cbind(seq_len(n_marker), parent_index)] <- TRUE
+    parent_index <- if (is.null(sire_codes)) {
+      .parent_index_pair(
+        sire_genotypes[[index]],
+        dam_genotypes[[index]],
+        n_marker
+      )
+    } else {
+      sire_codes[[index]] + 4L * (dam_codes[[index]] - 1L)
+    }
+    usage[cbind(markers, parent_index)] <- TRUE
   }
   if (include_missing) {
     missing_index <- .parent_index_pair(NULL, NULL, n_marker)
-    usage[cbind(seq_len(n_marker), missing_index)] <- TRUE
+    usage[cbind(markers, missing_index)] <- TRUE
   }
   usage
+}
+
+.parent_pair_usage <- function(sire_genotypes, dam_genotypes, n_marker,
+                                    include_missing = FALSE,
+                                    sire_codes = NULL, dam_codes = NULL) {
+  stopifnot(is.null(sire_codes) == is.null(dam_codes))
+  if (!is.null(sire_codes)) {
+    stopifnot(
+      length(sire_codes) == length(sire_genotypes),
+      length(dam_codes) == length(dam_genotypes)
+    )
+  }
+  if (is.null(sire_codes) || is.null(.cand_kernel_admit())) {
+    return(.parent_pair_usage_r(
+      sire_genotypes = sire_genotypes,
+      dam_genotypes = dam_genotypes,
+      n_marker = n_marker,
+      include_missing = include_missing,
+      sire_codes = sire_codes,
+      dam_codes = dam_codes
+    ))
+  }
+  if (!is.loaded("parent_pair_usage_cpp", PACKAGE = .pkg_name())) {
+    .native_cpp_abort(
+      "candidate scoring", "parent_pair_usage_cpp",
+      reason = "the `parent_pair_usage_cpp` symbol is not loaded",
+      pure_r = "`options(sibswift.candidate_kernel = \"R\")`"
+    )
+  }
+  .Call(
+    "parent_pair_usage_cpp",
+    sire_codes,
+    dam_codes,
+    as.integer(n_marker),
+    include_missing,
+    PACKAGE = .pkg_name()
+  )
 }
 
 # Wrap one batch's family-independent precomputation as a closure that is
@@ -375,20 +418,17 @@
 # second, it builds **lazily per marker**, evaluating only when that marker is
 # first actually read, and reused for the whole ref_check thereafter.
 #
-# Memory cost (measured 2026-10-23 with `object.size()`): 4,792 bytes per
-# marker entry. Ten fields account for 3,584: prior 80, emission 344,
-# background_obs 80, parent 4x4 log state 344, its normalising constant 56,
-# offspring observation probability 1,112, offspring log table 1,112, sire
-# path log table 320, single-parent log state 80, its normalising constant 56;
-# the remaining 1,208 bytes are the list's own slots, names, and attributes.
-# About 46.7 MiB for 10,209 markers and 251 MiB for 55,000 markers, **built
-# once per process** (summed across processes when parallel). Of these, prior,
-# emission, background_obs, and offspring_probability total 1,616 bytes and are
-# used only once at construction, then kept so that the original branch with
-# "parent observed" can still read them in place; compress those four first.
-# More is stored than that: this layer has no 16 parent-observation
-# combinations, so it is leaner than that constructor, but it carries two extra
-# log tables for the offspring and the sire.
+# The compact layout keeps 3,176 bytes per marker entry. Six retained numeric
+# fields hold 1,968 bytes: parent 4x4 log state 344, its normalising constant 56,
+# offspring log table 1,112, sire path log table 320, single-parent log state 80,
+# and its normalising constant 56. The remaining 1,208 bytes are the list's own
+# slots, names, and attributes. The four build-only fields (`prior`, `emission`,
+# `background_obs`, and `offspring_probability`) stay NULL and are recomputed
+# only on parent-observation or dam paths that still consume them. The layer therefore needs about
+# 31 MiB for 10,209 markers and 167 MiB for 55,000 markers, **built once per
+# process** (summed across processes when parallel). It has no 16
+# parent-observation combinations, but it carries two extra log tables for the
+# offspring and the sire.
 #
 # Why not call `.bundle_precompute()` directly: that constructor
 # unconditionally builds all 16 parent-observation combinations. The public
@@ -463,12 +503,12 @@
     )
     shared_parent_log_state <- log(prior)
     list(
-      prior = prior,
-      emission = emission,
-      background_obs = background_obs,
+      prior = NULL,
+      emission = NULL,
+      background_obs = NULL,
       parent_log_state = parent_log_state,
       parent_normalizer = parent_normalizer,
-      offspring_probability = offspring_probability,
+      offspring_probability = NULL,
       full_emission_log = full_emission_log,
       sire_emission_log = sire_emission_log,
       shared_parent_log_state = shared_parent_log_state,
@@ -821,6 +861,23 @@
   })
 }
 
+.sibling_static_parent_values <- function(marker, population_af, error_rate,
+                                               transmission, state_only = FALSE) {
+  prior <- .hwe_probs(population_af[[marker]])
+  emission <- .genotype_emission(error_rate[[marker]])
+  if (state_only) {
+    return(list(prior = prior, emission = emission))
+  }
+  list(
+    prior = prior,
+    emission = emission,
+    background_obs = as.numeric(prior %*% emission),
+    offspring_probability = lapply(0:2, function(observed) {
+      .offspring_obs_prob(transmission, emission, observed)
+    })
+  )
+}
+
 # H4: the family-independent layer at one marker. The parent log states in the
 # static layer cover only the combination where **both parent observations are
 # missing**; when a parent observation is present, sweep as before and never
@@ -853,6 +910,14 @@
     )
   } else {
     cached$full_emission_log
+  }
+  if (!is.null(cached) && is.null(cached$prior) &&
+        (!is.null(sire_geno) || !is.null(dam_geno))) {
+    parent_values <- .sibling_static_parent_values(
+      marker, population_af, error_rate, transmission, state_only = TRUE
+    )
+    prior <- parent_values$prior
+    emission <- parent_values$emission
   }
   sire_observed <- if (is.null(sire_geno)) NA_real_ else sire_geno[[marker]]
   dam_observed <- if (is.null(dam_geno)) NA_real_ else dam_geno[[marker]]
@@ -1080,6 +1145,17 @@
     emission <- precompute$emission[[marker]]
     background_obs <- precompute$background_obs[[marker]]
     offspring_probability <- precompute$offspring_probability[[marker]]
+  }
+  if (!is.null(cached) && is.null(cached$prior) &&
+        (!is.null(shared_parent_geno) || !identical(shared_role, "sire"))) {
+    parent_values <- .sibling_static_parent_values(
+      marker, population_af, error_rate, transmission,
+      state_only = !is.null(shared_parent_geno) && identical(shared_role, "sire")
+    )
+    prior <- parent_values$prior
+    emission <- parent_values$emission
+    background_obs <- parent_values$background_obs
+    offspring_probability <- parent_values$offspring_probability
   }
   shared_observed <- if (is.null(shared_parent_geno)) {
     NA_real_

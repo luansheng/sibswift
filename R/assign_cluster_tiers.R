@@ -122,6 +122,13 @@
   }
   checked_ref_sibs <- as.data.frame(reference_check$ref_sibs)
   check_params <- reference_check$params
+  sibling_static <- .sibling_static_thunk(
+    n_marker = ncol(genotype),
+    marker_id = colnames(genotype),
+    population_af = population_af,
+    error_rate = error_rate,
+    ref_sib_contamination = ref_sib_contamination
+  )
   family_rows <- vector("list", length(target_ids))
   for (target_index in seq_along(target_ids)) {
     family_id <- target_ids[[target_index]]
@@ -152,6 +159,7 @@
         ref_sib_contamination = ref_sib_contamination,
         ref_sib_mislabel_prior = check_params$ref_sib_mislabel_prior,
         max_bundle_states = check_params$max_bundle_states,
+        static = sibling_static,
         min_effective_markers = min_effective_markers,
         min_tests = min_tests
       )
@@ -262,6 +270,13 @@
     return(list(assignment = assignment, diagnostics = diagnostics))
   }
   check_params <- reference_check$params
+  sibling_static <- .sibling_static_thunk(
+    n_marker = ncol(genotype),
+    marker_id = colnames(genotype),
+    population_af = population_af,
+    error_rate = error_rate,
+    ref_sib_contamination = ref_sib_contamination
+  )
   competitor_ids <- .cso_competitor_ids(
     colnames(conditional_score_mat),
     predictive$node_type
@@ -285,7 +300,8 @@
       ref_sib_mislabel_prior = check_params$ref_sib_mislabel_prior,
       max_bundle_states = check_params$max_bundle_states,
       min_effective_markers = min_effective_markers,
-      min_tests = min_tests
+      min_tests = min_tests,
+      static = sibling_static
     )
   })
   contested <- .cso_contested_members(clusters)
@@ -335,6 +351,7 @@
         ref_sib_contamination = ref_sib_contamination,
         ref_sib_mislabel_prior = check_params$ref_sib_mislabel_prior,
         max_bundle_states = check_params$max_bundle_states,
+        static = sibling_static,
         tau_relation_bf = tau_relation_bf,
         min_effective_markers = min_effective_markers
       )
@@ -523,7 +540,7 @@
 .cluster_ref_sib_screen <- function(genotype, ref_sib_id, pool, population_af,
                                         error_rate, ref_sib_contamination,
                                         ref_sib_mislabel_prior, max_bundle_states,
-                                        min_effective_markers) {
+                                        min_effective_markers, static = NULL) {
   pass <- rep(FALSE, length(pool))
   gap <- stats::setNames(rep(NA_real_, length(pool)), pool)
   for (index in seq_along(pool)) {
@@ -535,7 +552,8 @@
       error_rate = error_rate,
       ref_sib_contamination = ref_sib_contamination,
       ref_sib_mislabel_prior = ref_sib_mislabel_prior,
-      max_bundle_states = max_bundle_states
+      max_bundle_states = max_bundle_states,
+      static = static
     )
     if (!isTRUE(relation$exceeded)) {
       gap[[index]] <- relation$full_sib$loglik - relation$score[["unrelated"]]
@@ -555,7 +573,8 @@
                                    error_rate, ref_sib_contamination,
                                    ref_sib_mislabel_prior, max_bundle_states,
                                    min_effective_markers,
-                                   min_tests = .cso_min_tests_default) {
+                                   min_tests = .cso_min_tests_default,
+                                   static = NULL) {
   screened <- .cluster_ref_sib_screen(
     genotype = genotype,
     ref_sib_id = ref_sib_id,
@@ -565,7 +584,8 @@
     ref_sib_contamination = ref_sib_contamination,
     ref_sib_mislabel_prior = ref_sib_mislabel_prior,
     max_bundle_states = max_bundle_states,
-    min_effective_markers = min_effective_markers
+    min_effective_markers = min_effective_markers,
+    static = static
   )
   candidates <- sort(pool[screened$pass])
   out <- list(
@@ -588,7 +608,8 @@
     error_rate = error_rate,
     ref_sib_contamination = ref_sib_contamination,
     min_effective_markers = min_effective_markers,
-    min_tests = min_tests
+    min_tests = min_tests,
+    static = static
   )
   out$members <- evidence$members
   out$cluster_gap_log_bf <- evidence$cluster_gap_log_bf
@@ -610,12 +631,13 @@
                                        population_af, error_rate,
                                        ref_sib_contamination,
                                        min_effective_markers,
-                                       min_tests = .cso_min_tests_default) {
+                                       min_tests = .cso_min_tests_default,
+                                       static = NULL) {
   members <- c(ref_sib_id, candidate_ids)
   repeat {
     scores <- .cso_cluster_scores(
       genotype, members, population_af, error_rate, ref_sib_contamination,
-      cavity = TRUE
+      cavity = TRUE, static = static
     )
     cavity <- .cso_member_cavity(
       genotype, members, scores, population_af, error_rate, ref_sib_contamination
@@ -666,7 +688,7 @@
 # reference check's formal shared-offspring kernels.
 .cso_cluster_scores <- function(genotype, member_ids, population_af,
                                      error_rate, ref_sib_contamination,
-                                     cavity = FALSE) {
+                                     cavity = FALSE, static = NULL) {
   weight <- rep(1, length(member_ids))
   full <- .shared_offspring_loglik(
     genotype = genotype,
@@ -677,7 +699,8 @@
     population_af = population_af,
     error_rate = error_rate,
     ref_sib_contamination = ref_sib_contamination,
-    cavity = cavity
+    cavity = cavity,
+    static = static
   )
   half <- .shared_parent_loglik(
     genotype = genotype,
@@ -688,7 +711,8 @@
     population_af = population_af,
     error_rate = error_rate,
     ref_sib_contamination = ref_sib_contamination,
-    cavity = cavity
+    cavity = cavity,
+    static = static
   )
   unrelated <- sum(vapply(member_ids, function(individual_id) {
     .background_loglik(
@@ -809,7 +833,7 @@
                                              ref_sib_contamination,
                                              ref_sib_mislabel_prior,
                                              max_bundle_states, tau_relation_bf,
-                                             min_effective_markers) {
+                                             min_effective_markers, static = NULL) {
   entry <- parent_entries[[family_id]]
   recorded <- c(
     if (!is.null(entry) && .has_id(entry$sire_id)) c(sire = entry$sire_id),
@@ -840,7 +864,8 @@
       ref_sib_mislabel_prior = ref_sib_mislabel_prior,
       max_bundle_states = max_bundle_states,
       tau_relation_bf = tau_relation_bf,
-      min_effective_markers = min_effective_markers
+      min_effective_markers = min_effective_markers,
+      static = static
     )
     if (identical(check$status, "CONTRADICTED")) {
       return(list(
@@ -876,7 +901,7 @@
                                            ref_sib_contamination,
                                            ref_sib_mislabel_prior,
                                            max_bundle_states, tau_relation_bf,
-                                           min_effective_markers) {
+                                           min_effective_markers, static = NULL) {
   id_field <- paste0(role, "_id")
   sharing <- names(parent_entries)[vapply(parent_entries, function(candidate) {
     .has_id(candidate[[id_field]]) &&
@@ -909,7 +934,8 @@
         error_rate = error_rate,
         ref_sib_contamination = ref_sib_contamination,
         ref_sib_mislabel_prior = ref_sib_mislabel_prior,
-        max_bundle_states = max_bundle_states
+        max_bundle_states = max_bundle_states,
+        static = static
       )
       if (!.pair_half_sib_pass(
         relation,
@@ -939,7 +965,7 @@
                                         population_af, error_rate,
                                         ref_sib_contamination,
                                         ref_sib_mislabel_prior,
-                                        max_bundle_states) {
+                                        max_bundle_states, static = NULL) {
   .bundle_relation_oracle(
     genotype = genotype,
     child_ids = c(left_id, right_id),
@@ -948,7 +974,8 @@
     error_rate = error_rate,
     ref_sib_contamination = ref_sib_contamination,
     ref_sib_mislabel_prior = ref_sib_mislabel_prior,
-    max_bundle_states = max_bundle_states
+    max_bundle_states = max_bundle_states,
+    static = static
   )
 }
 

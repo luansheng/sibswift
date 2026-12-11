@@ -515,20 +515,29 @@
 .cross_gate_absorb <- function(state, index, ids, scored, alternative) {
   previous <- state
   state <- .cross_state_absorb(state, index, ids, scored)
+  selected <- state$slot_candidate
+  previous_selected <- previous$slot_candidate
+  local <- matrix(match(selected, index), nrow(selected), ncol(selected))
+  width <- length(state$x_ids) + 1
+  selected_key <- (row(selected) - 1) * width + selected
+  previous_key <- (row(previous_selected) - 1) * width + previous_selected
+  old_position <- match(selected_key, previous_key)
+  old <- matrix(
+    (old_position - 1L) %/% nrow(selected) + 1L,
+    nrow(selected), ncol(selected)
+  )
+  present <- which(!is.na(selected))
+  from_old <- present[is.na(local[present])]
+  from_block <- present[!is.na(local[present])]
+  rows <- row(selected)
   for (field in c("loglik", "relationship", "family")) {
     key <- paste0("slot_alternative_", field)
     payload <- previous[[key]]
-    for (row in seq_along(state$test_ids)) {
-      selected <- state$slot_candidate[row, ]
-      local <- match(selected, index)
-      old <- match(selected, previous$slot_candidate[row, ])
-      present <- which(!is.na(selected))
-      payload[row, ] <- NA
-      from_old <- present[is.na(local[present])]
-      from_block <- present[!is.na(local[present])]
-      payload[row, from_old] <- previous[[key]][cbind(row, old[from_old])]
-      payload[row, from_block] <- alternative[[field]][cbind(row, local[from_block])]
-    }
+    payload[] <- NA
+    payload[from_old] <-
+      previous[[key]][cbind(rows[from_old], old[from_old])]
+    payload[from_block] <-
+      alternative[[field]][cbind(rows[from_block], local[from_block])]
     state[[key]] <- payload
   }
   state
@@ -606,22 +615,27 @@
 # Relative and one-parent alternatives are evaluated for every active
 # candidate, including candidates whose parents have sparse calls. A sparse
 # parent cannot support a clean pair by suppressing the alternatives it
-# cannot separate from the pair.
+# cannot separate from the pair. Only tests retaining the candidate in a slot
+# are evaluated; the alternative kernels are independent across tests, so
+# evaluating the full cohort would produce the same retained values.
 .cross_calibrate_screened <- function(competition, cross, state, genotype,
                                       test_ids, model, base, calibration) {
   for (candidate in unique(as.vector(state$slot_candidate))) {
     if (is.na(candidate)) {
       next
     }
+    cells <- which(state$slot_candidate == candidate, arr.ind = TRUE)
+    needed_rows <- sort(unique(cells[, 1L]))
     alternative <- .cross_pair_alternative(
-      competition$candidates[candidate, , drop = FALSE], genotype, test_ids,
-      model, base
+      competition$candidates[candidate, , drop = FALSE], genotype,
+      test_ids[needed_rows], model, lapply(base, function(values) values[needed_rows])
     )
     for (slot in seq_len(ncol(state$slot_candidate))) {
       rows <- which(state$slot_candidate[, slot] == candidate)
+      selected <- match(rows, needed_rows)
       for (field in c("loglik", "relationship", "family")) {
         state[[paste0("slot_alternative_", field)]][rows, slot] <-
-          alternative[[field]][rows, 1L]
+          alternative[[field]][selected, 1L]
       }
     }
   }

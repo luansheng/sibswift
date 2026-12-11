@@ -42,8 +42,25 @@ extern "C" SEXP topk_cpp(SEXP score_sexp, SEXP family_id_sexp, SEXP k_sexp) {
     error("k must be a non-missing integer.");
   }
   const int k = std::min(INTEGER(k_sexp)[0], n_family);
-  if (!isString(family_id_sexp) || LENGTH(family_id_sexp) != n_family) {
-    error("family_id must be a character vector of length ncol(score).");
+  const bool integer_family = TYPEOF(family_id_sexp) == INTSXP;
+  const bool string_family = isString(family_id_sexp);
+  if (!integer_family && !string_family) {
+    error("family_id must contain character IDs or integer ranks.");
+  }
+  // A matrix supplies one family-ID row per test individual; a vector keeps
+  // the original shared-ID behavior.
+  bool per_test_family = false;
+  bool family_matrix = false;
+  SEXP family_dim = getAttrib(family_id_sexp, R_DimSymbol);
+  family_matrix = TYPEOF(family_dim) == INTSXP && LENGTH(family_dim) == 2;
+  if (family_matrix) {
+    per_test_family = INTEGER(family_dim)[0] == n_test &&
+      INTEGER(family_dim)[1] == n_family;
+  }
+  if ((family_matrix && !per_test_family) ||
+      (!family_matrix && XLENGTH(family_id_sexp) != n_family)) {
+    error("family_id must be a vector of length ncol(score) "
+          "or a matrix with the same dimensions as score.");
   }
   if (k < 1) {
     error("k must be positive.");
@@ -62,15 +79,21 @@ extern "C" SEXP topk_cpp(SEXP score_sexp, SEXP family_id_sexp, SEXP k_sexp) {
   SET_STRING_ELT(names, 1, mkChar("score"));
   setAttrib(out, R_NamesSymbol, names);
 
-  // Resolve the CHARSXP pointers once, before the per-row C++ buffer is
-  // constructed. The sort loop then performs no R API call while `ord` is
-  // alive, so an R longjmp cannot skip its destructor.
-  const char **family_names = reinterpret_cast<const char**>(
-    R_alloc(static_cast<size_t>(n_family > 0 ? n_family : 1),
-            sizeof(const char*))
-  );
-  for (int family = 0; family < n_family; ++family) {
-    family_names[family] = CHAR(STRING_ELT(family_id_sexp, family));
+  const int *family_ranks = integer_family ? INTEGER(family_id_sexp) : NULL;
+  const char **family_names = NULL;
+  if (string_family) {
+    // Resolve CHARSXP pointers once, before the per-row C++ buffer is
+    // constructed. The sort loop then performs no R API call while `ord` is
+    // alive, so an R longjmp cannot skip its destructor.
+    const R_xlen_t family_name_count = per_test_family ?
+      static_cast<R_xlen_t>(n_test) * n_family : n_family;
+    family_names = reinterpret_cast<const char**>(
+      R_alloc(static_cast<size_t>(family_name_count > 0 ? family_name_count : 1),
+              sizeof(const char*))
+    );
+    for (R_xlen_t family = 0; family < family_name_count; ++family) {
+      family_names[family] = CHAR(STRING_ELT(family_id_sexp, family));
+    }
   }
 
   for (int ii = 0; ii < n_test; ++ii) {
@@ -91,7 +114,25 @@ extern "C" SEXP topk_cpp(SEXP score_sexp, SEXP family_id_sexp, SEXP k_sexp) {
         return true;
       }
       if (lhs == rhs) {
-        return std::strcmp(family_names[left], family_names[right]) < 0;
+        if (integer_family) {
+          const int left_rank = per_test_family ?
+            family_ranks[matrix_offset(n_test, ii, left)] : family_ranks[left];
+          const int right_rank = per_test_family ?
+            family_ranks[matrix_offset(n_test, ii, right)] : family_ranks[right];
+          if (left_rank != right_rank) {
+            return left_rank < right_rank;
+          }
+        } else {
+          const char *left_name = per_test_family ?
+            family_names[matrix_offset(n_test, ii, left)] : family_names[left];
+          const char *right_name = per_test_family ?
+            family_names[matrix_offset(n_test, ii, right)] : family_names[right];
+          const int name_order = std::strcmp(left_name, right_name);
+          if (name_order != 0) {
+            return name_order < 0;
+          }
+        }
+        return left < right;
       }
       return lhs > rhs;
     };
@@ -107,5 +148,36 @@ extern "C" SEXP topk_cpp(SEXP score_sexp, SEXP family_id_sexp, SEXP k_sexp) {
 
   UNPROTECT(4);
   return out;
+  });
+}
+
+extern "C" SEXP finite_row_max_cpp(SEXP score_sexp) {
+  return call_boundary([&]() -> SEXP {
+    if (!isReal(score_sexp)) {
+      error("score must be a numeric matrix.");
+    }
+    SEXP score_dim = getAttrib(score_sexp, R_DimSymbol);
+    if (TYPEOF(score_dim) != INTSXP || LENGTH(score_dim) != 2) {
+      error("score must be a matrix.");
+    }
+    const int n_test = INTEGER(score_dim)[0];
+    const int n_family = INTEGER(score_dim)[1];
+    const double *score = REAL(score_sexp);
+    SEXP out = PROTECT(allocVector(REALSXP, n_test));
+    double *maximum = REAL(out);
+    for (int ii = 0; ii < n_test; ++ii) {
+      maximum[ii] = -R_PosInf;
+    }
+    for (int family = 0; family < n_family; ++family) {
+      if (family % 1024 == 0) R_CheckUserInterrupt();
+      for (int ii = 0; ii < n_test; ++ii) {
+        const double value = matrix_value(score, n_test, ii, family);
+        if (R_finite(value) && value > maximum[ii]) {
+          maximum[ii] = value;
+        }
+      }
+    }
+    UNPROTECT(1);
+    return out;
   });
 }

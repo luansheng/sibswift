@@ -96,6 +96,13 @@
 # the PHS and MHS maxima. At most two of those copies coexist (inside one
 # `.cross_top_two()` call), and each is a full N_t x block double
 # matrix, so 16 bytes per test per column is held back for that pair.
+# Native slot absorption has three principal full N_t x (slots + block)
+# matrices: double scores (8 bytes), integer ID ranks (4 bytes) and logical
+# validity (4 bytes). Short-lived NA masks and a copy when a block ID is
+# missing can add transient storage; the budget's 25% safety margin covers
+# these. They are released before `.cross_top_two()`, so the two working sets
+# do not add together. A full-GC regression checks resident memory at native
+# top-k entry; it is not a transient-allocation peak measurement.
 .bounded_column_bytes <- function(n_test, n_marker) {
   68 * n_test + 120 * n_marker + 1024
 }
