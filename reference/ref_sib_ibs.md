@@ -80,7 +80,7 @@ sim <- simulate_sibship_data(
 tmp <- tempfile(fileext = ".csv")
 write.csv(sim$ref_sibs, tmp, row.names = FALSE)
 ref_sibs <- read_ref_sibs(tmp, sim$genotype)
-#> ℹ Reading reference-sibling file: /tmp/Rtmp8M6izX/file1bec1a9f3440.csv
+#> ℹ Reading reference-sibling file: /tmp/RtmpsMbroH/file1ccb4a84b4fd.csv
 #> ✔ Read 4 reference siblings from 2 families
 test_ids <- grep("_OFF", rownames(sim$genotype), value = TRUE)
 ibs <- ref_sib_ibs(sim$genotype, ref_sibs, test_ids[1:2], backend = "R")
