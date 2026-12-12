@@ -139,8 +139,8 @@ Results can be inspected with `summary()`, checked with
 `validate_result_object()`, converted with `as_pedigree()`, and exported with
 `write_result_tables()`. Use `result_dictionary()` for field definitions.
 
-A `REJECT` result means non-assignment, not proof of unrelatedness. Shared-
-parent groups are inferred at the block level rather than confirmed as
+A `REJECT` result means non-assignment, not proof of unrelatedness.
+Shared-parent groups are inferred at the block level rather than confirmed as
 independent pairwise half-sib tests.
 
 ## Documentation
