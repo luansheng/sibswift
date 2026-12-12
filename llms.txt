@@ -165,7 +165,7 @@ Use
 for field definitions.
 
 A `REJECT` result means non-assignment, not proof of unrelatedness.
-Shared- parent groups are inferred at the block level rather than
+Shared-parent groups are inferred at the block level rather than
 confirmed as independent pairwise half-sib tests.
 
 ## Documentation
