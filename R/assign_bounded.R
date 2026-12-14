@@ -336,8 +336,9 @@
       candidate_conflict_effective[[best_position]],
       reject_context,
       single_parent_no_offspring =
-        "reference_composition" %in% names(reference) &&
-          identical(reference$reference_composition[[1L]], "1P+0O")
+        isTRUE(
+          .is_single_parent_no_offspring(reference, 1L) # nolint: object_usage_linter. # Cross-file helper.
+        )
     )
     rejected <- nzchar(reason)
 

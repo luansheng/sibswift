@@ -34,6 +34,26 @@ and \verb{LATENT:} nodes; it is not a registered-family count. The print method
 shows compact \code{n}, missing/non-finite, quantile and range lines for the
 numeric evidence fields instead of printing raw summary lists.
 }
+\section{Reference checks}{
+
+\code{reference_audit} is \code{NULL} without a reference check. Otherwise it reports
+the reference-sibling convergence flag (\code{converged}), the number of checked
+families (\code{n_checked}), the count with status \code{PASS} (\code{n_passed}), the count
+with \code{assignment_ready} at the check (\code{n_ready}) and the count present in
+the score matrix (\code{n_scored}). Only IDs in the original check are counted.
+\code{n_passed_unscored} and \code{n_scored_without_ready} describe discrepancies.
+The \code{families} table retains the original check status, readiness and
+exclusion fields and adds \code{scored}. A provisional family can enter scoring
+before formal confirmation. If the check did not converge, inspect the
+reference records before interpreting a batch with no scored families.
+The summary never changes eligibility, scores or assignments.
+}
+
+\examples{
+sim <- simulate_sibship_data(n_families = 3, n_snps = 100, seed = 1)
+fit <- assign_families(sim$genotype, sim$parents, sim$ref_sibs)
+summary(fit)$reference_audit$n_ready
+}
 \seealso{
 Other assignment: 
 \code{\link{.error_consistency}()},

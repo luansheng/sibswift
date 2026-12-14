@@ -373,6 +373,16 @@
     stringsAsFactors = FALSE
   )
 
+  safe_ref_sib <- ref_sib_check$status %in%
+      c("CONFIRMED", "AMBIGUOUS", "INSUFFICIENT_INFORMATION") &
+    !ref_sib_check$recorded_family %in% ambiguity_family &
+    .effective_ref_sib_mask(ref_sibs, genotype = genotype) # nolint: object_usage_linter. # Cross-file helper.
+  safe_ref_sib[is.na(safe_ref_sib)] <- FALSE
+  safe_sib_n <- tabulate(
+    match(ref_sibs$family_id[safe_ref_sib], family_ids),
+    nbins = length(family_ids)
+  )
+
   for (ff in seq_along(family_ids)) {
     family_id <- family_ids[[ff]]
     family_ref_sib <- ref_sib_check$recorded_family == family_id
@@ -440,8 +450,11 @@
     # the caller's explicit external trust rather than on sibswift's own genetic
     # verification.
     families$external_authorised[[ff]] <- decision$external_authorised
+    frozen_1p0o <- families$n_usable_parents[[ff]] == 1L &&
+      safe_sib_n[[ff]] == 0L
     families$assignment_ready[[ff]] <- decision$assignment_ready &&
-      !identical(families$reference_composition[[ff]], "1P+0O")
+      !identical(families$reference_composition[[ff]], "1P+0O") &&
+      !frozen_1p0o
     families$validation_source[[ff]] <- decision$validation_source
     families$status[[ff]] <- decision$status
     families$genetic_status[[ff]] <- decision$genetic_status
@@ -499,6 +512,13 @@
     research = frozen_research,
     scoring_parent_n = frozen_parent_n
   )
+  authorised_frozen_1p0o <- .reference_authorised(families) &
+    !.family_contradicted(families) &
+    frozen_parent_n == 1L &
+    safe_sib_n == 0L
+  qualification$tier[authorised_frozen_1p0o] <- "PARENT_OFFSPRING_EVIDENCE"
+  qualification$reason[authorised_frozen_1p0o] <- ""
+  qualification$basis[authorised_frozen_1p0o] <- ""
   families$qualification_tier <- qualification$tier
   families$exclusion_reason <- qualification$reason
   families$exclusion_basis <- qualification$basis

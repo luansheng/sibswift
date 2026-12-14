@@ -1049,9 +1049,8 @@
     family = merged$posterior_family,
     unknown = merged$posterior_unknown
   )
-  single_parent_no_offspring <- if ("reference_composition" %in%
-                                        names(references)) {
-    references$reference_composition[safe_best_index] %in% "1P+0O"
+  single_parent_no_offspring <- if (nrow(references) > 0L) {
+    .is_single_parent_no_offspring(references, safe_best_index)
   } else {
     rep(FALSE, n_test)
   }
@@ -1337,8 +1336,7 @@
     conflict_effective,
     context,
     single_parent_no_offspring =
-      "reference_composition" %in% names(reference) &&
-        identical(reference$reference_composition[[1L]], "1P+0O")
+      isTRUE(.is_single_parent_no_offspring(reference, 1L))
   )
   rejected <- nzchar(reason)
   posterior_check <- .posterior_assignment_check(
@@ -1741,13 +1739,39 @@
   )
 }
 
-.unchecked_family_table <- function(parent_entries, ref_sib_table) {
+# A scored candidate is structurally 1P+0O when its recorded composition is
+# `1P+0O` or its qualification tier was set to `PARENT_OFFSPRING_EVIDENCE`
+# because zero effective reference siblings entered scoring.
+.is_single_parent_no_offspring <- function(references, index = NULL) {
+  if (is.null(references) || nrow(references) == 0L) {
+    return(logical(0))
+  }
+  comp <- if ("reference_composition" %in% names(references)) {
+    references$reference_composition %in% "1P+0O"
+  } else {
+    rep(FALSE, nrow(references))
+  }
+  tier <- if ("qualification_tier" %in% names(references)) {
+    references$qualification_tier %in% "PARENT_OFFSPRING_EVIDENCE"
+  } else {
+    rep(FALSE, nrow(references))
+  }
+  out <- comp | tier
+  if (is.null(index)) out else out[index]
+}
+
+.unchecked_family_table <- function(parent_entries, ref_sib_table,
+                                    genotype = NULL) {
   family_ids <- union(names(parent_entries), unique(ref_sib_table$family_id))
   complete_parents <- .complete_parent_entries(parent_entries, family_ids)
   equivalence <- .parent_equivalence(complete_parents, family_ids)
   n_usable_parents <- vapply(complete_parents, .known_parent_count, integer(1))
+  effective_ref <- .effective_ref_sib_mask( # nolint: object_usage_linter. # Cross-file helper.
+    ref_sib_table,
+    genotype
+  )
   n_confirmed_ref_sibs <- as.integer(table(factor(
-    ref_sib_table$family_id,
+    ref_sib_table$family_id[effective_ref],
     levels = family_ids
   )))
   composition <- paste0(n_usable_parents, "P+", n_confirmed_ref_sibs, "O")

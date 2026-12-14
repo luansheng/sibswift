@@ -81,10 +81,11 @@
 #'   the checked reference path. Registered families and reference siblings are
 #'   still required for the frozen reference check.
 #'
-#' @param mating_system Optional named list declaring the mating system. The
-#'   declaration changes how shared-parent alternatives are interpreted; it does
-#'   not change the genotype model. See the mating-system section in
-#'   [check_reference_records()].
+#' @param mating_system Optional named list declaring `allow_sire_reuse` and
+#'   `allow_dam_reuse` (both default to `FALSE`). Set a side to `TRUE` whenever
+#'   registered sires or dams may have additional mates (registered or
+#'   unregistered) in the cohort. See the *Mating system and single-parent
+#'   resolution* section below.
 #'
 #' @param population_af Optional named numeric vector of dosage-allele
 #'   frequencies: the frequency of the allele counted by dosage `2`. This is
@@ -166,10 +167,12 @@
 #'     families. It can turn an otherwise rejected test into an assignment with
 #'     an explicit evidence scope.
 #'   * `cluster_min_tests`: positive integer, default `3L`. Minimum number of
-#'     rejected test members that the cluster-self-only tier requires.
-#'   * `single_parent_cluster_check`: logical, default `TRUE`. It enables the
-#'     one-parent, one-reference-sibling cluster check. It can turn an otherwise
-#'     rejected test into an assignment with an explicit evidence scope.
+#'     test members other than the reference sibling required by the cluster
+#'     evidence checks.
+#'   * `single_parent_cluster_check`: logical, default `TRUE`. It requires tests
+#'     assigned to a provisional one-parent, one-reference-sibling family to
+#'     co-cluster with that reference sibling. Tests that fail this check are
+#'     demoted to `REJECT` with `single_parent_cluster_below_threshold;`.
 #'   * `store_full_matrices`: logical, default `FALSE`. Registered-family
 #'     `conflict_matrix` columns are always retained; `TRUE` additionally keeps
 #'     the full new-cross and latent-parent matrix columns. It changes storage,
@@ -207,6 +210,39 @@
 #'   outer layer. Forked workers share the parent's memory until a page is
 #'   written, and a socket worker holds its own full copy of everything it is
 #'   sent.
+#'
+#' @section Mating system and single-parent resolution:
+#' Set `mating_system` to reflect the mating design. Both parent roles
+#' default to a single mating. If a sire or dam could also have mated with
+#' another registered or unregistered partner, set `allow_sire_reuse = TRUE`
+#' or `allow_dam_reuse = TRUE` for that role.
+#'
+#' A single-parent family needs at least one usable reference sibling to
+#' support a family label. A sibling needs a weight greater than
+#' `.Machine$double.eps` and at least one observed genotype. Reference
+#' checking can also exclude a sibling. Without usable siblings (`1P+0O`),
+#' the full-sib and same-side half-sib predictions coincide. A family in
+#' this state can contribute to diagnostics and competition. If it ranks
+#' first, the result includes `single_parent_without_offspring_evidence;`
+#' and the test individual remains unassigned.
+#'
+#' Reference siblings can change the predicted transmission from the untyped
+#' mate. Even several siblings may leave it unchanged, for example when the
+#' test individual has no observed markers in common with them.
+#' The primary relationship contrast (`relation_gap_log_bf`) omits the
+#' family's own same-side half-sib model under both reuse settings
+#' (`relation_gate_scope = "SINGLE_PARENT_DEGENERATE_EXEMPT"`). With reuse
+#' disabled, an assignment can therefore depend on the single-mating assumption.
+#'
+#' With reuse enabled, declared cross-family half-sib links are omitted
+#' from the primary contrast. For an eligible leading single-parent family,
+#' `resolution_gap_log_bf` compares that family with its own same-side
+#' half-sib alternative and candidates sharing that parent. Failure gives
+#' `shared_parent_unresolved;`. This reason alone cannot confirm parentage.
+#' Offspring of a close relative of the registered parent may also receive it.
+#' The half-sib model assumes an unrelated mate in Hardy-Weinberg equilibrium.
+#' When the two mates are full siblings, three-quarter siblings can receive
+#' enough support for the registered family to pass the comparison.
 #'
 #' @return An object of class \code{sibswift_result}, a list containing:
 #' \describe{

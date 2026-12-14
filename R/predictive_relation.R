@@ -245,13 +245,16 @@
   dimnames(share_dam) <- list(family_ids, family_ids)
 
   mode_row <- mode_table[match(family_ids, mode_table$family_id), , drop = FALSE]
-  # Two readings of "one known parent". The relation gate asks about the model
-  # structure, so it counts a single parent with no offspring reference sibling as well
-  # (design 4.6.3 / 4.9): the full-sib likelihood of such a family equals the
-  # half-sib likelihood routed through that one parent, so its own half-sib
-  # alternative must not be counted as a competing explanation. Parent
-  # resolution instead needs an offspring reference sibling to resolve against, so it
-  # keeps the stricter reading.
+  # Two distinct cases share the historical `SINGLE_PARENT_DEGENERATE_EXEMPT`
+  # primary-gate scope (design 4.6 / 4.6.3 / 4.9):
+  # (1) Zero effective reference siblings (`n_ref_sibs == 0L`, `1P+0O`): the
+  #     full-sib likelihood equals the same-side half-sib likelihood by
+  #     construction across every marker, and the family can never bind a label.
+  # (2) Reference siblings can change the mate's transmission probability,
+  #     but informative observations can also leave its mean at the population
+  #     frequency. The primary contrast always omits the diagonal on the typed
+  #     side. With reuse enabled, eligible families test that alternative
+  #     and other candidates sharing the parent in resolution_gap_log_bf.
   degenerate_sire <- mode_row$has_sire & !mode_row$has_dam
   degenerate_dam <- !mode_row$has_sire & mode_row$has_dam
   single_sire <- degenerate_sire & mode_row$n_ref_sibs >= 1L

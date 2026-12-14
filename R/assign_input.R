@@ -330,11 +330,15 @@
       "i" = "Use `reconstruct_sibships()` for offspring-only sibship reconstruction."
     ))
   }
-  list(
+  list( # nolint: object_usage_linter. # The genotype argument is used by a cross-file helper.
     ref_check = NULL,
     parents = parent_entries,
     ref_sibs = ref_sibs,
-    families = .unchecked_family_table(parent_entries, ref_sib_table),
+    families = .unchecked_family_table(
+      parent_entries,
+      ref_sib_table,
+      genotype = genotype
+    ),
     background = .prepare_background(genotype, test_ids, population_af),
     error_rate = .normalize_marker_vector(
       error_rate,
@@ -424,6 +428,9 @@
     test_ids,
     backend = backend
   )
-  out[, colnames(raw)] <- raw[test_ids, colnames(raw), drop = FALSE]
+  # A family with no typed parents and no usable siblings can still appear
+  # in the raw reference table after exclusion from predictive scoring.
+  scored <- intersect(family_ids, colnames(raw))
+  out[, scored] <- raw[test_ids, scored, drop = FALSE]
   out
 }

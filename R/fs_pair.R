@@ -110,7 +110,7 @@
       kern, idx, .fs_fallback_reason(kern, "invalid pair input fields") # nolint: object_usage_linter.
     ))
   }
-  tab <- .fs_pair_tables(kern)
+  tab <- .fs_pair_tables(kern) # nolint: object_usage_linter. # Cross-file helper.
   threads <- if (.parallel_worker_active() || is.null(kern$fs_pair_threads)) {
     1L
   } else {

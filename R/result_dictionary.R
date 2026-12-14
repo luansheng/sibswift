@@ -748,8 +748,13 @@ result_dictionary <- function() {
     reject_reason = paste0(
       "Semicolon-separated reasons for non-assignment; empty when ASSIGNED. ",
       "single_parent_without_offspring_evidence means the leading family has ",
-      "one genotyped parent and no reference sibling, so it can be scored but ",
-      "not bound; supply the missing parent or at least one reference sibling."
+      "one genotyped parent and zero effective reference siblings (including ",
+      "all-missing, zero-weight, or check-excluded reference siblings), so it ",
+      "may be scored without a label. Supply the missing parent or at least one ",
+      "effective reference sibling. shared_parent_unresolved means ",
+      "mating_system allows reuse of the leading single-parent candidate's ",
+      "known parent and resolution_gap_log_bf could not separate that family ",
+      "from an alternative sharing that parent. This does not confirm parentage."
     ),
     conflict_expected = "Expected conflict count for the reported trio or an upper bound for a duo.",
     conflict_tail_p = "Upper-tail diagnostic for the observed conflict count.",
@@ -857,12 +862,25 @@ result_dictionary <- function() {
       "`registered_cross` denotes a registered family; `REJECT` is not a node ",
       "or family."
     ),
-    relation_gate_scope = "Scope in which the relationship contrast was evaluated.",
+    relation_gate_scope = paste0(
+      "Scope of the primary relationship contrast: STANDARD for two-parent and ",
+      "zero-parent candidates, or SINGLE_PARENT_DEGENERATE_EXEMPT for ",
+      "single-parent candidates. The primary contrast omits the family's ",
+      "own same-side half-sib model under both settings. The predictions ",
+      "coincide with zero effective reference siblings. With effective ",
+      "siblings and reuse enabled, eligible candidates are also checked ",
+      "using resolution_gap_log_bf."
+    ),
     shared_parent_annotation = paste0(
       "Annotation of a shared-parent relationship when the assigned family ",
       "shares a parent with another candidate."
     ),
-    resolution_gap_log_bf = "Log Bayes-factor gap for resolving a shared-parent ambiguity; natural-log units (nats).",
+    resolution_gap_log_bf = paste0(
+      "Log Bayes-factor gap comparing a single-parent candidate against ",
+      "same-parent alternatives (including its own HWE-mate half-sib model) ",
+      "when mating_system enables reuse of that parent role, in natural-log ",
+      "units (nats)."
+    ),
     cross_sire_id = "Candidate sire ID for a candidate-cross assignment.",
     cross_dam_id = "Candidate dam ID for a candidate-cross assignment.",
     cross_reference_class = "Reference class of the candidate cross.",

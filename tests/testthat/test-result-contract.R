@@ -634,3 +634,70 @@ test_that("the output dictionary states evidence levels, units and status roles"
   expect_match(na_meaning(assignment, "assignments", "reliability"), "does not enter assignment", fixed = TRUE)
   expect_match(na_meaning(recon, "membership", "fs_group_id"), "non-membership", fixed = TRUE)
 })
+
+test_that("the reference audit distinguishes provisional scoring from reference approval", {
+  sim <- suppressMessages(simulate_sibship_data(
+    n_families = 5, n_snps = 100, n_offspring_per_family = 2,
+    n_ref_sibs_per_family = 1, n_unknown = 0, seed = 1721
+  ))
+  sim$parents$dam_id <- NA_character_
+  fit <- .rc_fit(sim)
+  before <- serialize(fit, NULL)
+  expect_silent(s <- summary(fit))
+  audit <- s$reference_audit
+  expect_identical(serialize(fit, NULL), before)
+  expect_true(audit$converged)
+  expect_identical(audit$n_checked, 5L)
+  expect_identical(audit$n_ready, 0L)
+  expect_identical(audit$n_passed, 0L)
+  expect_identical(audit$n_scored, 5L)
+  expect_identical(audit$n_scored_without_ready, 5L)
+  expect_true(all(audit$families$scored))
+  expect_identical(audit$families$status, fit$reference_check$families$status)
+  unchecked <- suppressMessages(assign_families(
+    sim$genotype, sim$parents, sim$ref_sibs, reference_policy = "none"
+  ))
+  expect_null(summary(unchecked)$reference_audit)
+  expect_null(summary(.rc_empty_result())$reference_audit)
+})
+
+test_that("a nonconverged reference check can have PASS records but no scored families", {
+  sim <- suppressMessages(simulate_sibship_data(
+    n_families = 5, n_snps = 100, n_offspring_per_family = 2,
+    n_ref_sibs_per_family = 2, n_unknown = 0, seed = 1721
+  ))
+  sim$parents$dam_id <- NA_character_
+  check <- suppressMessages(check_reference_records(
+    sim$genotype, parents = sim$parents, ref_sibs = sim$ref_sibs, max_iter = 1L, tol = 1e-12
+  ))
+  fit <- suppressMessages(assign_families(
+    sim$genotype, sim$parents, sim$ref_sibs, reference_check = check
+  ))
+  expect_silent(s <- summary(fit))
+  audit <- s$reference_audit
+  expect_false(audit$converged)
+  expect_gt(audit$n_passed, 0L)
+  expect_identical(audit$n_passed, sum(check$families$status == "PASS"))
+  expect_identical(audit$n_passed_unscored, audit$n_passed)
+  expect_identical(audit$n_ready, 0L)
+  expect_identical(audit$n_scored, 0L)
+  expect_false(any(audit$families$scored))
+  expect_identical(audit$families$exclusion_reason, check$families$exclusion_reason)
+  expect_identical(s$n_rejected, s$n_individuals)
+  printed <- paste(capture.output(print(s), type = "message"), collapse = " ")
+  expect_match(printed, "did not converge", fixed = TRUE)
+})
+
+test_that("the reference audit matches registered IDs across storage layouts", {
+  sim <- .rc_sim()
+  slim <- .rc_catalog_fit(sim)
+  full <- .rc_catalog_fit(sim, store = TRUE)
+  audit <- summary(full)$reference_audit
+  expect_identical(audit, summary(slim)$reference_audit)
+  expect_identical(audit$n_checked, nrow(sim$parents))
+  expect_identical(audit$n_scored, sum(sim$parents$family_id %in% colnames(full$score_matrix)))
+  expect_identical(audit$n_ready, sum(full$reference_check$families$assignment_ready))
+  expect_identical(audit$families$family_id, full$reference_check$families$family_id)
+  expect_true(all(audit$families$family_id %in% sim$parents$family_id))
+  expect_gt(summary(full)$n_scored_families, audit$n_scored)
+})

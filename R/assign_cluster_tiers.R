@@ -47,13 +47,16 @@
 # ============================================================================
 #
 # Post-Static verification for provisional single-parent single-reference-sibling
-# (`1P+1O`, `INSUFFICIENT_INFORMATION`) families. The per-individual
-# full-sib-versus-half-sib distinction is structurally degenerate for these
-# families, so Static assignment alone cannot exclude same-side half-sibs; the
-# assigned tests must instead co-cluster with the family's ref_check-safe reference sibling
-# under the same cluster machinery as the CLUSTER_SELF_ONLY tier
-# (`.cso_form_cluster`, `cluster_min_tests`). Assigned tests that do not
-# co-cluster are demoted to REJECT with
+# (`1P+1O`, `INSUFFICIENT_INFORMATION`) families. Although one informative
+# reference sibling can separate the full-sib and same-side half-sib
+# predictive distributions across polymorphic markers, a sole reference sibling
+# has zero sibling peers under leave-one-out checking (so a mislabeled or
+# half-sib reference sibling cannot self-verify), and under the default
+# closed-mating setting (`allow_*_reuse = FALSE`) same-side self-HS is not
+# checked per individual. Assigned tests must therefore co-cluster with the
+# family's ref_check-safe reference sibling under the same cluster machinery as
+# the CLUSTER_SELF_ONLY tier (`.cso_form_cluster`, `cluster_min_tests`).
+# Assigned tests that do not co-cluster are demoted to REJECT with
 # `reject_reason = "single_parent_cluster_below_threshold;"`. Disabled runs
 # keep the legacy pipeline untouched: no result component, no parameter record.
 

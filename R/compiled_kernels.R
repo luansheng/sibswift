@@ -142,9 +142,10 @@
   test_geno <- genotype[test_ids, , drop = FALSE]
 
   if (nrow(ref_sib_table) > 0) {
-    ref_sib_geno <- attr(ref_sib_table, "geno")
-    ref_sib_family <- match(ref_sib_table$family_id, family_ids)
-    ref_sib_weight <- ref_sib_table$weight
+    keep_ref <- ref_sib_table$family_id %in% family_ids
+    ref_sib_geno <- attr(ref_sib_table, "geno")[keep_ref, , drop = FALSE]
+    ref_sib_family <- match(ref_sib_table$family_id[keep_ref], family_ids)
+    ref_sib_weight <- ref_sib_table$weight[keep_ref]
   } else {
     ref_sib_geno <- matrix(numeric(), nrow = 0L, ncol = ncol(genotype))
     ref_sib_family <- integer()

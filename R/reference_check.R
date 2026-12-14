@@ -171,11 +171,14 @@
 #'   scope, `assignment_ready` verdict, and the design §3.3.1 qualification
 #'   tier: `qualification_tier` (`FORMAL`, `RESEARCH_CANDIDATE`,
 #'   `PARENT_OFFSPRING_EVIDENCE`, `EXCLUDED`) with `exclusion_reason` and
-#'   `exclusion_basis` filled for an excluded family. The tier is read off the
-#'   reference composition, so a zero-reference-sibling `2P+0O` or `1P+0O` family is a
-#'   research candidate here even when this ref_check cleared it for assignment:
-#'   the tier records what the genotype evidence says, not what the run was
-#'   allowed to do. `assignment_ready` is that separate verdict, and it holds
+#'   `exclusion_basis` filled for an excluded family. The tier normally follows
+#'   the reference composition. A single-parent record with no safe,
+#'   positive-weight reference sibling carrying an observed genotype is also
+#'   `PARENT_OFFSPRING_EVIDENCE`, even when reference rows remain in its recorded
+#'   composition. A `2P+0O` record can remain `RESEARCH_CANDIDATE` when external
+#'   trust makes it assignment-ready: the tier records what the genotype evidence
+#'   says, not what the run was allowed to do. `assignment_ready` is that separate
+#'   verdict, and it holds
 #'   two conditions at once: the reference authorised the record (its own
 #'   verdict, or the caller's explicit external trust under
 #'   `allow_unverified_parents = TRUE`) *and* the record can structurally carry
