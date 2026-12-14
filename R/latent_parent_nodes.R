@@ -393,9 +393,9 @@
     source_in_scoring <- !is.null(scoring_ref_sibs) &&
       nodes$family_id[[index]] %in% scoring_ref_sibs$family_id
     if (source_in_scoring) {
+      eff <- .effective_ref_sib_mask(scoring_ref_sibs, genotype) # nolint: object_usage_linter. # Cross-file helper.
       slice <- scoring_ref_sibs[
-        scoring_ref_sibs$family_id == nodes$family_id[[index]] &
-          !is.na(scoring_ref_sibs$weight) & scoring_ref_sibs$weight > 0,
+        scoring_ref_sibs$family_id == nodes$family_id[[index]] & eff,
         ,
         drop = FALSE
       ]
@@ -407,6 +407,13 @@
         raw_ref_sibs,
         reference_check
       )
+      if (!is.null(slice) && nrow(slice) > 0L) {
+        slice <- slice[
+          .effective_ref_sib_mask(slice, genotype), # nolint: object_usage_linter. # Cross-file helper.
+          ,
+          drop = FALSE
+        ]
+      }
     }
     if (is.null(slice) || nrow(slice) == 0L) {
       keep[[index]] <- FALSE

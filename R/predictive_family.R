@@ -701,7 +701,10 @@
   child_probability <- vapply(seq_len(3L), function(genotype) {
     sum(state_probability * transmission[, , genotype])
   }, numeric(1))
-  predictive <- .child_emission_product(child_probability, emission)
+  predictive <- .child_emission_product( # nolint: object_usage_linter. # Cross-file helper.
+    child_probability,
+    emission
+  )
   sire_margin <- rowSums(state_probability)
   dam_margin <- colSums(state_probability)
   paternal_child <- .partial_pc_resolved(
@@ -716,8 +719,14 @@
     transmission = transmission,
     shared_role = "dam"
   )
-  paternal_half_sib <- .child_emission_product(paternal_child, emission)
-  maternal_half_sib <- .child_emission_product(maternal_child, emission)
+  paternal_half_sib <- .child_emission_product( # nolint: object_usage_linter. # Cross-file helper.
+    paternal_child,
+    emission
+  )
+  maternal_half_sib <- .child_emission_product( # nolint: object_usage_linter. # Cross-file helper.
+    maternal_child,
+    emission
+  )
   informative <- has_evidence && any(
     abs(predictive - background_obs) > 64 * .Machine$double.eps
   )

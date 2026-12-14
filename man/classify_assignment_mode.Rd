@@ -15,11 +15,14 @@ markers in columns.}
 can use \code{NA} or empty IDs for the missing parent.}
 
 \item{ref_sibs}{Optional \code{sibswift_ref_sibs} object or compatible data frame with
-\code{individual_id} and \code{family_id}.}
+\code{individual_id} and \code{family_id}. Reference siblings require a weight above
+\code{.Machine$double.eps} and, when genotypes are available, at least one
+observed marker to count as effective evidence.}
 }
 \value{
 A data frame with one row per family and columns describing known
-parent availability, reference-sibling count, and selected \code{mode}.
+parent availability, the effective reference-sibling count \code{n_ref_sibs},
+and selected \code{mode}.
 }
 \description{
 Classify each candidate family into the strongest assignment mode supported

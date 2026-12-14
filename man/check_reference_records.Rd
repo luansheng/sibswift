@@ -205,11 +205,14 @@ registered family with its composition, ref_check status, label evidence
 scope, \code{assignment_ready} verdict, and the design §3.3.1 qualification
 tier: \code{qualification_tier} (\code{FORMAL}, \code{RESEARCH_CANDIDATE},
 \code{PARENT_OFFSPRING_EVIDENCE}, \code{EXCLUDED}) with \code{exclusion_reason} and
-\code{exclusion_basis} filled for an excluded family. The tier is read off the
-reference composition, so a zero-reference-sibling \verb{2P+0O} or \verb{1P+0O} family is a
-research candidate here even when this ref_check cleared it for assignment:
-the tier records what the genotype evidence says, not what the run was
-allowed to do. \code{assignment_ready} is that separate verdict, and it holds
+\code{exclusion_basis} filled for an excluded family. The tier normally follows
+the reference composition. A single-parent record with no safe,
+positive-weight reference sibling carrying an observed genotype is also
+\code{PARENT_OFFSPRING_EVIDENCE}, even when reference rows remain in its recorded
+composition. A \verb{2P+0O} record can remain \code{RESEARCH_CANDIDATE} when external
+trust makes it assignment-ready: the tier records what the genotype evidence
+says, not what the run was allowed to do. \code{assignment_ready} is that separate
+verdict, and it holds
 two conditions at once: the reference authorised the record (its own
 verdict, or the caller's explicit external trust under
 \code{allow_unverified_parents = TRUE}) \emph{and} the record can structurally carry

@@ -35,7 +35,8 @@
   if (reference_policy == "none" || !allow_provisional_families) {
     return(.frozen_scoring_refs(
       references, family_table, scoring_parents, allow_empty,
-      drop_ids = family_table$family_id[layer_drop]
+      drop_ids = family_table$family_id[layer_drop],
+      genotype = genotype
     ))
   }
 
@@ -45,7 +46,8 @@
   ref_sib_status <- stats::setNames(ref_check$ref_sibs$status, ref_check$ref_sibs$individual_id)
   safe_ref_sib <- raw_ref_sibs$individual_id %in% names(ref_sib_status) &
     ref_sib_status[raw_ref_sibs$individual_id] %in%
-      c("CONFIRMED", "AMBIGUOUS", "INSUFFICIENT_INFORMATION")
+      c("CONFIRMED", "AMBIGUOUS", "INSUFFICIENT_INFORMATION") &
+    .effective_ref_sib_mask(raw_ref_sibs, genotype) # nolint: object_usage_linter. # Cross-file helper.
   safe_ref_sib_n <- tabulate(
     match(raw_ref_sibs$family_id[safe_ref_sib], family_table$family_id),
     nbins = nrow(family_table)
@@ -72,24 +74,34 @@
   }
 
   prepared_parents <- .complete_parent_entries(references$parents, seed_ids)
+  safe_sib_carrier <- provisional |
+    (family_table$reference_assignment_ready &
+      family_table$status == "PASS_UNVERIFIED" &
+      safe_ref_sib_n >= min_safe_ref_sib)
   scoring_ref_sibs <- .provisional_ref_sibs(
     genotype = genotype,
     raw_ref_sibs = raw_ref_sibs,
     frozen_ref_sibs = references$ref_sibs,
     ref_check = ref_check,
-    provisional_family_ids = family_table$family_id[provisional],
+    provisional_family_ids = family_table$family_id[safe_sib_carrier],
     safe_ref_sib = safe_ref_sib,
     seed_ids = seed_ids
   )
   entered_provisional <- family_table$joint_seed_eligible &
     !family_table$reference_assignment_ready
-  bindable <- family_table$joint_seed_eligible &
-    !.non_binding_families(family_table)
+  scoring_1p0o <- .scoring_is_1p0o(
+    family_table$family_id,
+    scoring_parents,
+    scoring_ref_sibs,
+    genotype = genotype
+  )
+  non_binding <- .non_binding_families(family_table) | scoring_1p0o
+  bindable <- family_table$joint_seed_eligible & !non_binding
   family_table$assignment_ready <- FALSE
   family_table$assignment_ready[bindable] <- TRUE
   family_table$joint_status[family_table$reference_assignment_ready] <- "NOT_RUN"
   family_table$joint_status[
-    entered_provisional & !.non_binding_families(family_table)
+    entered_provisional & !non_binding
   ] <- "STATIC_PROVISIONAL"
 
   scored <- match(seed_ids, family_table$family_id)
@@ -99,7 +111,8 @@
     ref_sibs = scoring_ref_sibs,
     families = .scoring_family_table(
       family_table[scored, , drop = FALSE],
-      parents = scoring_parents
+      parents = scoring_parents,
+      scoring_1p0o = scoring_1p0o[scored]
     ),
     background = references$background,
     error_rate = references$error_rate,
@@ -107,7 +120,23 @@
   )
 }
 
-.scoring_family_table <- function(family_table, parents) {
+.scoring_is_1p0o <- function(family_ids, scoring_parents,
+                             scoring_ref_sibs,
+                             genotype = NULL) {
+  parent_n <- .scoring_parent_counts(scoring_parents, family_ids)
+  eff_ref <- .effective_ref_sib_mask(scoring_ref_sibs, genotype) # nolint: object_usage_linter. # Cross-file helper.
+  ref_n <- if (length(eff_ref) > 0L) {
+    tabulate(
+      match(scoring_ref_sibs$family_id[eff_ref], family_ids),
+      nbins = length(family_ids)
+    )
+  } else {
+    integer(length(family_ids))
+  }
+  parent_n == 1L & ref_n == 0L
+}
+
+.scoring_family_table <- function(family_table, parents, scoring_1p0o = NULL) {
   scoring_parent_n <- .scoring_parent_counts(
     parents,
     family_table$family_id
@@ -123,6 +152,11 @@
     research = research,
     scoring_parent_n = scoring_parent_n
   )
+  if (!is.null(scoring_1p0o) && any(scoring_1p0o)) {
+    qualification$tier[scoring_1p0o] <- "PARENT_OFFSPRING_EVIDENCE"
+    qualification$reason[scoring_1p0o] <- ""
+    qualification$basis[scoring_1p0o] <- ""
+  }
   family_table$qualification_tier <- qualification$tier
   family_table$exclusion_reason <- qualification$reason
   family_table$exclusion_basis <- qualification$basis
@@ -181,13 +215,20 @@
 }
 
 .frozen_scoring_refs <- function(references, family_table,
-                                      scoring_parents, allow_empty,
-                                      drop_ids = character(0)) {
+                                 scoring_parents, allow_empty,
+                                 drop_ids = character(0),
+                                 genotype = NULL) {
   selected <- family_table$joint_seed_eligible
   if (!any(selected)) {
     return(.no_scoring_refs(references, family_table, allow_empty))
   }
-  bindable <- selected & !.non_binding_families(family_table)
+  scoring_1p0o <- .scoring_is_1p0o(
+    family_table$family_id,
+    scoring_parents,
+    references$ref_sibs,
+    genotype = genotype
+  )
+  bindable <- selected & !.non_binding_families(family_table) & !scoring_1p0o
   family_table$assignment_ready <- FALSE
   family_table$assignment_ready[bindable] <- TRUE
   family_table$joint_status[selected] <- "NOT_RUN"
@@ -197,7 +238,8 @@
     ref_sibs = references$ref_sibs,
     families = .scoring_family_table(
       family_table[selected, , drop = FALSE],
-      parents = scoring_parents
+      parents = scoring_parents,
+      scoring_1p0o = scoring_1p0o[selected]
     ),
     background = references$background,
     error_rate = references$error_rate,
@@ -390,7 +432,9 @@
   } else {
     frozen_ref_sibs$individual_id
   }
-  weak_ref_sib_rows <- safe_ref_sib & raw_ref_sibs$family_id %in% provisional_family_ids
+  weak_ref_sib_rows <- safe_ref_sib &
+    !raw_ref_sibs$individual_id %in% frozen_ref_sib_ids &
+    raw_ref_sibs$family_id %in% provisional_family_ids
   check_index <- match(raw_ref_sibs$individual_id[weak_ref_sib_rows], ref_check$ref_sibs$individual_id)
   trust <- ref_check$ref_sibs$responsibility[check_index]
   no_loo_family_evidence <- ref_check$ref_sibs$effective_marker_count[check_index] == 0L

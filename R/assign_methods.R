@@ -62,6 +62,22 @@ print.sibswift_result <- function(x, ...) {
 #'   and `LATENT:` nodes; it is not a registered-family count. The print method
 #'   shows compact `n`, missing/non-finite, quantile and range lines for the
 #'   numeric evidence fields instead of printing raw summary lists.
+#' @section Reference checks:
+#' `reference_audit` is `NULL` without a reference check. Otherwise it reports
+#' the reference-sibling convergence flag (`converged`), the number of checked
+#' families (`n_checked`), the count with status `PASS` (`n_passed`), the count
+#' with `assignment_ready` at the check (`n_ready`) and the count present in
+#' the score matrix (`n_scored`). Only IDs in the original check are counted.
+#' `n_passed_unscored` and `n_scored_without_ready` describe discrepancies.
+#' The `families` table retains the original check status, readiness and
+#' exclusion fields and adds `scored`. A provisional family can enter scoring
+#' before formal confirmation. If the check did not converge, inspect the
+#' reference records before interpreting a batch with no scored families.
+#' The summary never changes eligibility, scores or assignments.
+#' @examples
+#' sim <- simulate_sibship_data(n_families = 3, n_snps = 100, seed = 1)
+#' fit <- assign_families(sim$genotype, sim$parents, sim$ref_sibs)
+#' summary(fit)$reference_audit$n_ready
 #' @family assignment
 #' @export
 summary.sibswift_result <- function(object, ...) {
@@ -116,8 +132,30 @@ summary.sibswift_result <- function(object, ...) {
     frequency_source = object$params$background_frequency_source,
     backend = object$params$backend_used,
     n_cores_requested = object$params$n_cores_requested,
-    n_cores = object$params$n_cores
+    n_cores = object$params$n_cores,
+    reference_audit = .assignment_reference_audit(object$reference_check, scored_family_ids)
   ), class = "sibswift_assignment_summary")
+}
+
+.assignment_reference_audit <- function(check, scored_ids) {
+  if (is.null(check)) {
+    return(NULL)
+  }
+  extra <- intersect(c("exclusion_reason", "exclusion_basis"), names(check$families))
+  fields <- c("family_id", "status", "assignment_ready", extra)
+  families <- check$families[, fields, drop = FALSE]
+  families$scored <- families$family_id %in% scored_ids
+  passed <- families$status == "PASS"
+  list(
+    converged = check$convergence$converged,
+    n_checked = nrow(families),
+    n_passed = sum(passed),
+    n_ready = sum(families$assignment_ready),
+    n_scored = sum(families$scored),
+    n_passed_unscored = sum(passed & !families$scored),
+    n_scored_without_ready = sum(families$scored & !families$assignment_ready),
+    families = families
+  )
 }
 
 .assignment_summary_numeric <- function(x) {
@@ -178,6 +216,23 @@ print.sibswift_assignment_summary <- function(x, ...) {
     "unrelatedness. Scored family columns include registered families, ",
     "VIRTUAL: candidate crosses and LATENT: nodes, not only registered families."
   ))
+  audit <- x$reference_audit
+  if (!is.null(audit)) {
+    cli::cli_h2("Registered families")
+    cli::cli_text(paste0(
+      "Checked {audit$n_checked}, PASS {audit$n_passed}, ready at check ",
+      "{audit$n_ready}, scored {audit$n_scored}."
+    ))
+    if (identical(audit$converged, FALSE)) {
+      cli::cli_text("Reference-sibling checking did not converge.")
+    }
+    if (audit$n_passed_unscored > 0L || audit$n_scored_without_ready > 0L) {
+      cli::cli_text(paste0(
+        "Passed without scoring {audit$n_passed_unscored}, ",
+        "scored without initial readiness {audit$n_scored_without_ready}."
+      ))
+    }
+  }
   cli::cli_h2("Status counts")
   print(x$status_counts)
   cli::cli_h2("Assignments per family label")

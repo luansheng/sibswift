@@ -1,3 +1,35 @@
+# Changes in version 1.0.0.9000
+
+## Bug fixes
+
+* Fixed an out-of-bounds error in reference-sibling IBS diagnostics when
+  an unchecked family with no typed parents has only zero-weight or
+  entirely missing sibling records alongside other scored families.
+
+* Single-parent families whose reference siblings contribute zero effective
+  genotypic evidence (zero weight, all-missing genotypes, or zero safe
+  reference siblings after reference checking) are now consistently classified
+  as `duo_no_ref_sib` (`1P+0O`), held non-bindable (`assignment_ready = FALSE`,
+  `qualification_tier = "PARENT_OFFSPRING_EVIDENCE"`), and rejected with
+  `single_parent_without_offspring_evidence;` across both checked and unchecked
+  assignment paths. Conversely, genuine `1P+1O` families authorised under
+  `allow_unverified_parents = TRUE` (`PASS_UNVERIFIED`) now retain their safe
+  reference sibling during assignment scoring instead of dropping to `1P+0O`.
+
+## Assignment summaries
+
+* `summary(fit)$reference_audit` reports reference-check convergence and
+  separates PASS, readiness at the check and actual scoring by family ID.
+  It leaves assignment decisions and exported tables unchanged.
+
+## Documentation
+
+* Clarified single-parent full-sib versus same-side half-sib identifiability,
+  `mating_system` (`allow_sire_reuse` / `allow_dam_reuse`) semantics,
+  `SINGLE_PARENT_DEGENERATE_EXEMPT`, `resolution_gap_log_bf`,
+  `shared_parent_unresolved;`, and `1P+1O` co-clustering (`SPC`) in
+  `assign_families()`, `result_dictionary()`, and the sparse-families vignette.
+
 # Changes in version 1.0.0
 
 sibswift 1.0.0 is the first stable major release of the established registered-

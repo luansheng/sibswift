@@ -2,6 +2,37 @@
 # x.R — Mode-aware likelihood and robustness helpers for sibswift-X
 # ============================================================================
 
+# Effective reference siblings require positive weight and, whenever genotypes
+# are available, at least one non-missing marker call.
+.effective_ref_sib_mask <- function(ref_sib_table, genotype = NULL) {
+  if (is.null(ref_sib_table) || nrow(ref_sib_table) == 0L) {
+    return(logical(0))
+  }
+  n <- nrow(ref_sib_table)
+  has_weight <- if ("weight" %in% names(ref_sib_table)) {
+    is.finite(ref_sib_table$weight) & ref_sib_table$weight > .Machine$double.eps
+  } else {
+    rep(TRUE, n)
+  }
+  ids <- as.character(ref_sib_table$individual_id)
+  geno <- attr(ref_sib_table, "geno")
+  if (!is.null(geno)) {
+    if (!is.null(rownames(geno)) && all(ids %in% rownames(geno))) {
+      geno <- geno[ids, , drop = FALSE]
+    } else if (nrow(geno) != n) {
+      geno <- NULL
+    }
+  }
+  if (is.null(geno) && !is.null(genotype) && !is.null(rownames(genotype)) &&
+    all(ids %in% rownames(genotype))) {
+    geno <- genotype[ids, , drop = FALSE]
+  }
+  if (is.null(geno)) {
+    return(has_weight)
+  }
+  has_weight & (rowSums(!is.na(geno)) > 0L)
+}
+
 #' Classify assignment evidence mode for candidate families
 #'
 #' Classify each candidate family into the strongest assignment mode supported
@@ -13,9 +44,12 @@
 #'   `family_id` and may contain `sire_id` and `dam_id`; single-parent families
 #'   can use `NA` or empty IDs for the missing parent.
 #' @param ref_sibs Optional `sibswift_ref_sibs` object or compatible data frame with
-#'   `individual_id` and `family_id`.
+#'   `individual_id` and `family_id`. Reference siblings require a weight above
+#'   `.Machine$double.eps` and, when genotypes are available, at least one
+#'   observed marker to count as effective evidence.
 #' @return A data frame with one row per family and columns describing known
-#'   parent availability, reference-sibling count, and selected `mode`.
+#'   parent availability, the effective reference-sibling count `n_ref_sibs`,
+#'   and selected `mode`.
 #' @family assignment
 #' @examples
 #' sim <- simulate_sibship_data(n_families = 2, n_snps = 50)
@@ -46,6 +80,7 @@ classify_assignment_mode <- function(genotype = NULL, parents = NULL, ref_sibs =
     mode = character(length(family_ids)),
     stringsAsFactors = FALSE
   )
+  effective_ref <- .effective_ref_sib_mask(ref_sib_table, genotype)
 
   for (ii in seq_along(family_ids)) {
     fid <- family_ids[[ii]]
@@ -62,7 +97,7 @@ classify_assignment_mode <- function(genotype = NULL, parents = NULL, ref_sibs =
       .entry_has_parent(parent, "dam")
     }
     n_known <- as.integer(has_sire) + as.integer(has_dam)
-    n_ref_sibs <- sum(ref_sib_table$family_id == fid)
+    n_ref_sibs <- sum(ref_sib_table$family_id[effective_ref] == fid)
 
     out$has_sire[[ii]] <- has_sire
     out$has_dam[[ii]] <- has_dam
