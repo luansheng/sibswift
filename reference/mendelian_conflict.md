@@ -58,7 +58,7 @@ sim <- simulate_sibship_data(n_families = 3, n_snps = 100)
 tmp <- tempfile(fileext = ".csv")
 write.csv(sim$parents, tmp, row.names = FALSE)
 parents <- read_parents(tmp, genotype_matrix = sim$genotype)
-#> ℹ Reading parents file: /tmp/Rtmpehh26F/file1cd42f1efcbe.csv
+#> ℹ Reading parents file: /tmp/Rtmpx9wiNy/file1f695a2d9dd5.csv
 #> ✔ Read 3 candidate families
 cm <- mendelian_conflict(sim$genotype, parents)
 unlink(tmp)

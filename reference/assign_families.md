@@ -100,10 +100,11 @@ assign_families(
 
 - mating_system:
 
-  Optional named list declaring the mating system. The declaration
-  changes how shared-parent alternatives are interpreted; it does not
-  change the genotype model. See the mating-system section in
-  [`check_reference_records()`](https://luansheng.github.io/sibswift/reference/check_reference_records.md).
+  Optional named list declaring `allow_sire_reuse` and `allow_dam_reuse`
+  (both default to `FALSE`). Set a side to `TRUE` whenever registered
+  sires or dams may have additional mates (registered or unregistered)
+  in the cohort. See the *Mating system and single-parent resolution*
+  section below.
 
 - population_af:
 
@@ -214,12 +215,14 @@ assign_families(
     test into an assignment with an explicit evidence scope.
 
   - `cluster_min_tests`: positive integer, default `3L`. Minimum number
-    of rejected test members that the cluster-self-only tier requires.
+    of test members other than the reference sibling required by the
+    cluster evidence checks.
 
-  - `single_parent_cluster_check`: logical, default `TRUE`. It enables
-    the one-parent, one-reference-sibling cluster check. It can turn an
-    otherwise rejected test into an assignment with an explicit evidence
-    scope.
+  - `single_parent_cluster_check`: logical, default `TRUE`. It requires
+    tests assigned to a provisional one-parent, one-reference-sibling
+    family to co-cluster with that reference sibling. Tests that fail
+    this check are demoted to `REJECT` with
+    `single_parent_cluster_below_threshold;`.
 
   - `store_full_matrices`: logical, default `FALSE`. Registered-family
     `conflict_matrix` columns are always retained; `TRUE` additionally
@@ -374,6 +377,42 @@ special-evidence switches and storage controls belong in `control`.
 There is no positional compatibility layer or deprecation wrapper in
 this unreleased version.
 
+## Mating system and single-parent resolution
+
+Set `mating_system` to reflect the mating design. Both parent roles
+default to a single mating. If a sire or dam could also have mated with
+another registered or unregistered partner, set
+`allow_sire_reuse = TRUE` or `allow_dam_reuse = TRUE` for that role.
+
+A single-parent family needs at least one usable reference sibling to
+support a family label. A sibling needs a weight greater than
+`.Machine$double.eps` and at least one observed genotype. Reference
+checking can also exclude a sibling. Without usable siblings (`1P+0O`),
+the full-sib and same-side half-sib predictions coincide. A family in
+this state can contribute to diagnostics and competition. If it ranks
+first, the result includes `single_parent_without_offspring_evidence;`
+and the test individual remains unassigned.
+
+Reference siblings can change the predicted transmission from the
+untyped mate. Even several siblings may leave it unchanged, for example
+when the test individual has no observed markers in common with them.
+The primary relationship contrast (`relation_gap_log_bf`) omits the
+family's own same-side half-sib model under both reuse settings
+(`relation_gate_scope = "SINGLE_PARENT_DEGENERATE_EXEMPT"`). With reuse
+disabled, an assignment can therefore depend on the single-mating
+assumption.
+
+With reuse enabled, declared cross-family half-sib links are omitted
+from the primary contrast. For an eligible leading single-parent family,
+`resolution_gap_log_bf` compares that family with its own same-side
+half-sib alternative and candidates sharing that parent. Failure gives
+`shared_parent_unresolved;`. This reason alone cannot confirm parentage.
+Offspring of a close relative of the registered parent may also receive
+it. The half-sib model assumes an unrelated mate in Hardy-Weinberg
+equilibrium. When the two mates are full siblings, three-quarter
+siblings can receive enough support for the registered family to pass
+the comparison.
+
 ## See also
 
 Other assignment:
@@ -402,13 +441,13 @@ sim <- simulate_sibship_data(n_families = 3, n_snps = 100, seed = 1)
 tmp_parents <- tempfile(fileext = ".csv")
 write.csv(sim$parents, tmp_parents, row.names = FALSE)
 parents <- read_parents(tmp_parents, sim$genotype)
-#> ℹ Reading parents file: /tmp/Rtmpehh26F/file1cd43b896b09.csv
+#> ℹ Reading parents file: /tmp/Rtmpx9wiNy/file1f69198fe244.csv
 #> ✔ Read 3 candidate families
 
 tmp_ref_sibs <- tempfile(fileext = ".csv")
 write.csv(sim$ref_sibs, tmp_ref_sibs, row.names = FALSE)
 ref_sibs <- read_ref_sibs(tmp_ref_sibs, sim$genotype)
-#> ℹ Reading reference-sibling file: /tmp/Rtmpehh26F/file1cd463a4105c.csv
+#> ℹ Reading reference-sibling file: /tmp/Rtmpx9wiNy/file1f691d879572.csv
 #> ✔ Read 6 reference siblings from 3 families
 
 result <- assign_families(sim$genotype, parents, ref_sibs)

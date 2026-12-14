@@ -19,7 +19,7 @@ Mendelian conflict and reference-sibling IBS similarity remains a diagnostic."><
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -141,10 +141,11 @@ still required for the frozen reference check.</p></dd>
 
 
 <dt id="arg-mating-system">mating_system<a class="anchor" aria-label="anchor" href="#arg-mating-system"></a></dt>
-<dd><p>Optional named list declaring the mating system. The
-declaration changes how shared-parent alternatives are interpreted; it does
-not change the genotype model. See the mating-system section in
-<code><a href="check_reference_records.html">check_reference_records()</a></code>.</p></dd>
+<dd><p>Optional named list declaring <code>allow_sire_reuse</code> and
+<code>allow_dam_reuse</code> (both default to <code>FALSE</code>). Set a side to <code>TRUE</code> whenever
+registered sires or dams may have additional mates (registered or
+unregistered) in the cohort. See the <em>Mating system and single-parent
+resolution</em> section below.</p></dd>
 
 
 <dt id="arg-population-af">population_af<a class="anchor" aria-label="anchor" href="#arg-population-af"></a></dt>
@@ -237,10 +238,12 @@ cluster-self-only tier for zero-parent, single-reference-sibling
 families. It can turn an otherwise rejected test into an assignment with
 an explicit evidence scope.</p></li>
 <li><p><code>cluster_min_tests</code>: positive integer, default <code>3L</code>. Minimum number of
-rejected test members that the cluster-self-only tier requires.</p></li>
-<li><p><code>single_parent_cluster_check</code>: logical, default <code>TRUE</code>. It enables the
-one-parent, one-reference-sibling cluster check. It can turn an otherwise
-rejected test into an assignment with an explicit evidence scope.</p></li>
+test members other than the reference sibling required by the cluster
+evidence checks.</p></li>
+<li><p><code>single_parent_cluster_check</code>: logical, default <code>TRUE</code>. It requires tests
+assigned to a provisional one-parent, one-reference-sibling family to
+co-cluster with that reference sibling. Tests that fail this check are
+demoted to <code>REJECT</code> with <code>single_parent_cluster_below_threshold;</code>.</p></li>
 <li><p><code>store_full_matrices</code>: logical, default <code>FALSE</code>. Registered-family
 <code>conflict_matrix</code> columns are always retained; <code>TRUE</code> additionally keeps
 the full new-cross and latent-parent matrix columns. It changes storage,
@@ -386,6 +389,39 @@ There is no positional compatibility layer or deprecation wrapper in this
 unreleased version.</p>
     </div>
     <div class="section level2">
+    <h2 id="mating-system-and-single-parent-resolution">Mating system and single-parent resolution<a class="anchor" aria-label="anchor" href="#mating-system-and-single-parent-resolution"></a></h2>
+
+
+<p>Set <code>mating_system</code> to reflect the mating design. Both parent roles
+default to a single mating. If a sire or dam could also have mated with
+another registered or unregistered partner, set <code>allow_sire_reuse = TRUE</code>
+or <code>allow_dam_reuse = TRUE</code> for that role.</p>
+<p>A single-parent family needs at least one usable reference sibling to
+support a family label. A sibling needs a weight greater than
+<code>.Machine$double.eps</code> and at least one observed genotype. Reference
+checking can also exclude a sibling. Without usable siblings (<code>1P+0O</code>),
+the full-sib and same-side half-sib predictions coincide. A family in
+this state can contribute to diagnostics and competition. If it ranks
+first, the result includes <code>single_parent_without_offspring_evidence;</code>
+and the test individual remains unassigned.</p>
+<p>Reference siblings can change the predicted transmission from the untyped
+mate. Even several siblings may leave it unchanged, for example when the
+test individual has no observed markers in common with them.
+The primary relationship contrast (<code>relation_gap_log_bf</code>) omits the
+family's own same-side half-sib model under both reuse settings
+(<code>relation_gate_scope = "SINGLE_PARENT_DEGENERATE_EXEMPT"</code>). With reuse
+disabled, an assignment can therefore depend on the single-mating assumption.</p>
+<p>With reuse enabled, declared cross-family half-sib links are omitted
+from the primary contrast. For an eligible leading single-parent family,
+<code>resolution_gap_log_bf</code> compares that family with its own same-side
+half-sib alternative and candidates sharing that parent. Failure gives
+<code>shared_parent_unresolved;</code>. This reason alone cannot confirm parentage.
+Offspring of a close relative of the registered parent may also receive it.
+The half-sib model assumes an unrelated mate in Hardy-Weinberg equilibrium.
+When the two mates are full siblings, three-quarter siblings can receive
+enough support for the registered family to pass the comparison.</p>
+    </div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p>Other assignment:
 <code><a href="dot-error_consistency.html">.error_consistency()</a></code>,
@@ -413,13 +449,13 @@ unreleased version.</p>
 <span class="r-in"><span><span class="va">tmp_parents</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">parents</span>, <span class="va">tmp_parents</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">parents</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_parents.html">read_parents</a></span><span class="op">(</span><span class="va">tmp_parents</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading parents file: <span style="color: #0000BB;">/tmp/Rtmpehh26F/file1cd43b896b09.csv</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading parents file: <span style="color: #0000BB;">/tmp/Rtmpx9wiNy/file1f69198fe244.csv</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Read 3 candidate families</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">tmp_ref_sibs</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">ref_sibs</span>, <span class="va">tmp_ref_sibs</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">ref_sibs</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_ref_sibs.html">read_ref_sibs</a></span><span class="op">(</span><span class="va">tmp_ref_sibs</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading reference-sibling file: <span style="color: #0000BB;">/tmp/Rtmpehh26F/file1cd463a4105c.csv</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Reading reference-sibling file: <span style="color: #0000BB;">/tmp/Rtmpx9wiNy/file1f691d879572.csv</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Read 6 reference siblings from 3 families</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">result</span> <span class="op">&lt;-</span> <span class="fu">assign_families</span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span>, <span class="va">parents</span>, <span class="va">ref_sibs</span><span class="op">)</span></span></span>

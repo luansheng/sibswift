@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -129,7 +129,7 @@ together with a <code>role</code> column containing <code>SIRE</code> or
 <span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">roles</span>, <span class="va">catalog_file</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span><span class="va">catalog_file</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpruN2EP/file20c54216a21.csv</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpluotTV/file236321f0c532.csv</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Read 8 candidate parents</span></span>
 <span><span class="va">catalog</span></span>
 <span><span class="co">#&gt;   parent_id role</span></span>
@@ -300,7 +300,7 @@ remains bound to the existing zero-parent family.</p>
 <span><span class="va">catalog_file_l</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">roles_l</span>, <span class="va">catalog_file_l</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">catalog_l</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span><span class="va">catalog_file_l</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpruN2EP/file20c5453a2499.csv</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpluotTV/file236365e9d1ef.csv</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Read 7 candidate parents</span></span>
 <span></span>
 <span><span class="va">error_fit_l</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/estimate_marker_error.html">estimate_marker_error</a></span><span class="op">(</span></span>
@@ -391,12 +391,29 @@ remains bound to the existing zero-parent family.</p>
 family. The <code>latent_parent</code> record holds the known parent,
 its corrected log Bayes factor, the conflict rate, and the number of
 reference siblings. <code>relation_gate_scope</code> is
-<code>SINGLE_PARENT_DEGENERATE_EXEMPT</code> because the relationship
-contrast has only one typed parent on this side.</p>
+<code>SINGLE_PARENT_DEGENERATE_EXEMPT</code> under both reuse settings.
+The primary contrast omits the family’s own same-side half-sib
+alternative. The three reference siblings may help distinguish the two
+hypotheses at markers also observed in the test individual. Declaring
+<code>mating_system = list(allow_sire_reuse = TRUE)</code> (or
+<code>allow_dam_reuse = TRUE</code> on the dam side) activates
+<code>resolution_gap_log_bf</code> whenever that parent could also have
+mated with an unrecorded partner in the cohort.</p>
 <p>The <code>shared_parent_annotation</code> field marks the evidence
-level. A <code>PROVISIONAL_PARENT_PAIR</code> is a diagnostic for the
-existing zero-parent family, not an independently confirmed two-parent
-record.</p>
+level. A <code>PROVISIONAL_PARENT_PAIR</code> identifies a candidate
+pair for an existing zero-parent family. Confirm the pair independently
+before using it as a two-parent record. When
+<code>allow_sire_reuse</code> or <code>allow_dam_reuse</code> is enabled
+and <code>resolution_gap_log_bf</code> cannot separate a single-parent
+family from another mate of that parent, the individual stays
+<code>REJECT</code> with <code>shared_parent_unresolved;</code> among
+the rejection reasons. This outcome alone cannot confirm parentage.</p>
+<p>To check which registered families actually entered scoring, inspect
+<code>summary(fit_l)$reference_audit</code>. Compare
+<code>n_ready</code> with <code>n_scored</code> and inspect
+<code>families</code> for individual records. A provisional family can
+be scored before it is confirmed. If no families were scored, check
+<code>converged</code> before interpreting the individual results.</p>
 </div>
 <div class="section level2">
 <h2 id="cso-one-reference-sibling-zero-parents">CSO: one reference sibling, zero parents<a class="anchor" aria-label="anchor" href="#cso-one-reference-sibling-zero-parents"></a>
@@ -520,12 +537,20 @@ equivalent to a <code>2P+3O</code> family.</p>
 <div class="section level2">
 <h2 id="p1o-require-co-clustering">1P+1O: require co-clustering<a class="anchor" aria-label="anchor" href="#p1o-require-co-clustering"></a>
 </h2>
-<p>A one-parent, one-reference-sibling family (<code>1P+1O</code>) is
-also underidentified in the ordinary check.
+<p>A one-parent, one-reference-sibling family (<code>1P+1O</code>) has
+zero sibling peers under leave-one-out reference checking, so a sole
+reference sibling cannot self-verify against mislabelling, and under
+default closed-mating settings one reference sibling offers limited
+per-individual protection against same-side half-sibs.
 <code>control = list(single_parent_cluster_check = TRUE)</code> allows
 the assignment to proceed only when the assigned tests co-cluster with
 the reference sibling. The check is applied at the terminal stage, so
-the result still carries an explicit single-parent scope.</p>
+the result still carries an explicit single-parent scope. Any
+single-parent family with zero effective reference siblings
+(<code>1P+0O</code>, including all-missing, zero-weight, or
+check-excluded reference siblings) never binds a family label and is
+rejected with
+<code>single_parent_without_offspring_evidence;</code>.</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">parents_1p1o</span> <span class="op">&lt;-</span> <span class="va">sim_cso</span><span class="op">$</span><span class="va">parents</span></span>
 <span><span class="va">parents_1p1o</span><span class="op">[</span><span class="va">parents_1p1o</span><span class="op">$</span><span class="va">family_id</span> <span class="op">==</span> <span class="st">"FAM001"</span>, <span class="st">"dam_id"</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="cn">NA</span></span>

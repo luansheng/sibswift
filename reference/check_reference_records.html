@@ -49,7 +49,7 @@ recorded side is wrong (design §6.2/§6.3)."><meta property="og:image" content=
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -360,11 +360,14 @@ registered family with its composition, ref_check status, label evidence
 scope, <code>assignment_ready</code> verdict, and the design §3.3.1 qualification
 tier: <code>qualification_tier</code> (<code>FORMAL</code>, <code>RESEARCH_CANDIDATE</code>,
 <code>PARENT_OFFSPRING_EVIDENCE</code>, <code>EXCLUDED</code>) with <code>exclusion_reason</code> and
-<code>exclusion_basis</code> filled for an excluded family. The tier is read off the
-reference composition, so a zero-reference-sibling <code>2P+0O</code> or <code>1P+0O</code> family is a
-research candidate here even when this ref_check cleared it for assignment:
-the tier records what the genotype evidence says, not what the run was
-allowed to do. <code>assignment_ready</code> is that separate verdict, and it holds
+<code>exclusion_basis</code> filled for an excluded family. The tier normally follows
+the reference composition. A single-parent record with no safe,
+positive-weight reference sibling carrying an observed genotype is also
+<code>PARENT_OFFSPRING_EVIDENCE</code>, even when reference rows remain in its recorded
+composition. A <code>2P+0O</code> record can remain <code>RESEARCH_CANDIDATE</code> when external
+trust makes it assignment-ready: the tier records what the genotype evidence
+says, not what the run was allowed to do. <code>assignment_ready</code> is that separate
+verdict, and it holds
 two conditions at once: the reference authorised the record (its own
 verdict, or the caller's explicit external trust under
 <code>allow_unverified_parents = TRUE</code>) <em>and</em> the record can structurally carry

@@ -25,12 +25,15 @@ classify_assignment_mode(genotype = NULL, parents = NULL, ref_sibs = NULL)
 - ref_sibs:
 
   Optional `sibswift_ref_sibs` object or compatible data frame with
-  `individual_id` and `family_id`.
+  `individual_id` and `family_id`. Reference siblings require a weight
+  above `.Machine$double.eps` and, when genotypes are available, at
+  least one observed marker to count as effective evidence.
 
 ## Value
 
 A data frame with one row per family and columns describing known parent
-availability, reference-sibling count, and selected `mode`.
+availability, the effective reference-sibling count `n_ref_sibs`, and
+selected `mode`.
 
 ## See also
 

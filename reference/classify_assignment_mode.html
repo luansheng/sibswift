@@ -9,7 +9,7 @@ by the available parents and reference siblings."><meta property="og:image" cont
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -62,13 +62,16 @@ can use <code>NA</code> or empty IDs for the missing parent.</p></dd>
 
 <dt id="arg-ref-sibs">ref_sibs<a class="anchor" aria-label="anchor" href="#arg-ref-sibs"></a></dt>
 <dd><p>Optional <code>sibswift_ref_sibs</code> object or compatible data frame with
-<code>individual_id</code> and <code>family_id</code>.</p></dd>
+<code>individual_id</code> and <code>family_id</code>. Reference siblings require a weight above
+<code>.Machine$double.eps</code> and, when genotypes are available, at least one
+observed marker to count as effective evidence.</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A data frame with one row per family and columns describing known
-parent availability, reference-sibling count, and selected <code>mode</code>.</p>
+parent availability, the effective reference-sibling count <code>n_ref_sibs</code>,
+and selected <code>mode</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

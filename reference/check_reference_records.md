@@ -297,26 +297,29 @@ ref_check status, label evidence scope, `assignment_ready` verdict, and
 the design §3.3.1 qualification tier: `qualification_tier` (`FORMAL`,
 `RESEARCH_CANDIDATE`, `PARENT_OFFSPRING_EVIDENCE`, `EXCLUDED`) with
 `exclusion_reason` and `exclusion_basis` filled for an excluded family.
-The tier is read off the reference composition, so a
-zero-reference-sibling `2P+0O` or `1P+0O` family is a research candidate
-here even when this ref_check cleared it for assignment: the tier
-records what the genotype evidence says, not what the run was allowed to
-do. `assignment_ready` is that separate verdict, and it holds two
-conditions at once: the reference authorised the record (its own
-verdict, or the caller's explicit external trust under
-`allow_unverified_parents = TRUE`) *and* the record can structurally
-carry a label. A `1P+0O` family fails the second condition whatever the
-authorisation: with one parent and no offspring evidence of its own, its
-full-sib model and the corresponding half-sib model are the same by
-construction (design §4.6 / §4.9). It is scored and diagnosed and keeps
-competing for the family ranking, but no reference verdict lets it write
-a `family_id`; when the assignment path scores it, the non-assignment
-reason is `single_parent_without_offspring_evidence` (a strict run with
-no eligible reference instead reports `no_eligible_reference`). Supply
-the missing parent or at least one reference sibling to make the record
-bindable. `external_authorised` records the first condition on its own,
-so a record the structural condition then held back still shows that the
-reference was willing to clear it, and on which basis.
+The tier normally follows the reference composition. A single-parent
+record with no safe, positive-weight reference sibling carrying an
+observed genotype is also `PARENT_OFFSPRING_EVIDENCE`, even when
+reference rows remain in its recorded composition. A `2P+0O` record can
+remain `RESEARCH_CANDIDATE` when external trust makes it
+assignment-ready: the tier records what the genotype evidence says, not
+what the run was allowed to do. `assignment_ready` is that separate
+verdict, and it holds two conditions at once: the reference authorised
+the record (its own verdict, or the caller's explicit external trust
+under `allow_unverified_parents = TRUE`) *and* the record can
+structurally carry a label. A `1P+0O` family fails the second condition
+whatever the authorisation: with one parent and no offspring evidence of
+its own, its full-sib model and the corresponding half-sib model are the
+same by construction (design §4.6 / §4.9). It is scored and diagnosed
+and keeps competing for the family ranking, but no reference verdict
+lets it write a `family_id`; when the assignment path scores it, the
+non-assignment reason is `single_parent_without_offspring_evidence` (a
+strict run with no eligible reference instead reports
+`no_eligible_reference`). Supply the missing parent or at least one
+reference sibling to make the record bindable. `external_authorised`
+records the first condition on its own, so a record the structural
+condition then held back still shows that the reference was willing to
+clear it, and on which basis.
 
 Read the reference status fields by their decision role.
 `status = "NOT_CHECKED"` means the family was not examined under this

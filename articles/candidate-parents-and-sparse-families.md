@@ -73,7 +73,7 @@ catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmpruN2EP/file20c54216a21.csv
+#> ℹ Reading candidate parents file: /tmp/RtmpluotTV/file236321f0c532.csv
 #> ✔ Read 8 candidate parents
 catalog
 #>   parent_id role
@@ -258,7 +258,7 @@ roles_l <- data.frame(
 catalog_file_l <- tempfile(fileext = ".csv")
 write.csv(roles_l, catalog_file_l, row.names = FALSE)
 catalog_l <- read_candidate_parents(catalog_file_l, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmpruN2EP/file20c5453a2499.csv
+#> ℹ Reading candidate parents file: /tmp/RtmpluotTV/file236365e9d1ef.csv
 #> ✔ Read 7 candidate parents
 
 error_fit_l <- estimate_marker_error(
@@ -353,12 +353,29 @@ fit_l$latent_parent_nodes
 The assignment stays on `FAM004`; the record is not a new family. The
 `latent_parent` record holds the known parent, its corrected log Bayes
 factor, the conflict rate, and the number of reference siblings.
-`relation_gate_scope` is `SINGLE_PARENT_DEGENERATE_EXEMPT` because the
-relationship contrast has only one typed parent on this side.
+`relation_gate_scope` is `SINGLE_PARENT_DEGENERATE_EXEMPT` under both
+reuse settings. The primary contrast omits the family’s own same-side
+half-sib alternative. The three reference siblings may help distinguish
+the two hypotheses at markers also observed in the test individual.
+Declaring `mating_system = list(allow_sire_reuse = TRUE)` (or
+`allow_dam_reuse = TRUE` on the dam side) activates
+`resolution_gap_log_bf` whenever that parent could also have mated with
+an unrecorded partner in the cohort.
 
 The `shared_parent_annotation` field marks the evidence level. A
-`PROVISIONAL_PARENT_PAIR` is a diagnostic for the existing zero-parent
-family, not an independently confirmed two-parent record.
+`PROVISIONAL_PARENT_PAIR` identifies a candidate pair for an existing
+zero-parent family. Confirm the pair independently before using it as a
+two-parent record. When `allow_sire_reuse` or `allow_dam_reuse` is
+enabled and `resolution_gap_log_bf` cannot separate a single-parent
+family from another mate of that parent, the individual stays `REJECT`
+with `shared_parent_unresolved;` among the rejection reasons. This
+outcome alone cannot confirm parentage.
+
+To check which registered families actually entered scoring, inspect
+`summary(fit_l)$reference_audit`. Compare `n_ready` with `n_scored` and
+inspect `families` for individual records. A provisional family can be
+scored before it is confirmed. If no families were scored, check
+`converged` before interpreting the individual results.
 
 ## CSO: one reference sibling, zero parents
 
@@ -486,12 +503,19 @@ confirmed parent pair. It should not be reported as equivalent to a
 
 ## 1P+1O: require co-clustering
 
-A one-parent, one-reference-sibling family (`1P+1O`) is also
-underidentified in the ordinary check.
+A one-parent, one-reference-sibling family (`1P+1O`) has zero sibling
+peers under leave-one-out reference checking, so a sole reference
+sibling cannot self-verify against mislabelling, and under default
+closed-mating settings one reference sibling offers limited
+per-individual protection against same-side half-sibs.
 `control = list(single_parent_cluster_check = TRUE)` allows the
 assignment to proceed only when the assigned tests co-cluster with the
 reference sibling. The check is applied at the terminal stage, so the
-result still carries an explicit single-parent scope.
+result still carries an explicit single-parent scope. Any single-parent
+family with zero effective reference siblings (`1P+0O`, including
+all-missing, zero-weight, or check-excluded reference siblings) never
+binds a family label and is rejected with
+`single_parent_without_offspring_evidence;`.
 
 ``` r
 

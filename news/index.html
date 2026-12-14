@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -32,6 +32,23 @@
       <small>Source: <a href="https://github.com/luansheng/sibswift/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.0.0.9000" id="changes-in-version-1009000">Changes in version 1.0.0.9000<a class="anchor" aria-label="anchor" href="#changes-in-version-1009000"></a></h2>
+<div class="section level3">
+<h3 id="bug-fixes-1-0-0-9000">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-0-0-9000"></a></h3>
+<ul><li><p>Fixed an out-of-bounds error in reference-sibling IBS diagnostics when an unchecked family with no typed parents has only zero-weight or entirely missing sibling records alongside other scored families.</p></li>
+<li><p>Single-parent families whose reference siblings contribute zero effective genotypic evidence (zero weight, all-missing genotypes, or zero safe reference siblings after reference checking) are now consistently classified as <code>duo_no_ref_sib</code> (<code>1P+0O</code>), held non-bindable (<code>assignment_ready = FALSE</code>, <code>qualification_tier = "PARENT_OFFSPRING_EVIDENCE"</code>), and rejected with <code>single_parent_without_offspring_evidence;</code> across both checked and unchecked assignment paths. Conversely, genuine <code>1P+1O</code> families authorised under <code>allow_unverified_parents = TRUE</code> (<code>PASS_UNVERIFIED</code>) now retain their safe reference sibling during assignment scoring instead of dropping to <code>1P+0O</code>.</p></li>
+</ul></div>
+<div class="section level3">
+<h3 id="assignment-summaries-1-0-0-9000">Assignment summaries<a class="anchor" aria-label="anchor" href="#assignment-summaries-1-0-0-9000"></a></h3>
+<ul><li>
+<code>summary(fit)$reference_audit</code> reports reference-check convergence and separates PASS, readiness at the check and actual scoring by family ID. It leaves assignment decisions and exported tables unchanged.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="documentation-1-0-0-9000">Documentation<a class="anchor" aria-label="anchor" href="#documentation-1-0-0-9000"></a></h3>
+<ul><li>Clarified single-parent full-sib versus same-side half-sib identifiability, <code>mating_system</code> (<code>allow_sire_reuse</code> / <code>allow_dam_reuse</code>) semantics, <code>SINGLE_PARENT_DEGENERATE_EXEMPT</code>, <code>resolution_gap_log_bf</code>, <code>shared_parent_unresolved;</code>, and <code>1P+1O</code> co-clustering (<code>SPC</code>) in <code><a href="../reference/assign_families.html">assign_families()</a></code>, <code><a href="../reference/result_dictionary.html">result_dictionary()</a></code>, and the sparse-families vignette.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="1.0.0" id="changes-in-version-100">Changes in version 1.0.0<a class="anchor" aria-label="anchor" href="#changes-in-version-100"></a></h2>
 <p>sibswift 1.0.0 is the first stable major release of the established registered- family assignment, candidate parent-pair discovery, and offspring-only reconstruction workflows.</p>
