@@ -84,7 +84,6 @@ extern "C" SEXP fs_pairs_cpp(SEXP codes, SEXP fs_table, SEXP hs_table,
     : std::max(1, std::min(requested_threads, omp_get_num_procs()));
   const int scratch_threads = nested ? omp_get_num_threads() : n_threads;
 #else
-  const int n_threads = 1;
   const int scratch_threads = 1;
 #endif
   const R_xlen_t wm = width * static_cast<R_xlen_t>(m);

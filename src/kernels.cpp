@@ -63,11 +63,6 @@ inline size_t joint_state_index(int family, int marker, int sire, int dam,
     (marker + static_cast<size_t>(n_markers) * (sire + 3 * dam));
 }
 
-inline size_t joint_kernel_index(int marker, int observed, int sire, int dam,
-                                 int n_markers) {
-  return marker + static_cast<size_t>(n_markers) *
-    (observed + 3 * (sire + 3 * dam));
-}
 
 // H13b: with no ref_sib rows the per-marker family model depends only on the
 // two parental observations (0/1/2 or missing), so at most 16 distinct cells

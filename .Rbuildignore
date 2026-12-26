@@ -27,6 +27,7 @@
 ^src/.*\.(a|lib)$
 ^codecov\.yml$
 ^\.venv$
+^vignettes/.*\.html$
 ^\.git$
 ^\.gitignore$
 ^vignettes/\.gitignore$
