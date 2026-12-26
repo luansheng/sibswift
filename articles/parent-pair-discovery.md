@@ -76,7 +76,7 @@ roles <- data.frame(
 catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmpDvJzaI/file242c530fe010.csv
+#> ℹ Reading candidate parents file: /tmp/Rtmpsz3RXw/file20213ea948c7.csv
 #> ✔ Read 6 candidate parents
 catalog
 #>   parent_id role
@@ -439,7 +439,7 @@ dam_file <- tempfile(fileext = ".csv")
 dam_roles <- roles[roles$role == "DAM", , drop = FALSE]
 write.csv(dam_roles, dam_file, row.names = FALSE)
 dam_catalog <- read_candidate_parents(dam_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmpDvJzaI/file242c354489e6.csv
+#> ℹ Reading candidate parents file: /tmp/Rtmpsz3RXw/file2021fd82d02.csv
 #> ✔ Read 3 candidate parents
 
 reference_ids <- c(sim$true_parents$sire_id, sim$true_parents$dam_id)
@@ -690,11 +690,11 @@ sessionInfo()
 #> [1] sibswift_1.0.0.9000
 #> 
 #> loaded via a namespace (and not attached):
-#>  [1] cli_3.6.6           knitr_1.52          rlang_1.3.0        
-#>  [4] xfun_0.63           otel_0.3.0          textshaping_1.1.0  
-#>  [7] jsonlite_2.0.0      data.table_1.18.6.1 backports_1.5.1    
+#>  [1] cli_3.6.6           knitr_1.53          rlang_1.3.0        
+#>  [4] xfun_0.64           otel_0.3.0          textshaping_1.1.0  
+#>  [7] jsonlite_2.1.0      data.table_1.18.6.1 backports_1.5.1    
 #> [10] htmltools_0.5.9     ragg_1.6.0          sass_0.5.0         
-#> [13] rmarkdown_2.32      evaluate_1.0.5      jquerylib_0.1.4    
+#> [13] rmarkdown_2.33      evaluate_1.0.5      jquerylib_0.1.4    
 #> [16] fastmap_1.2.0       yaml_2.3.12         lifecycle_1.0.5    
 #> [19] compiler_4.6.2      fs_2.1.0            systemfonts_1.3.6  
 #> [22] digest_0.6.39       R6_2.6.1            parallel_4.6.2     
