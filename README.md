@@ -160,7 +160,7 @@ If you use sibswift in published work, please cite the software:
 
 > Luan, S. (2026). *sibswift: Fast sibship reconstruction and parentage
 > assignment from SNP data* (R package version 1.0.1).
-> <https://doi.org/10.5281/zenodo.25108927>
+> <https://doi.org/10.5281/zenodo.25676680>
 
 Use the version-specific DOI above for this release, or the
 [concept DOI](https://doi.org/10.5281/zenodo.24823960) for the latest archived
