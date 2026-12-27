@@ -1,4 +1,4 @@
-# Changes in version 1.0.0.9000
+# Changes in version 1.0.1
 
 ## Bug fixes
 
@@ -15,6 +15,15 @@
   assignment paths. Conversely, genuine `1P+1O` families authorised under
   `allow_unverified_parents = TRUE` (`PASS_UNVERIFIED`) now retain their safe
   reference sibling during assignment scoring instead of dropping to `1P+0O`.
+
+* The macOS package check no longer reports an install warning from an
+  unused internal kernel helper that Apple clang 21 flags with
+  `-Wunused-function`; the helper had been dead code since the identifier
+  decoupling refactor. Builds without OpenMP no longer emit an
+  unused-variable warning from the native pair kernel.
+
+* `R CMD build` from a working tree with rendered vignette artifacts no
+  longer includes stale `vignettes/*.html` files in the tarball.
 
 ## Assignment summaries
 
