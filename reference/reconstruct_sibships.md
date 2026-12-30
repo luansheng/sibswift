@@ -213,6 +213,21 @@ A `sibswift_fs_reconstruction` object containing:
   family does not create an HS group. Unresolved comparisons are never
   promoted to HS.
 
+- family_partition:
+
+  Inferred family assignment units from the model partition:
+  individual_id, inferred_family_id, family_sample_size, evidence_status
+  and internal_block_id, in membership row order. Each resolved
+  partition unit (including singleton families) receives a run-local
+  `FAM-000001` identifier shared by its sampled members; internal block
+  IDs cover non-abstained blocks including lone-FS blocks whose public
+  hs_group_id may be empty. `evidence_status` is one of
+  `model_accepted_FS`, `singleton_in_block`, `singleton_unplaced` or
+  `unresolved`; it records evidence level rather than redefining family.
+  `unresolved` rows have NA family ID, sample size and internal block
+  ID. IDs are local to one run and are not pedigree confirmation or
+  observed parent identities.
+
 - pairs:
 
   Canonical-ID-order id1, id2 and relation_status, or NULL. Status is

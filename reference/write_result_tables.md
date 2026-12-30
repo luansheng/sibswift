@@ -38,24 +38,25 @@ CSV file names.
 Assignment results write `assignments.csv`, `top_candidates.csv`,
 `reference_families.csv`, `rejection_reasons.csv` and `run_summary.csv`.
 Reconstruction results write `membership.csv`, `full_sib_groups.csv`,
-`shared_parent_groups.csv`, `pairs.csv` (when pairs are present) and
-`run_summary.csv`. A no-pairs reconstruction never writes `pairs.csv`; a
-stale `pairs.csv` in the target directory is treated as an existing
-target when `overwrite = FALSE` and removed when `overwrite = TRUE`.
-Discovery results write `discovery.csv`, `top_candidates.csv`,
-`candidate_pairs.csv`, `rejection_reasons.csv` and `run_summary.csv`;
-the candidate-pair export flattens `supporting_individual_ids` from the
-result object's list column to a semicolon-separated character column.
-Pedigree results write only `individual_pedigree.csv`. Their two parent
-ID columns use `0` for missing parents in CSV, while other missing
-fields keep the standard empty CSV representation. The R pedigree object
-continues to use `NA`. This export does not add founder rows, reorder
-individuals or infer parental sex. All export tables are checked for a
-common flat-table contract before any file is written; a table-level
-failure therefore leaves no earlier CSV behind. Empty tables are written
-with their header so a script can read every expected file. Matrices and
-nested diagnostics stay in the R object; they are not expanded into wide
-CSV tables.
+`shared_parent_groups.csv`, `family_partition.csv`, `pairs.csv` (when
+pairs are present) and `run_summary.csv`. A no-pairs reconstruction
+never writes `pairs.csv`; a stale `pairs.csv` in the target directory is
+treated as an existing target when `overwrite = FALSE` and removed when
+`overwrite = TRUE`. Discovery results write `discovery.csv`,
+`top_candidates.csv`, `candidate_pairs.csv`, `rejection_reasons.csv` and
+`run_summary.csv`; the candidate-pair export flattens
+`supporting_individual_ids` from the result object's list column to a
+semicolon-separated character column. Pedigree results write only
+`individual_pedigree.csv`. Their two parent ID columns use `0` for
+missing parents in CSV, while other missing fields keep the standard
+empty CSV representation. The R pedigree object continues to use `NA`.
+This export does not add founder rows, reorder individuals or infer
+parental sex. All export tables are checked for a common flat-table
+contract before any file is written; a table-level failure therefore
+leaves no earlier CSV behind. Empty tables are written with their header
+so a script can read every expected file. Matrices and nested
+diagnostics stay in the R object; they are not expanded into wide CSV
+tables.
 
 ## See also
 

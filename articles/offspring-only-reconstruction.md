@@ -349,11 +349,14 @@ not a 50% probability.
 
 ## Singleton and unresolved individuals
 
-A single individual cannot form a family. A one-row matrix can make some
-markers all-missing, so filter those markers out and subset the
-frequency vector in the same way before calling the function. This
-example returns `NOT_ASSERTED` with reason `SINGLE_INDIVIDUAL` and typed
-empty group tables:
+A single individual cannot form a multi-member, model-accepted public FS
+group, though it still receives its own inferred singleton family unit
+in `family_partition`. A one-row matrix can make some markers
+all-missing, so filter those markers out and subset the frequency vector
+in the same way before calling the function. This example returns
+`NOT_ASSERTED` with reason `SINGLE_INDIVIDUAL` in `membership`, typed
+empty FS and HS group tables, and a one-row `singleton_unplaced`
+assignment in `family_partition`:
 
 ``` r
 
@@ -381,6 +384,11 @@ one$fs_groups
 one$hs_groups
 #> [1] hs_group_id n_members  
 #> <0 rows> (or 0-length row.names)
+one$family_partition
+#>   individual_id inferred_family_id family_sample_size    evidence_status
+#> 1   FAM001_OFF1         FAM-000001                  1 singleton_unplaced
+#>   internal_block_id
+#> 1              <NA>
 ```
 
 Unresolved individuals arise when the evidence is weak or contradictory,
@@ -458,29 +466,108 @@ process because its per-candidate refinement payload is larger than the
 transfer it would save on PSOCK; this is a conservative transport
 choice, not an admission restriction.
 
+## Inferred family assignment table
+
+`membership` assigns a non-empty `fs_group_id` only when a full-sib
+relationship is model-accepted (`fs_status == "FS"`). The additional
+`family_partition` table presents the model’s inferred mating-unit
+partition directly, including singleton families, and keeps that
+assignment separate from the evidence level. It has one row per
+individual in `membership` order and five columns:
+
+- `individual_id`: individual ID, matching `membership`.
+- `inferred_family_id`: run-local anonymous family unit ID (`FAM-000001`
+  style). Members of one resolved unit share the ID; different units
+  never share it. Only `unresolved` rows have `NA`.
+- `family_sample_size`: number of sampled individuals in that unit (`1`
+  for a singleton family). This is a sample count, not total family
+  progeny size.
+- `evidence_status`: one of `model_accepted_FS` (model-accepted FS
+  group), `singleton_in_block` (singleton unit inside an accepted
+  internal block), `singleton_unplaced` (singleton unit not assigned to
+  a non-abstained block), or `unresolved` (no family unit assigned).
+  `unresolved` rows never split a multi-member unresolved candidate into
+  singleton units.
+- `internal_block_id`: run-local internal block ID (`BLK-000001` style)
+  covering non-abstained blocks, including lone-FS blocks and blocks
+  whose public `hs_group_id` is empty in `membership` (for example, a
+  block whose only non-unresolved member is a single block singleton).
+  Unplaced singletons and `unresolved` rows have `NA`.
+
+An internal block in the model’s nested structure represents a group
+sharing one latent parent, with each family unit in that block having
+its own other parent. That shared parent has no sire or dam direction.
+Assigning a singleton its own `inferred_family_id` states its position
+in the inferred partition; it does not confirm the parent pair’s
+identity or prove that the individual is unrelated to every other block.
+`inferred_family_id` and `internal_block_id` are local to one run:
+compare runs by `individual_id`, not by family or block IDs.
+
+``` r
+
+fp <- fs$family_partition
+head(fp)
+#>   individual_id inferred_family_id family_sample_size   evidence_status
+#> 1   FAM001_OFF1         FAM-000001                  6 model_accepted_FS
+#> 2   FAM001_OFF2         FAM-000001                  6 model_accepted_FS
+#> 3   FAM001_OFF3         FAM-000001                  6 model_accepted_FS
+#> 4   FAM001_OFF4         FAM-000001                  6 model_accepted_FS
+#> 5   FAM001_OFF5         FAM-000001                  6 model_accepted_FS
+#> 6   FAM001_OFF6         FAM-000001                  6 model_accepted_FS
+#>   internal_block_id
+#> 1        BLK-000001
+#> 2        BLK-000001
+#> 3        BLK-000001
+#> 4        BLK-000001
+#> 5        BLK-000001
+#> 6        BLK-000001
+table(fp$evidence_status, useNA = "ifany")
+#> 
+#> model_accepted_FS 
+#>                18
+```
+
 ## Result validation and export
 
 Reconstruction results carry top-level `schema_version = 1L` and
 `package_version`.
 [`validate_result_object()`](https://luansheng.github.io/sibswift/reference/validate_result_object.md)
-checks membership, group tables, pair ordering and status columns before
-the result leaves the fitting call.
+checks membership, group tables, `family_partition`, pair ordering and
+status columns before the result leaves the fitting call; a
+reconstruction object from an earlier package version that lacks
+`family_partition` is rejected as missing a required component.
 [`summary()`](https://rdrr.io/r/base/summary.html) returns a typed
 `sibswift_reconstruction_summary`, and
 [`write_result_tables()`](https://luansheng.github.io/sibswift/reference/write_result_tables.md)
-writes the public tables to UTF-8 CSV with overwrite protection and
-empty-table headers.
+writes `membership.csv`, `full_sib_groups.csv`,
+`shared_parent_groups.csv`, `family_partition.csv`, `pairs.csv` (when
+pairs are present) and `run_summary.csv` to UTF-8 CSV with overwrite
+protection and empty-table headers.
 
-`as_pedigree(fit)` converts accepted FS groups to an individual-level
-table with short deterministic anonymous parent slots such as `P000001`
-and `P000002`. IDs use a six-digit sequence and never exceed 15
-characters. When combining separate analyses, give each batch a
-different short `prefix`, such as `"A"` or `"B"`; this optional argument
-is not needed for a single analysis. HS group IDs and statuses are
-retained as source fields, but HS blocks are not expanded into shared
-parents. Anonymous parent roles are `UNKNOWN`, so these role-neutral
-slots must not be passed directly to software that infers sex from Sire
-and Dam columns. See
+`as_pedigree(fit)` has two explicit modes for offspring-only
+reconstruction. By default (`include_singleton_families = TRUE`) it
+converts every resolved `family_partition` unit (including singleton
+families) into two short deterministic anonymous parent slots such as
+`P000001` and `P000002` per `inferred_family_id`, leaving `unresolved`
+rows without parents. With `include_singleton_families = FALSE` it
+exports only model-accepted FS groups and leaves singleton and
+`NOT_ASSERTED` rows without invented parents. The R attribute
+`family_source` records which mode produced the object
+(`"family_partition"` or `"fs_status"`); it is an attribute, not a
+column of `individual_pedigree.csv`, and CSV readers can distinguish
+modes from `evidence_status` values (`model_accepted_FS`/… versus
+`FS`/…).
+
+IDs use a six-digit sequence and never exceed 15 characters. When
+combining separate analyses, give each batch a different short `prefix`,
+such as `"A"` or `"B"`; this optional argument is not needed for a
+single analysis. In both modes `fs_status`, `hs_status` and
+`source_hs_group_id` retain original membership status, and HS blocks
+are not expanded into shared parents. Anonymous parent roles are
+`UNKNOWN`, and distinct anonymous parent pairs do not prove that the
+families came from unrelated founders. These role-neutral slots must not
+be passed directly to software that infers sex from Sire and Dam
+columns. See
 [`vignette("pedigree-export", package = "sibswift")`](https://luansheng.github.io/sibswift/articles/pedigree-export.md)
 for the common contract and missing-parent encoding.
 
@@ -530,7 +617,9 @@ group-merge function.
 - Registered family IDs, observed parent identities or a confirmed
   pedigree.
   [`as_pedigree()`](https://luansheng.github.io/sibswift/reference/as_pedigree.md)
-  supplies only an anonymous FS core-pedigree view.
+  supplies anonymous parent slots (inferred partition units by default,
+  or model-accepted FS groups with
+  `include_singleton_families = FALSE`).
 - Sire or dam identities, or a parent direction for a shared-parent
   group.
 - An expanded shared-parent pedigree from HS blocks; HS remains

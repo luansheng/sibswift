@@ -21,7 +21,7 @@ symbol or unsafe build stops the call with toolchain guidance. The explicit
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -253,6 +253,20 @@ non-abstained HS blocks: hs_group_id and n_members. Group membership does
 not imply a pair-level test for every within-group pair. A lone
 model-accepted FS family does not create an HS group. Unresolved
 comparisons are never promoted to HS.</p></dd>
+
+<dt>family_partition</dt>
+<dd><p>Inferred family assignment units from the model
+partition: individual_id, inferred_family_id, family_sample_size,
+evidence_status and internal_block_id, in membership row order. Each
+resolved partition unit (including singleton families) receives a
+run-local <code>FAM-000001</code> identifier shared by its sampled members; internal
+block IDs cover non-abstained blocks including lone-FS blocks whose
+public hs_group_id may be empty. <code>evidence_status</code> is one of
+<code>model_accepted_FS</code>, <code>singleton_in_block</code>, <code>singleton_unplaced</code> or
+<code>unresolved</code>; it records evidence level rather than redefining family.
+<code>unresolved</code> rows have NA family ID, sample size and internal block ID.
+IDs are local to one run and are not pedigree confirmation or observed
+parent identities.</p></dd>
 
 <dt>pairs</dt>
 <dd><p>Canonical-ID-order id1, id2 and relation_status, or NULL.

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -32,6 +32,15 @@
       <small>Source: <a href="https://github.com/luansheng/sibswift/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.0.2" id="changes-in-version-102">Changes in version 1.0.2<a class="anchor" aria-label="anchor" href="#changes-in-version-102"></a></h2>
+<div class="section level3">
+<h3 id="new-features-1-0-2">New features<a class="anchor" aria-label="anchor" href="#new-features-1-0-2"></a></h3>
+<ul><li><p><code><a href="../reference/reconstruct_sibships.html">reconstruct_sibships()</a></code> now returns a <code>family_partition</code> table (<code>individual_id</code>, <code>inferred_family_id</code>, <code>family_sample_size</code>, <code>evidence_status</code>, <code>internal_block_id</code>) that gives every resolved model-partition family unit — including singleton families — its own anonymous <code>FAM-000001</code> style assignment ID, with evidence levels kept separate from <code>fs_status</code>. <code>inferred_family_id</code> is <code>NA</code> for <code>unresolved</code> rows. <code><a href="../reference/write_result_tables.html">write_result_tables()</a></code> writes <code>family_partition.csv</code>, <code><a href="../reference/result_dictionary.html">result_dictionary()</a></code> and <code><a href="../reference/validate_result_object.html">validate_result_object()</a></code> cover the new table, and <code>family_partition</code> is now a required component of reconstruction results (older saved reconstruction objects missing this required table are rejected by <code><a href="../reference/validate_result_object.html">validate_result_object()</a></code>).</p></li>
+<li><p><code><a href="../reference/as_pedigree.html">as_pedigree()</a></code> for offspring-only reconstruction gains <code>include_singleton_families</code> (default <code>TRUE</code>). The default exports all resolved <code>family_partition</code> units (including singleton families) with anonymous <code>UNKNOWN</code>-role parent pairs; <code>include_singleton_families = FALSE</code> keeps the previous model-accepted FS-only expansion. The mode is recorded in the R attribute <code>family_source</code> (not a CSV column), and pedigree validator rules enforce the corresponding invariants.</p></li>
+<li><p><code><a href="../reference/as_pedigree.html">as_pedigree()</a></code> methods for offspring-only reconstruction, candidate parent-pair discovery and reference check now reject unsupported extra arguments passed through <code>...</code> with an explicit error instead of silently ignoring arguments meant for another result class.</p></li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="1.0.1" id="changes-in-version-101">Changes in version 1.0.1<a class="anchor" aria-label="anchor" href="#changes-in-version-101"></a></h2>
 <div class="section level3">

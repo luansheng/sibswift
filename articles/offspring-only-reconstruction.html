@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -418,11 +418,15 @@ decision band, not a 50% probability.</p>
 <div class="section level2">
 <h2 id="singleton-and-unresolved-individuals">Singleton and unresolved individuals<a class="anchor" aria-label="anchor" href="#singleton-and-unresolved-individuals"></a>
 </h2>
-<p>A single individual cannot form a family. A one-row matrix can make
-some markers all-missing, so filter those markers out and subset the
+<p>A single individual cannot form a multi-member, model-accepted public
+FS group, though it still receives its own inferred singleton family
+unit in <code>family_partition</code>. A one-row matrix can make some
+markers all-missing, so filter those markers out and subset the
 frequency vector in the same way before calling the function. This
 example returns <code>NOT_ASSERTED</code> with reason
-<code>SINGLE_INDIVIDUAL</code> and typed empty group tables:</p>
+<code>SINGLE_INDIVIDUAL</code> in <code>membership</code>, typed empty
+FS and HS group tables, and a one-row <code>singleton_unplaced</code>
+assignment in <code>family_partition</code>:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">singleton</span> <span class="op">&lt;-</span> <span class="va">genotype</span><span class="op">[</span><span class="fl">1</span>, , drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span></span>
 <span><span class="va">singleton_keep</span> <span class="op">&lt;-</span> <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">singleton</span><span class="op">[</span><span class="fl">1</span>, <span class="op">]</span><span class="op">)</span></span>
@@ -447,7 +451,12 @@ example returns <code>NOT_ASSERTED</code> with reason
 <span><span class="co">#&gt; &lt;0 rows&gt; (or 0-length row.names)</span></span>
 <span><span class="va">one</span><span class="op">$</span><span class="va">hs_groups</span></span>
 <span><span class="co">#&gt; [1] hs_group_id n_members  </span></span>
-<span><span class="co">#&gt; &lt;0 rows&gt; (or 0-length row.names)</span></span></code></pre></div>
+<span><span class="co">#&gt; &lt;0 rows&gt; (or 0-length row.names)</span></span>
+<span><span class="va">one</span><span class="op">$</span><span class="va">family_partition</span></span>
+<span><span class="co">#&gt;   individual_id inferred_family_id family_sample_size    evidence_status</span></span>
+<span><span class="co">#&gt; 1   FAM001_OFF1         FAM-000001                  1 singleton_unplaced</span></span>
+<span><span class="co">#&gt;   internal_block_id</span></span>
+<span><span class="co">#&gt; 1              &lt;NA&gt;</span></span></code></pre></div>
 <p>Unresolved individuals arise when the evidence is weak or
 contradictory, for example when the selected explanation does not remain
 stable across the error grid. They are not a negative result about
@@ -530,27 +539,117 @@ this is a conservative transport choice, not an admission
 restriction.</p>
 </div>
 <div class="section level2">
+<h2 id="inferred-family-assignment-table">Inferred family assignment table<a class="anchor" aria-label="anchor" href="#inferred-family-assignment-table"></a>
+</h2>
+<p><code>membership</code> assigns a non-empty <code>fs_group_id</code>
+only when a full-sib relationship is model-accepted
+(<code>fs_status == "FS"</code>). The additional
+<code>family_partition</code> table presents the model’s inferred
+mating-unit partition directly, including singleton families, and keeps
+that assignment separate from the evidence level. It has one row per
+individual in <code>membership</code> order and five columns:</p>
+<ul>
+<li>
+<code>individual_id</code>: individual ID, matching
+<code>membership</code>.</li>
+<li>
+<code>inferred_family_id</code>: run-local anonymous family unit ID
+(<code>FAM-000001</code> style). Members of one resolved unit share the
+ID; different units never share it. Only <code>unresolved</code> rows
+have <code>NA</code>.</li>
+<li>
+<code>family_sample_size</code>: number of sampled individuals in
+that unit (<code>1</code> for a singleton family). This is a sample
+count, not total family progeny size.</li>
+<li>
+<code>evidence_status</code>: one of <code>model_accepted_FS</code>
+(model-accepted FS group), <code>singleton_in_block</code> (singleton
+unit inside an accepted internal block), <code>singleton_unplaced</code>
+(singleton unit not assigned to a non-abstained block), or
+<code>unresolved</code> (no family unit assigned).
+<code>unresolved</code> rows never split a multi-member unresolved
+candidate into singleton units.</li>
+<li>
+<code>internal_block_id</code>: run-local internal block ID
+(<code>BLK-000001</code> style) covering non-abstained blocks, including
+lone-FS blocks and blocks whose public <code>hs_group_id</code> is empty
+in <code>membership</code> (for example, a block whose only
+non-unresolved member is a single block singleton). Unplaced singletons
+and <code>unresolved</code> rows have <code>NA</code>.</li>
+</ul>
+<p>An internal block in the model’s nested structure represents a group
+sharing one latent parent, with each family unit in that block having
+its own other parent. That shared parent has no sire or dam direction.
+Assigning a singleton its own <code>inferred_family_id</code> states its
+position in the inferred partition; it does not confirm the parent
+pair’s identity or prove that the individual is unrelated to every other
+block. <code>inferred_family_id</code> and
+<code>internal_block_id</code> are local to one run: compare runs by
+<code>individual_id</code>, not by family or block IDs.</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fp</span> <span class="op">&lt;-</span> <span class="va">fs</span><span class="op">$</span><span class="va">family_partition</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">fp</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   individual_id inferred_family_id family_sample_size   evidence_status</span></span>
+<span><span class="co">#&gt; 1   FAM001_OFF1         FAM-000001                  6 model_accepted_FS</span></span>
+<span><span class="co">#&gt; 2   FAM001_OFF2         FAM-000001                  6 model_accepted_FS</span></span>
+<span><span class="co">#&gt; 3   FAM001_OFF3         FAM-000001                  6 model_accepted_FS</span></span>
+<span><span class="co">#&gt; 4   FAM001_OFF4         FAM-000001                  6 model_accepted_FS</span></span>
+<span><span class="co">#&gt; 5   FAM001_OFF5         FAM-000001                  6 model_accepted_FS</span></span>
+<span><span class="co">#&gt; 6   FAM001_OFF6         FAM-000001                  6 model_accepted_FS</span></span>
+<span><span class="co">#&gt;   internal_block_id</span></span>
+<span><span class="co">#&gt; 1        BLK-000001</span></span>
+<span><span class="co">#&gt; 2        BLK-000001</span></span>
+<span><span class="co">#&gt; 3        BLK-000001</span></span>
+<span><span class="co">#&gt; 4        BLK-000001</span></span>
+<span><span class="co">#&gt; 5        BLK-000001</span></span>
+<span><span class="co">#&gt; 6        BLK-000001</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">fp</span><span class="op">$</span><span class="va">evidence_status</span>, useNA <span class="op">=</span> <span class="st">"ifany"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; model_accepted_FS </span></span>
+<span><span class="co">#&gt;                18</span></span></code></pre></div>
+</div>
+<div class="section level2">
 <h2 id="result-validation-and-export">Result validation and export<a class="anchor" aria-label="anchor" href="#result-validation-and-export"></a>
 </h2>
 <p>Reconstruction results carry top-level
 <code>schema_version = 1L</code> and <code>package_version</code>.
 <code><a href="../reference/validate_result_object.html">validate_result_object()</a></code> checks membership, group tables,
-pair ordering and status columns before the result leaves the fitting
-call. <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> returns a typed
-<code>sibswift_reconstruction_summary</code>, and
-<code><a href="../reference/write_result_tables.html">write_result_tables()</a></code> writes the public tables to UTF-8 CSV
-with overwrite protection and empty-table headers.</p>
-<p><code>as_pedigree(fit)</code> converts accepted FS groups to an
-individual-level table with short deterministic anonymous parent slots
-such as <code>P000001</code> and <code>P000002</code>. IDs use a
-six-digit sequence and never exceed 15 characters. When combining
-separate analyses, give each batch a different short
+<code>family_partition</code>, pair ordering and status columns before
+the result leaves the fitting call; a reconstruction object from an
+earlier package version that lacks <code>family_partition</code> is
+rejected as missing a required component. <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> returns
+a typed <code>sibswift_reconstruction_summary</code>, and
+<code><a href="../reference/write_result_tables.html">write_result_tables()</a></code> writes <code>membership.csv</code>,
+<code>full_sib_groups.csv</code>, <code>shared_parent_groups.csv</code>,
+<code>family_partition.csv</code>, <code>pairs.csv</code> (when pairs
+are present) and <code>run_summary.csv</code> to UTF-8 CSV with
+overwrite protection and empty-table headers.</p>
+<p><code>as_pedigree(fit)</code> has two explicit modes for
+offspring-only reconstruction. By default
+(<code>include_singleton_families = TRUE</code>) it converts every
+resolved <code>family_partition</code> unit (including singleton
+families) into two short deterministic anonymous parent slots such as
+<code>P000001</code> and <code>P000002</code> per
+<code>inferred_family_id</code>, leaving <code>unresolved</code> rows
+without parents. With <code>include_singleton_families = FALSE</code> it
+exports only model-accepted FS groups and leaves singleton and
+<code>NOT_ASSERTED</code> rows without invented parents. The R attribute
+<code>family_source</code> records which mode produced the object
+(<code>"family_partition"</code> or <code>"fs_status"</code>); it is an
+attribute, not a column of <code>individual_pedigree.csv</code>, and CSV
+readers can distinguish modes from <code>evidence_status</code> values
+(<code>model_accepted_FS</code>/… versus <code>FS</code>/…).</p>
+<p>IDs use a six-digit sequence and never exceed 15 characters. When
+combining separate analyses, give each batch a different short
 <code>prefix</code>, such as <code>"A"</code> or <code>"B"</code>; this
-optional argument is not needed for a single analysis. HS group IDs and
-statuses are retained as source fields, but HS blocks are not expanded
-into shared parents. Anonymous parent roles are <code>UNKNOWN</code>, so
-these role-neutral slots must not be passed directly to software that
-infers sex from Sire and Dam columns. See
+optional argument is not needed for a single analysis. In both modes
+<code>fs_status</code>, <code>hs_status</code> and
+<code>source_hs_group_id</code> retain original membership status, and
+HS blocks are not expanded into shared parents. Anonymous parent roles
+are <code>UNKNOWN</code>, and distinct anonymous parent pairs do not
+prove that the families came from unrelated founders. These role-neutral
+slots must not be passed directly to software that infers sex from Sire
+and Dam columns. See
 <code><a href="../articles/pedigree-export.html">vignette("pedigree-export", package = "sibswift")</a></code> for the
 common contract and missing-parent encoding.</p>
 </div>
@@ -601,8 +700,9 @@ package does not provide a cross-batch group-merge function.</p>
 </h2>
 <ul>
 <li>Registered family IDs, observed parent identities or a confirmed
-pedigree. <code><a href="../reference/as_pedigree.html">as_pedigree()</a></code> supplies only an anonymous FS
-core-pedigree view.</li>
+pedigree. <code><a href="../reference/as_pedigree.html">as_pedigree()</a></code> supplies anonymous parent slots
+(inferred partition units by default, or model-accepted FS groups with
+<code>include_singleton_families = FALSE</code>).</li>
 <li>Sire or dam identities, or a parent direction for a shared-parent
 group.</li>
 <li>An expanded shared-parent pedigree from HS blocks; HS remains

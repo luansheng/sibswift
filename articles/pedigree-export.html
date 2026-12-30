@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -117,30 +117,42 @@ ancestors are mutually unrelated.</p>
 <span><span class="va">ped_fs</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/as_pedigree.html">as_pedigree</a></span><span class="op">(</span><span class="va">fit_fs</span><span class="op">)</span></span>
 <span><span class="va">ped_fs</span></span>
 <span><span class="co">#&gt;   individual_id parent1_id parent2_id parent1_role parent2_role source_group_id</span></span>
-<span><span class="co">#&gt; 1    offspring1    P000001    P000002      UNKNOWN      UNKNOWN        FSG-0001</span></span>
-<span><span class="co">#&gt; 2    offspring2    P000001    P000002      UNKNOWN      UNKNOWN        FSG-0001</span></span>
-<span><span class="co">#&gt; 3    offspring3    P000001    P000002      UNKNOWN      UNKNOWN        FSG-0001</span></span>
-<span><span class="co">#&gt; 4    offspring4    P000003    P000004      UNKNOWN      UNKNOWN        FSG-0002</span></span>
-<span><span class="co">#&gt; 5    offspring5    P000003    P000004      UNKNOWN      UNKNOWN        FSG-0002</span></span>
-<span><span class="co">#&gt; 6    offspring6    P000003    P000004      UNKNOWN      UNKNOWN        FSG-0002</span></span>
-<span><span class="co">#&gt;   pedigree_source evidence_status fs_status    hs_status source_hs_group_id</span></span>
-<span><span class="co">#&gt; 1   RECONSTRUCTED              FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span>
-<span><span class="co">#&gt; 2   RECONSTRUCTED              FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span>
-<span><span class="co">#&gt; 3   RECONSTRUCTED              FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span>
-<span><span class="co">#&gt; 4   RECONSTRUCTED              FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span>
-<span><span class="co">#&gt; 5   RECONSTRUCTED              FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span>
-<span><span class="co">#&gt; 6   RECONSTRUCTED              FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span></code></pre></div>
+<span><span class="co">#&gt; 1    offspring1    P000001    P000002      UNKNOWN      UNKNOWN      FAM-000001</span></span>
+<span><span class="co">#&gt; 2    offspring2    P000001    P000002      UNKNOWN      UNKNOWN      FAM-000001</span></span>
+<span><span class="co">#&gt; 3    offspring3    P000001    P000002      UNKNOWN      UNKNOWN      FAM-000001</span></span>
+<span><span class="co">#&gt; 4    offspring4    P000003    P000004      UNKNOWN      UNKNOWN      FAM-000002</span></span>
+<span><span class="co">#&gt; 5    offspring5    P000003    P000004      UNKNOWN      UNKNOWN      FAM-000002</span></span>
+<span><span class="co">#&gt; 6    offspring6    P000003    P000004      UNKNOWN      UNKNOWN      FAM-000002</span></span>
+<span><span class="co">#&gt;   pedigree_source   evidence_status fs_status    hs_status source_hs_group_id</span></span>
+<span><span class="co">#&gt; 1   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span>
+<span><span class="co">#&gt; 2   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span>
+<span><span class="co">#&gt; 3   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span>
+<span><span class="co">#&gt; 4   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span>
+<span><span class="co">#&gt; 5   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span>
+<span><span class="co">#&gt; 6   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               &lt;NA&gt;</span></span></code></pre></div>
 <p>The default <code>prefix = "P"</code> generates <code>P000001</code>,
-<code>P000002</code> and so on in FS group-table order. Each ID contains
+<code>P000002</code> and so on in family unit order. Each ID contains
 one prefix and six digits, so it never exceeds 15 characters. The IDs
 are local to one result. Use different short prefixes only when
 combining analyses; no prefix argument is needed for a single dataset.
 Collisions with visible analysis identifiers stop the conversion.</p>
-<p>Only model-accepted FS rows receive two anonymous parents. HS group
-and status columns are preserved, but HS blocks are not expanded into
-shared parents. In particular, HS-only singletons and
-<code>NOT_ASSERTED</code> or <code>UNRESOLVED</code> rows do not receive
-invented FS parents. The output does not claim a unique HS pedigree.</p>
+<p>By default (<code>include_singleton_families = TRUE</code>),
+<code><a href="../reference/as_pedigree.html">as_pedigree()</a></code> on a reconstruction expands every resolved
+<code>family_partition</code> unit, including singleton family units,
+into its own anonymous parent pair and sets <code>evidence_status</code>
+to the four-level <code>family_partition</code> status
+(<code>model_accepted_FS</code>, <code>singleton_in_block</code>,
+<code>singleton_unplaced</code>, <code>unresolved</code>).
+<code>unresolved</code> rows receive no parents. The R attribute
+<code>family_source</code> is <code>"family_partition"</code> (it is not
+a CSV column). Setting <code>include_singleton_families = FALSE</code>
+restores the model-accepted FS view: <code>evidence_status</code> equals
+<code>fs_status</code>, and only <code>FS</code> rows receive
+parents.</p>
+<p>In both modes, HS group and status columns are preserved, but HS
+blocks are not expanded into shared parents. The output does not claim a
+unique HS pedigree, observed parents, or proven unrelatedness between
+units with different anonymous parent pairs.</p>
 </div>
 <div class="section level2">
 <h2 id="candidate-parent-pair-discovery">Candidate parent-pair discovery<a class="anchor" aria-label="anchor" href="#candidate-parent-pair-discovery"></a>
@@ -162,7 +174,7 @@ requires an explicit provisional-export choice because
 <span><span class="va">catalog_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".csv"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">roles</span>, <span class="va">catalog_file</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">catalog</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_candidate_parents.html">read_candidate_parents</a></span><span class="op">(</span><span class="va">catalog_file</span>, <span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/RtmpymWf0m/file1e5d39b0286f.csv</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Reading candidate parents file: <span style="color: #0000BB;">/tmp/Rtmp6BWS4A/file1e8d6f74d3b5.csv</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Read 4 candidate parents</span></span>
 <span><span class="va">test_id</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grep</a></span><span class="op">(</span><span class="st">"_OFF"</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">sim</span><span class="op">$</span><span class="va">genotype</span><span class="op">)</span>, value <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span></span>
 <span><span class="va">fit_discovery</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/discover_parent_pairs.html">discover_parent_pairs</a></span><span class="op">(</span></span>

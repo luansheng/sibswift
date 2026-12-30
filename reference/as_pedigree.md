@@ -15,7 +15,7 @@ as_pedigree(x, ...)
 as_pedigree(x, ...)
 
 # S3 method for class 'sibswift_fs_reconstruction'
-as_pedigree(x, prefix = "P", ...)
+as_pedigree(x, prefix = "P", include_singleton_families = TRUE, ...)
 
 # S3 method for class 'sibswift_parent_pair_discovery'
 as_pedigree(x, allow_provisional = FALSE, ...)
@@ -33,7 +33,9 @@ as_pedigree(x, ...)
 
 - ...:
 
-  Additional arguments passed to the source-specific method.
+  Additional arguments passed to the source-specific method. Arguments
+  not accepted by that result class are rejected with an error rather
+  than ignored.
 
 - prefix:
 
@@ -41,6 +43,14 @@ as_pedigree(x, ...)
   letters, digits or underscores. The default `"P"` produces short IDs
   such as `P000001`. A different short prefix can distinguish batches
   whose pedigrees may later be combined.
+
+- include_singleton_families:
+
+  Logical, default `TRUE`. For offspring-only reconstruction results,
+  `TRUE` exports every resolved inferred family unit in
+  `family_partition` (including singleton families) with two anonymous
+  parents; `FALSE` exports only model-accepted FS groups and leaves
+  singleton and unresolved rows without invented parents.
 
 - allow_provisional:
 
@@ -55,7 +65,8 @@ individual and these first eight columns: `individual_id`, `parent1_id`,
 `parent2_id`, `parent1_role`, `parent2_role`, `source_group_id`,
 `pedigree_source` and `evidence_status`. Missing parents are `NA` in the
 R object. Attributes record the pedigree schema, package version, source
-class and, for reconstruction, the anonymous-ID prefix.
+class and, for reconstruction, the anonymous-ID prefix and
+`family_source` mode (`"family_partition"` or `"fs_status"`).
 
 ## Details
 
@@ -69,17 +80,25 @@ software that interprets the first three columns as individual, sire and
 dam. A missing parent ID always has a missing role, is `NA` in R and is
 `0` in CSV.
 
-Reconstruction preserves membership order and expands only
-model-accepted FS groups into two deterministic anonymous parent slots.
-HS group IDs and statuses are retained in `source_hs_group_id`,
-`hs_status` and `fs_status`, but HS blocks are not expanded into shared
-parents. `NOT_ASSERTED`, `UNRESOLVED`, HS-only and singleton rows
-receive no invented FS parents. Anonymous IDs consist of `prefix` and a
-six-digit sequence number in FS group-table order, with two consecutive
-IDs per FS group. The default `P000001`, `P000002` format is always at
-most 15 characters. These IDs are local to one result; use distinct
-short prefixes when combining analyses. They must not be interpreted as
-observed parents or unrelated founders.
+Reconstruction preserves membership order. By default
+(`include_singleton_families = TRUE`) it expands every resolved unit of
+`family_partition` (including singleton families) into two deterministic
+anonymous parent slots sharing that unit's `inferred_family_id` in
+`source_group_id`; `unresolved` rows receive missing parents. With
+`include_singleton_families = FALSE` it expands only model-accepted FS
+groups into anonymous parents and leaves all other rows without parents.
+In both modes `evidence_status` records either the four-level
+`family_partition` evidence status or the three-level `fs_status`
+(matching the mode attribute `family_source`), `fs_status` and
+`hs_status` retain original membership status, and HS group IDs are kept
+only in `source_hs_group_id`; HS blocks are never expanded into shared
+parents. Anonymous IDs consist of `prefix` and a six-digit sequence
+number with two consecutive IDs per exported unit. The default
+`P000001`, `P000002` format is always at most 15 characters. These IDs
+are local to one result; use distinct short prefixes when combining
+analyses. They are model-inferred slots, not observed parents: two units
+with different anonymous parent pairs are not proven to come from
+unrelated founders.
 
 Candidate discovery retains every test individual only after explicit
 provisional export is enabled. Clean `CANDIDATE` rows retain their typed
@@ -123,9 +142,12 @@ fs <- reconstruct_sibships(geno, c(SNP1 = 0.5, SNP2 = 0.5), verbose = FALSE)
 ped <- as_pedigree(fs)
 ped
 #>   individual_id parent1_id parent2_id parent1_role parent2_role source_group_id
-#> 1    offspring1       <NA>       <NA>         <NA>         <NA>            <NA>
-#> 2    offspring2       <NA>       <NA>         <NA>         <NA>            <NA>
-#>   pedigree_source evidence_status    fs_status    hs_status source_hs_group_id
-#> 1   RECONSTRUCTED    NOT_ASSERTED NOT_ASSERTED NOT_ASSERTED               <NA>
-#> 2   RECONSTRUCTED    NOT_ASSERTED NOT_ASSERTED NOT_ASSERTED               <NA>
+#> 1    offspring1    P000001    P000002      UNKNOWN      UNKNOWN      FAM-000001
+#> 2    offspring2    P000003    P000004      UNKNOWN      UNKNOWN      FAM-000002
+#>   pedigree_source    evidence_status    fs_status    hs_status
+#> 1   RECONSTRUCTED singleton_unplaced NOT_ASSERTED NOT_ASSERTED
+#> 2   RECONSTRUCTED singleton_unplaced NOT_ASSERTED NOT_ASSERTED
+#>   source_hs_group_id
+#> 1               <NA>
+#> 2               <NA>
 ```

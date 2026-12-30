@@ -15,7 +15,7 @@ pedigree confirmations."><meta property="og:image" content="https://luansheng.gi
 
     <a class="navbar-brand me-2" href="../index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -57,7 +57,7 @@ pedigree confirmations.</p>
 <span><span class="fu">as_pedigree</span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'sibswift_fs_reconstruction'</span></span>
-<span><span class="fu">as_pedigree</span><span class="op">(</span><span class="va">x</span>, prefix <span class="op">=</span> <span class="st">"P"</span>, <span class="va">...</span><span class="op">)</span></span>
+<span><span class="fu">as_pedigree</span><span class="op">(</span><span class="va">x</span>, prefix <span class="op">=</span> <span class="st">"P"</span>, include_singleton_families <span class="op">=</span> <span class="cn">TRUE</span>, <span class="va">...</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'sibswift_parent_pair_discovery'</span></span>
 <span><span class="fu">as_pedigree</span><span class="op">(</span><span class="va">x</span>, allow_provisional <span class="op">=</span> <span class="cn">FALSE</span>, <span class="va">...</span><span class="op">)</span></span>
@@ -76,7 +76,8 @@ pedigree confirmations.</p>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Additional arguments passed to the source-specific method.</p></dd>
+<dd><p>Additional arguments passed to the source-specific method. Arguments not
+accepted by that result class are rejected with an error rather than ignored.</p></dd>
 
 
 <dt id="arg-prefix">prefix<a class="anchor" aria-label="anchor" href="#arg-prefix"></a></dt>
@@ -84,6 +85,14 @@ pedigree confirmations.</p>
 1-9 ASCII letters, digits or underscores. The default <code>"P"</code> produces short
 IDs such as <code>P000001</code>. A different short prefix can distinguish batches
 whose pedigrees may later be combined.</p></dd>
+
+
+<dt id="arg-include-singleton-families">include_singleton_families<a class="anchor" aria-label="anchor" href="#arg-include-singleton-families"></a></dt>
+<dd><p>Logical, default <code>TRUE</code>. For offspring-only
+reconstruction results, <code>TRUE</code> exports every resolved inferred family unit
+in <code>family_partition</code> (including singleton families) with two anonymous
+parents; <code>FALSE</code> exports only model-accepted FS groups and leaves singleton
+and unresolved rows without invented parents.</p></dd>
 
 
 <dt id="arg-allow-provisional">allow_provisional<a class="anchor" aria-label="anchor" href="#arg-allow-provisional"></a></dt>
@@ -99,7 +108,8 @@ individual and these first eight columns: <code>individual_id</code>, <code>pare
 <code>parent2_id</code>, <code>parent1_role</code>, <code>parent2_role</code>, <code>source_group_id</code>,
 <code>pedigree_source</code> and <code>evidence_status</code>. Missing parents are <code>NA</code> in the R
 object. Attributes record the pedigree schema, package version, source
-class and, for reconstruction, the anonymous-ID prefix.</p>
+class and, for reconstruction, the anonymous-ID prefix and <code>family_source</code>
+mode (<code>"family_partition"</code> or <code>"fs_status"</code>).</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -111,16 +121,22 @@ establish sex or parent direction. Consequently, only rows whose observed
 parents have typed roles can be passed directly to software that interprets
 the first three columns as individual, sire and dam. A missing parent ID
 always has a missing role, is <code>NA</code> in R and is <code>0</code> in CSV.</p>
-<p>Reconstruction preserves membership order and expands only model-accepted
-FS groups into two deterministic anonymous parent slots. HS group IDs and
-statuses are retained in <code>source_hs_group_id</code>, <code>hs_status</code> and <code>fs_status</code>,
-but HS blocks are not expanded into shared parents. <code>NOT_ASSERTED</code>,
-<code>UNRESOLVED</code>, HS-only and singleton rows receive no invented FS parents.
-Anonymous IDs consist of <code>prefix</code> and a six-digit sequence number in FS
-group-table order, with two consecutive IDs per FS group. The default
-<code>P000001</code>, <code>P000002</code> format is always at most 15 characters. These IDs are
-local to one result; use distinct short prefixes when combining analyses.
-They must not be interpreted as observed parents or unrelated founders.</p>
+<p>Reconstruction preserves membership order. By default (<code>include_singleton_families = TRUE</code>) it expands every resolved unit of <code>family_partition</code> (including
+singleton families) into two deterministic anonymous parent slots sharing
+that unit's <code>inferred_family_id</code> in <code>source_group_id</code>; <code>unresolved</code> rows
+receive missing parents. With <code>include_singleton_families = FALSE</code> it expands only
+model-accepted FS groups into anonymous parents and leaves all other rows
+without parents. In both modes <code>evidence_status</code> records either the
+four-level <code>family_partition</code> evidence status or the three-level <code>fs_status</code>
+(matching the mode attribute <code>family_source</code>), <code>fs_status</code> and <code>hs_status</code>
+retain original membership status, and HS group IDs are kept only in
+<code>source_hs_group_id</code>; HS blocks are never expanded into shared parents.
+Anonymous IDs consist of <code>prefix</code> and a six-digit sequence number with two
+consecutive IDs per exported unit. The default <code>P000001</code>, <code>P000002</code> format
+is always at most 15 characters. These IDs are local to one result; use
+distinct short prefixes when combining analyses. They are model-inferred
+slots, not observed parents: two units with different anonymous parent
+pairs are not proven to come from unrelated founders.</p>
 <p>Candidate discovery retains every test individual only after explicit
 provisional export is enabled. Clean <code>CANDIDATE</code> rows retain their typed candidate
 sire and dam. Candidates flagged for review and <code>UNCERTAIN</code> rows receive
@@ -158,11 +174,14 @@ is an additional assumption, not a result of this conversion.</p>
 <span class="r-in"><span><span class="va">ped</span> <span class="op">&lt;-</span> <span class="fu">as_pedigree</span><span class="op">(</span><span class="va">fs</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">ped</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   individual_id parent1_id parent2_id parent1_role parent2_role source_group_id</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1    offspring1       &lt;NA&gt;       &lt;NA&gt;         &lt;NA&gt;         &lt;NA&gt;            &lt;NA&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2    offspring2       &lt;NA&gt;       &lt;NA&gt;         &lt;NA&gt;         &lt;NA&gt;            &lt;NA&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   pedigree_source evidence_status    fs_status    hs_status source_hs_group_id</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   RECONSTRUCTED    NOT_ASSERTED NOT_ASSERTED NOT_ASSERTED               &lt;NA&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2   RECONSTRUCTED    NOT_ASSERTED NOT_ASSERTED NOT_ASSERTED               &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    offspring1    P000001    P000002      UNKNOWN      UNKNOWN      FAM-000001</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2    offspring2    P000003    P000004      UNKNOWN      UNKNOWN      FAM-000002</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   pedigree_source    evidence_status    fs_status    hs_status</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   RECONSTRUCTED singleton_unplaced NOT_ASSERTED NOT_ASSERTED</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   RECONSTRUCTED singleton_unplaced NOT_ASSERTED NOT_ASSERTED</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   source_hs_group_id</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2               &lt;NA&gt;</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="index.html">sibswift</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -58,12 +58,12 @@
 </h1>
 </div>
 <p><strong>Fast sibship reconstruction and parentage assignment from SNP data</strong></p>
-<p><a href="https://github.com/luansheng/sibswift/actions/workflows/R-CMD-check.yaml" class="external-link"><img src="https://github.com/luansheng/sibswift/actions/workflows/R-CMD-check.yaml/badge.svg" alt="R-CMD-check"></a> <a href="https://github.com/luansheng/sibswift/releases/tag/v1.0.1" class="external-link"><img src="https://img.shields.io/badge/version-1.0.1-blue.svg" alt="Version"></a> <a href="https://doi.org/10.5281/zenodo.24823960" class="external-link"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24823960.svg" alt="DOI"></a> <a href="https://luansheng.github.io/sibswift/"><img src="https://img.shields.io/badge/docs-online-brightgreen.svg" alt="Documentation"></a> <a href="https://www.r-project.org/Licenses/GPL-3" class="external-link"><img src="https://img.shields.io/badge/license-GPL--3-blue.svg" alt="License: GPL-3"></a></p>
+<p><a href="https://github.com/luansheng/sibswift/actions/workflows/R-CMD-check.yaml" class="external-link"><img src="https://github.com/luansheng/sibswift/actions/workflows/R-CMD-check.yaml/badge.svg" alt="R-CMD-check"></a> <a href="https://github.com/luansheng/sibswift/releases/tag/v1.0.2" class="external-link"><img src="https://img.shields.io/badge/version-1.0.2-blue.svg" alt="Version"></a> <a href="https://doi.org/10.5281/zenodo.24823960" class="external-link"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24823960.svg" alt="DOI"></a> <a href="https://luansheng.github.io/sibswift/"><img src="https://img.shields.io/badge/docs-online-brightgreen.svg" alt="Documentation"></a> <a href="https://www.r-project.org/Licenses/GPL-3" class="external-link"><img src="https://img.shields.io/badge/license-GPL--3-blue.svg" alt="License: GPL-3"></a></p>
 <div class="section level2">
 <h2 id="overview">Overview<a class="anchor" aria-label="anchor" href="#overview"></a>
 </h2>
 <p><strong>sibswift</strong> is an R package for sibship reconstruction and parentage inference from SNP genotypes. It is designed for breeding programs, quantitative and population genetics, and conservation genetics.</p>
-<p>Version 1.0.1 provides three stable core workflows: assignment to registered families, candidate parent-pair discovery, and offspring-only sibship reconstruction. The package combines likelihood-based evidence with explicit non-assignment when the available evidence is insufficient.</p>
+<p>Version 1.0.2 provides three stable core workflows: assignment to registered families, candidate parent-pair discovery, and offspring-only sibship reconstruction. The package combines likelihood-based evidence with explicit non-assignment when the available evidence is insufficient.</p>
 </div>
 <div class="section level2">
 <h2 id="features">Features<a class="anchor" aria-label="anchor" href="#features"></a>
@@ -85,10 +85,10 @@
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>Install the stable 1.0.1 release from GitHub:</p>
+<p>Install the stable 1.0.2 release from GitHub:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("pak")  # once</span></span>
-<span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"luansheng/sibswift@v1.0.1"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"luansheng/sibswift@v1.0.2"</span><span class="op">)</span></span></code></pre></div>
 <p>To install the latest source version instead, use <code>pak::pak("luansheng/sibswift")</code>.</p>
 <p>A source installation requires R &gt;= 4.1, a C++ compiler, GNU make, and BLAS/LAPACK. Compiled numerical kernels are used by default; pure-R reference implementations are also available. The package is not currently on CRAN.</p>
 </div>
@@ -196,7 +196,7 @@
 </h2>
 <p>If you use sibswift in published work, please cite the software:</p>
 <blockquote>
-<p>Luan, S. (2026). <em>sibswift: Fast sibship reconstruction and parentage assignment from SNP data</em> (R package version 1.0.1). <a href="https://doi.org/10.5281/zenodo.25676680" class="external-link uri">https://doi.org/10.5281/zenodo.25676680</a></p>
+<p>Luan, S. (2026). <em>sibswift: Fast sibship reconstruction and parentage assignment from SNP data</em> (R package version 1.0.2). <a href="https://doi.org/10.5281/zenodo.25676680" class="external-link uri">https://doi.org/10.5281/zenodo.25676680</a></p>
 </blockquote>
 <p>Use the version-specific DOI above for this release, or the <a href="https://doi.org/10.5281/zenodo.24823960" class="external-link">concept DOI</a> for the latest archived version. In R, run <code>citation("sibswift")</code> for the installed-version citation.</p>
 </div>

@@ -3,7 +3,7 @@
 **Fast sibship reconstruction and parentage assignment from SNP data**
 
 [![R-CMD-check](https://github.com/luansheng/sibswift/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/luansheng/sibswift/actions/workflows/R-CMD-check.yaml)
-[![Version](https://img.shields.io/badge/version-1.0.1-blue.svg)](https://github.com/luansheng/sibswift/releases/tag/v1.0.1)
+[![Version](https://img.shields.io/badge/version-1.0.2-blue.svg)](https://github.com/luansheng/sibswift/releases/tag/v1.0.2)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24823960.svg)](https://doi.org/10.5281/zenodo.24823960)
 [![Documentation](https://img.shields.io/badge/docs-online-brightgreen.svg)](https://luansheng.github.io/sibswift/)
 [![License:
@@ -15,7 +15,7 @@ GPL-3](https://img.shields.io/badge/license-GPL--3-blue.svg)](https://www.r-proj
 inference from SNP genotypes. It is designed for breeding programs,
 quantitative and population genetics, and conservation genetics.
 
-Version 1.0.1 provides three stable core workflows: assignment to
+Version 1.0.2 provides three stable core workflows: assignment to
 registered families, candidate parent-pair discovery, and offspring-only
 sibship reconstruction. The package combines likelihood-based evidence
 with explicit non-assignment when the available evidence is
@@ -41,12 +41,12 @@ registered family label, used as reference evidence for that family.
 
 ## Installation
 
-Install the stable 1.0.1 release from GitHub:
+Install the stable 1.0.2 release from GitHub:
 
 ``` r
 
 # install.packages("pak")  # once
-pak::pak("luansheng/sibswift@v1.0.1")
+pak::pak("luansheng/sibswift@v1.0.2")
 ```
 
 To install the latest source version instead, use
@@ -191,7 +191,7 @@ confirmed as independent pairwise half-sib tests.
 If you use sibswift in published work, please cite the software:
 
 > Luan, S. (2026). *sibswift: Fast sibship reconstruction and parentage
-> assignment from SNP data* (R package version 1.0.1).
+> assignment from SNP data* (R package version 1.0.2).
 > <https://doi.org/10.5281/zenodo.25676680>
 
 Use the version-specific DOI above for this release, or the [concept

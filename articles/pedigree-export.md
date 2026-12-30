@@ -46,33 +46,44 @@ fit_fs <- reconstruct_sibships(geno, pairs = "fs_hs", verbose = FALSE)
 ped_fs <- as_pedigree(fit_fs)
 ped_fs
 #>   individual_id parent1_id parent2_id parent1_role parent2_role source_group_id
-#> 1    offspring1    P000001    P000002      UNKNOWN      UNKNOWN        FSG-0001
-#> 2    offspring2    P000001    P000002      UNKNOWN      UNKNOWN        FSG-0001
-#> 3    offspring3    P000001    P000002      UNKNOWN      UNKNOWN        FSG-0001
-#> 4    offspring4    P000003    P000004      UNKNOWN      UNKNOWN        FSG-0002
-#> 5    offspring5    P000003    P000004      UNKNOWN      UNKNOWN        FSG-0002
-#> 6    offspring6    P000003    P000004      UNKNOWN      UNKNOWN        FSG-0002
-#>   pedigree_source evidence_status fs_status    hs_status source_hs_group_id
-#> 1   RECONSTRUCTED              FS        FS NOT_ASSERTED               <NA>
-#> 2   RECONSTRUCTED              FS        FS NOT_ASSERTED               <NA>
-#> 3   RECONSTRUCTED              FS        FS NOT_ASSERTED               <NA>
-#> 4   RECONSTRUCTED              FS        FS NOT_ASSERTED               <NA>
-#> 5   RECONSTRUCTED              FS        FS NOT_ASSERTED               <NA>
-#> 6   RECONSTRUCTED              FS        FS NOT_ASSERTED               <NA>
+#> 1    offspring1    P000001    P000002      UNKNOWN      UNKNOWN      FAM-000001
+#> 2    offspring2    P000001    P000002      UNKNOWN      UNKNOWN      FAM-000001
+#> 3    offspring3    P000001    P000002      UNKNOWN      UNKNOWN      FAM-000001
+#> 4    offspring4    P000003    P000004      UNKNOWN      UNKNOWN      FAM-000002
+#> 5    offspring5    P000003    P000004      UNKNOWN      UNKNOWN      FAM-000002
+#> 6    offspring6    P000003    P000004      UNKNOWN      UNKNOWN      FAM-000002
+#>   pedigree_source   evidence_status fs_status    hs_status source_hs_group_id
+#> 1   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               <NA>
+#> 2   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               <NA>
+#> 3   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               <NA>
+#> 4   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               <NA>
+#> 5   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               <NA>
+#> 6   RECONSTRUCTED model_accepted_FS        FS NOT_ASSERTED               <NA>
 ```
 
 The default `prefix = "P"` generates `P000001`, `P000002` and so on in
-FS group-table order. Each ID contains one prefix and six digits, so it
+family unit order. Each ID contains one prefix and six digits, so it
 never exceeds 15 characters. The IDs are local to one result. Use
 different short prefixes only when combining analyses; no prefix
 argument is needed for a single dataset. Collisions with visible
 analysis identifiers stop the conversion.
 
-Only model-accepted FS rows receive two anonymous parents. HS group and
-status columns are preserved, but HS blocks are not expanded into shared
-parents. In particular, HS-only singletons and `NOT_ASSERTED` or
-`UNRESOLVED` rows do not receive invented FS parents. The output does
-not claim a unique HS pedigree.
+By default (`include_singleton_families = TRUE`),
+[`as_pedigree()`](https://luansheng.github.io/sibswift/reference/as_pedigree.md)
+on a reconstruction expands every resolved `family_partition` unit,
+including singleton family units, into its own anonymous parent pair and
+sets `evidence_status` to the four-level `family_partition` status
+(`model_accepted_FS`, `singleton_in_block`, `singleton_unplaced`,
+`unresolved`). `unresolved` rows receive no parents. The R attribute
+`family_source` is `"family_partition"` (it is not a CSV column).
+Setting `include_singleton_families = FALSE` restores the model-accepted
+FS view: `evidence_status` equals `fs_status`, and only `FS` rows
+receive parents.
+
+In both modes, HS group and status columns are preserved, but HS blocks
+are not expanded into shared parents. The output does not claim a unique
+HS pedigree, observed parents, or proven unrelatedness between units
+with different anonymous parent pairs.
 
 ## Candidate parent-pair discovery
 
@@ -95,7 +106,7 @@ roles <- data.frame(
 catalog_file <- tempfile(fileext = ".csv")
 write.csv(roles, catalog_file, row.names = FALSE)
 catalog <- read_candidate_parents(catalog_file, sim$genotype)
-#> ℹ Reading candidate parents file: /tmp/RtmpymWf0m/file1e5d39b0286f.csv
+#> ℹ Reading candidate parents file: /tmp/Rtmp6BWS4A/file1e8d6f74d3b5.csv
 #> ✔ Read 4 candidate parents
 test_id <- grep("_OFF", rownames(sim$genotype), value = TRUE)[1]
 fit_discovery <- discover_parent_pairs(
