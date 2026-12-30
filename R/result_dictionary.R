@@ -124,6 +124,35 @@ result_dictionary <- function() {
       )
     ),
     .dictionary_rows(
+      "sibswift_fs_reconstruction", "family_partition",
+      c(
+        "individual_id", "inferred_family_id", "family_sample_size",
+        "evidence_status", "internal_block_id"
+      ),
+      c(
+        individual_id = "Individual identifier matching membership row order.",
+        inferred_family_id = paste0(
+          "Run-local anonymous inferred family unit ID (`FAM-000001` style) from the model partition, ",
+          "including singleton family units; not a registered family ID, observed parent pair or ",
+          "pedigree confirmation. Shared by members of one unit and unique to that unit within one run."
+        ),
+        family_sample_size = paste0(
+          "Number of sampled individuals in this inferred family unit (1 for singleton families); ",
+          "not total family size in the population."
+        ),
+        evidence_status = paste0(
+          "Family assignment evidence level: model_accepted_FS (public model-accepted FS group), ",
+          "singleton_in_block (singleton unit inside an accepted internal block), singleton_unplaced ",
+          "(singleton unit not assigned to a non-abstained block) or unresolved (no family unit assigned). ",
+          "Inferred units do not confirm parent identities or prove global unrelatedness across blocks."
+        ),
+        internal_block_id = paste0(
+          "Run-local anonymous internal block ID (`BLK-000001` style) for non-abstained blocks, including ",
+          "lone-FS blocks whose public hs_group_id is empty. Identifies shared internal block structure."
+        )
+      )
+    ),
+    .dictionary_rows(
       "sibswift_fs_reconstruction", "pairs",
       c("id1", "id2", "relation_status"),
       c(
@@ -230,15 +259,19 @@ result_dictionary <- function() {
     parent1_role = "Role of parent1: SIRE, DAM or UNKNOWN; NA exactly when parent1_id is missing.",
     parent2_role = "Role of parent2: SIRE, DAM or UNKNOWN; NA exactly when parent2_id is missing.",
     source_group_id = paste0(
-      "Source-native group key: an FS group, candidate-pair key or registered family ID according to ",
+      "Source-native group key: an FS group (include_singleton_families = FALSE), run-local inferred family unit ID ",
+      "(include_singleton_families = TRUE reconstruction), candidate-pair key or registered family ID according to ",
       "pedigree_source. It is not a universal registered family ID."
     ),
     pedigree_source = paste0(
-      "Relationship source: RECONSTRUCTED for anonymous FS parents, CANDIDATE for explicitly exported ",
-      "discovery candidates, or REGISTERED for original reference records."
+      "Relationship source: RECONSTRUCTED for anonymous reconstruction parents (model-accepted FS groups ",
+      "or inferred family units), CANDIDATE for explicitly exported discovery candidates, or REGISTERED ",
+      "for original reference records."
     ),
     evidence_status = paste0(
-      "Source-native evidence category: FS/NOT_ASSERTED/UNRESOLVED for reconstruction, ",
+      "Source-native evidence category: FS/NOT_ASSERTED/UNRESOLVED for include_singleton_families = FALSE ",
+      "(family_source attribute 'fs_status'), model_accepted_FS/singleton_in_block/singleton_unplaced/ ",
+      "unresolved for partition-mode reconstruction ('family_partition'; CSV values identify mode), ",
       "CANDIDATE/UNCERTAIN for discovery, or ORIGINAL_RECORD for registered relationships."
     ),
     fs_status = "Original model-accepted full-sib membership status; FS is not pedigree confirmation.",
@@ -574,12 +607,26 @@ result_dictionary <- function() {
     x_screen_slack = "numeric", x_omitted_upper_log_bf = "numeric",
     x_pair_gap_lower_log_bf = "numeric",
     x_pair_gap_corrected_lower_log_bf = "numeric",
-    x_pair_gap_status = "character", x_incomplete_reason = "character"
+    x_pair_gap_status = "character", x_incomplete_reason = "character",
+    inferred_family_id = "character", family_sample_size = "integer",
+    internal_block_id = "character"
   )
   if (!column %in% names(types)) {
     stop("missing dictionary type for: ", column, call. = FALSE)
   }
   unname(types[[column]])
+}
+
+.fp_default_na <- function(column) {
+  texts <- c(
+    inferred_family_id = paste0(
+      "NA only when evidence_status is unresolved; an inferred unit ID is not pedigree confirmation."
+    ),
+    family_sample_size = "NA exactly when inferred_family_id is NA (unresolved evidence).",
+    internal_block_id = "NA for unresolved rows or singleton_unplaced units outside accepted internal blocks."
+  )
+  if (column %in% names(texts)) return(unname(texts[[column]]))
+  "NA when not applicable."
 }
 
 .dictionary_na <- function(column) {
@@ -659,7 +706,7 @@ result_dictionary <- function() {
       "`new_mating_candidate` and UNCERTAIN carries failed-check reasons."
     ))
   }
-  "NA when not applicable."
+  .fp_default_na(column)
 }
 
 .discovery_dictionary_na <- function(column) {

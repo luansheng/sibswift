@@ -30,7 +30,7 @@ before any file is written.
 Assignment results write \code{assignments.csv}, \code{top_candidates.csv},
 \code{reference_families.csv}, \code{rejection_reasons.csv} and \code{run_summary.csv}.
 Reconstruction results write \code{membership.csv}, \code{full_sib_groups.csv},
-\code{shared_parent_groups.csv}, \code{pairs.csv} (when pairs are present) and
+\code{shared_parent_groups.csv}, \code{family_partition.csv}, \code{pairs.csv} (when pairs are present) and
 \code{run_summary.csv}. A no-pairs reconstruction never writes \code{pairs.csv}; a
 stale \code{pairs.csv} in the target directory is treated as an existing target
 when \code{overwrite = FALSE} and removed when \code{overwrite = TRUE}. Discovery
@@ -63,7 +63,7 @@ names(files)
 unlink(out, recursive = TRUE)
 }
 \seealso{
-Other result-contract: 
+Other result-contract:
 \code{\link{as_pedigree}()},
 \code{\link{result_dictionary}()},
 \code{\link{validate_result_object}()}

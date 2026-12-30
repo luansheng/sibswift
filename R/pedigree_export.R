@@ -18,6 +18,21 @@
   sibswift_reference_check = "REGISTERED"
 )
 
+.reject_unused_dots <- function(dots, method_label) {
+  if (length(dots)) {
+    nms <- names(dots)
+    if (is.null(nms)) nms <- rep("", length(dots))
+    labels <- ifelse(nzchar(nms), nms, "<unnamed>")
+    msg <- paste0("Unsupported argument(s) for ", method_label, ": ",
+                  paste(labels, collapse = ", "), ".")
+    cli::cli_abort(c(
+      msg,
+      "i" = "This result class does not accept the supplied extra argument(s)."
+    ))
+  }
+  invisible(NULL)
+}
+
 #' Convert sibswift results to an individual-level pedigree
 #'
 #' Convert an offspring-only reconstruction, a candidate parent-pair discovery
@@ -28,11 +43,17 @@
 #'
 #' @param x A `sibswift_fs_reconstruction`, `sibswift_parent_pair_discovery` or
 #'   `sibswift_reference_check` object.
-#' @param ... Additional arguments passed to the source-specific method.
+#' @param ... Additional arguments passed to the source-specific method. Arguments not
+#'   accepted by that result class are rejected with an error rather than ignored.
 #' @param prefix An optional prefix for anonymous reconstruction parents. Use
 #'   1-9 ASCII letters, digits or underscores. The default `"P"` produces short
 #'   IDs such as `P000001`. A different short prefix can distinguish batches
 #'   whose pedigrees may later be combined.
+#' @param include_singleton_families Logical, default `TRUE`. For offspring-only
+#'   reconstruction results, `TRUE` exports every resolved inferred family unit
+#'   in `family_partition` (including singleton families) with two anonymous
+#'   parents; `FALSE` exports only model-accepted FS groups and leaves singleton
+#'   and unresolved rows without invented parents.
 #' @param allow_provisional Logical. Candidate discovery requires
 #'   `allow_provisional = TRUE` because `CANDIDATE` is not a parental
 #'   assignment. The default `FALSE` stops with an explanatory error.
@@ -41,7 +62,8 @@
 #'   `parent2_id`, `parent1_role`, `parent2_role`, `source_group_id`,
 #'   `pedigree_source` and `evidence_status`. Missing parents are `NA` in the R
 #'   object. Attributes record the pedigree schema, package version, source
-#'   class and, for reconstruction, the anonymous-ID prefix.
+#'   class and, for reconstruction, the anonymous-ID prefix and `family_source`
+#'   mode (`"family_partition"` or `"fs_status"`).
 #' @details The first two parent columns are deliberately role-neutral. For
 #'   typed parents, `parent1_id` is the sire and `parent2_id` is the dam, with
 #'   roles `SIRE` and `DAM`; their original IDs are never rewritten. Anonymous
@@ -51,16 +73,23 @@
 #'   the first three columns as individual, sire and dam. A missing parent ID
 #'   always has a missing role, is `NA` in R and is `0` in CSV.
 #'
-#'   Reconstruction preserves membership order and expands only model-accepted
-#'   FS groups into two deterministic anonymous parent slots. HS group IDs and
-#'   statuses are retained in `source_hs_group_id`, `hs_status` and `fs_status`,
-#'   but HS blocks are not expanded into shared parents. `NOT_ASSERTED`,
-#'   `UNRESOLVED`, HS-only and singleton rows receive no invented FS parents.
-#'   Anonymous IDs consist of `prefix` and a six-digit sequence number in FS
-#'   group-table order, with two consecutive IDs per FS group. The default
-#'   `P000001`, `P000002` format is always at most 15 characters. These IDs are
-#'   local to one result; use distinct short prefixes when combining analyses.
-#'   They must not be interpreted as observed parents or unrelated founders.
+#'   Reconstruction preserves membership order. By default (`include_singleton_families =
+#'   TRUE`) it expands every resolved unit of `family_partition` (including
+#'   singleton families) into two deterministic anonymous parent slots sharing
+#'   that unit's `inferred_family_id` in `source_group_id`; `unresolved` rows
+#'   receive missing parents. With `include_singleton_families = FALSE` it expands only
+#'   model-accepted FS groups into anonymous parents and leaves all other rows
+#'   without parents. In both modes `evidence_status` records either the
+#'   four-level `family_partition` evidence status or the three-level `fs_status`
+#'   (matching the mode attribute `family_source`), `fs_status` and `hs_status`
+#'   retain original membership status, and HS group IDs are kept only in
+#'   `source_hs_group_id`; HS blocks are never expanded into shared parents.
+#'   Anonymous IDs consist of `prefix` and a six-digit sequence number with two
+#'   consecutive IDs per exported unit. The default `P000001`, `P000002` format
+#'   is always at most 15 characters. These IDs are local to one result; use
+#'   distinct short prefixes when combining analyses. They are model-inferred
+#'   slots, not observed parents: two units with different anonymous parent
+#'   pairs are not proven to come from unrelated founders.
 #'
 #'   Candidate discovery retains every test individual only after explicit
 #'   provisional export is enabled. Clean `CANDIDATE` rows retain their typed candidate
@@ -110,42 +139,68 @@ as_pedigree.default <- function(x, ...) {
 
 #' @rdname as_pedigree
 #' @export
-as_pedigree.sibswift_fs_reconstruction <- function(x, prefix = "P", ...) {
+as_pedigree.sibswift_fs_reconstruction <- function(x, prefix = "P", include_singleton_families = TRUE, ...) {
+  .reject_unused_dots(list(...), "as_pedigree.sibswift_fs_reconstruction")
   validate_result_object(x)
   .validate_parent_prefix(prefix)
+  checkmate::assert_flag(include_singleton_families)
   membership <- x$membership
-  is_fs <- membership$fs_status == "FS"
+  fp <- x$family_partition
   n <- nrow(membership)
-  fs_groups <- x$fs_groups$fs_group_id
-  if (2L * length(fs_groups) > 999999L) {
-    cli::cli_abort("Too many anonymous parents for the compact six-digit ID format.")
-  }
-  parent_ids <- .anonymous_parent_ids(prefix, seq_len(2L * length(fs_groups)))
-  group_index <- match(membership$fs_group_id, fs_groups)
   parent1_id <- rep(NA_character_, n)
   parent2_id <- rep(NA_character_, n)
-  parent1_id[is_fs] <- parent_ids[2L * group_index[is_fs] - 1L]
-  parent2_id[is_fs] <- parent_ids[2L * group_index[is_fs]]
+  parent1_role <- rep(NA_character_, n)
+  parent2_role <- rep(NA_character_, n)
+
+  if (include_singleton_families) {
+    unit_levels <- sort(unique(fp$inferred_family_id[!is.na(fp$inferred_family_id)]))
+    n_units <- length(unit_levels)
+    if (2L * n_units > 999999L) {
+      cli::cli_abort("Too many anonymous parents for the compact six-digit ID format.")
+    }
+    parent_ids <- .anonymous_parent_ids(prefix, seq_len(2L * n_units))
+    k <- match(fp$inferred_family_id, unit_levels)
+    ok <- !is.na(k)
+    parent1_id[ok] <- parent_ids[2L * k[ok] - 1L]
+    parent2_id[ok] <- parent_ids[2L * k[ok]]
+    parent1_role[ok] <- "UNKNOWN"
+    parent2_role[ok] <- "UNKNOWN"
+    source_group_id <- fp$inferred_family_id
+    evidence_status <- fp$evidence_status
+    family_source <- "family_partition"
+  } else {
+    is_fs <- membership$fs_status == "FS"
+    fs_groups <- x$fs_groups$fs_group_id
+    if (2L * length(fs_groups) > 999999L) {
+      cli::cli_abort("Too many anonymous parents for the compact six-digit ID format.")
+    }
+    parent_ids <- .anonymous_parent_ids(prefix, seq_len(2L * length(fs_groups)))
+    group_index <- match(membership$fs_group_id, fs_groups)
+    parent1_id[is_fs] <- parent_ids[2L * group_index[is_fs] - 1L]
+    parent2_id[is_fs] <- parent_ids[2L * group_index[is_fs]]
+    parent1_role[is_fs] <- "UNKNOWN"
+    parent2_role[is_fs] <- "UNKNOWN"
+    source_group_id <- .pedigree_na_if_empty(membership$fs_group_id)
+    evidence_status <- membership$fs_status
+    family_source <- "fs_status"
+  }
+
   .check_anonymous_parent_ids(
     c(parent1_id, parent2_id),
     c(
       membership$individual_id, membership$fs_group_id,
-      membership$hs_group_id
+      membership$hs_group_id, fp$inferred_family_id, fp$internal_block_id
     )
   )
-  parent1_role <- rep(NA_character_, n)
-  parent2_role <- rep(NA_character_, n)
-  parent1_role[is_fs] <- "UNKNOWN"
-  parent2_role[is_fs] <- "UNKNOWN"
   core <- .pedigree_core(
     individual_id = membership$individual_id,
     parent1_id = parent1_id,
     parent2_id = parent2_id,
     parent1_role = parent1_role,
     parent2_role = parent2_role,
-    source_group_id = .pedigree_na_if_empty(membership$fs_group_id),
+    source_group_id = source_group_id,
     pedigree_source = rep("RECONSTRUCTED", n),
-    evidence_status = membership$fs_status
+    evidence_status = evidence_status
   )
   extra <- data.frame(
     fs_status = membership$fs_status,
@@ -153,13 +208,14 @@ as_pedigree.sibswift_fs_reconstruction <- function(x, prefix = "P", ...) {
     source_hs_group_id = .pedigree_na_if_empty(membership$hs_group_id),
     stringsAsFactors = FALSE
   )
-  .new_pedigree(core, extra, x, prefix = prefix)
+  .new_pedigree(core, extra, x, prefix = prefix, family_source = family_source)
 }
 
 #' @rdname as_pedigree
 #' @export
 as_pedigree.sibswift_parent_pair_discovery <- function(
     x, allow_provisional = FALSE, ...) {
+  .reject_unused_dots(list(...), "as_pedigree.sibswift_parent_pair_discovery")
   checkmate::assert_flag(allow_provisional)
   if (!allow_provisional) {
     cli::cli_abort(c(
@@ -193,6 +249,7 @@ as_pedigree.sibswift_parent_pair_discovery <- function(
 #' @rdname as_pedigree
 #' @export
 as_pedigree.sibswift_reference_check <- function(x, ...) {
+  .reject_unused_dots(list(...), "as_pedigree.sibswift_reference_check")
   contract <- x$contract
   if (!is.list(contract) ||
       !is.data.frame(contract$ref_sib_map) ||
@@ -259,7 +316,7 @@ as_pedigree.sibswift_reference_check <- function(x, ...) {
   )
 }
 
-.new_pedigree <- function(core, extra, source, prefix = NULL) {
+.new_pedigree <- function(core, extra, source, prefix = NULL, family_source = NULL) {
   if (nrow(core) != nrow(extra)) {
     cli::cli_abort("Internal error: pedigree core and source columns have different row counts.")
   }
@@ -283,6 +340,9 @@ as_pedigree.sibswift_reference_check <- function(x, ...) {
   }
   if (!is.null(prefix)) {
     attr(out, "anonymous_prefix") <- prefix
+  }
+  if (!is.null(family_source)) {
+    attr(out, "family_source") <- family_source
   }
   class(out) <- c("sibswift_pedigree", "data.frame")
   rownames(out) <- NULL
@@ -522,12 +582,8 @@ as_pedigree.sibswift_reference_check <- function(x, ...) {
   invisible(TRUE)
 }
 
-.validate_recon_pedigree <- function(x) {
-  .validate_pedigree_extras(x, .pedigree_recon_columns)
-  .validate_recon_prefix(x)
-  if (!identical(x$evidence_status, x$fs_status) ||
-      any(!x$fs_status %in% c("FS", "NOT_ASSERTED", "UNRESOLVED")) ||
-      any(!x$hs_status %in% c("HS", "NOT_ASSERTED", "UNRESOLVED"))) {
+.validate_recon_ped_fs <- function(x) {
+  if (!identical(x$evidence_status, x$fs_status)) {
     .validate_result_abort("reconstruction_status", "The reconstruction status columns are inconsistent.")
   }
   is_fs <- x$fs_status == "FS"
@@ -541,13 +597,99 @@ as_pedigree.sibswift_reference_check <- function(x, ...) {
       "Only accepted FS rows have a source FS group and two anonymous parents."
     )
   }
+  invisible(TRUE)
+}
+
+.validate_recon_ped_units <- function(x, u_rows) {
+  u_groups <- split(u_rows, x$source_group_id[u_rows])
+  unit_parents <- lapply(u_groups, function(rows) {
+    if (length(unique(x$evidence_status[rows])) != 1L ||
+        length(unique(x$fs_status[rows])) != 1L) {
+      .validate_result_abort("evidence_status", "Each source_group_id must carry one consistent status.")
+    }
+    p1 <- x$parent1_id[rows]
+    p2 <- x$parent2_id[rows]
+    r1 <- x$parent1_role[rows]
+    r2 <- x$parent2_role[rows]
+    if (any(is.na(p1) | is.na(p2) | r1 != "UNKNOWN" | r2 != "UNKNOWN")) {
+      .validate_result_abort("reconstruction_parents", "Family units must have two UNKNOWN-role parents.")
+    }
+    if (length(unique(p1)) != 1L || length(unique(p2)) != 1L) {
+      .validate_result_abort("reconstruction_parents", "Family unit members must share the same parent pair.")
+    }
+    st <- x$evidence_status[rows][1L]
+    if (st %in% c("singleton_in_block", "singleton_unplaced") && length(rows) != 1L) {
+      .validate_result_abort("reconstruction_parents", "Singleton family units must have one row.")
+    }
+    if (identical(st, "model_accepted_FS") && length(rows) < 2L) {
+      .validate_result_abort("reconstruction_parents", "Model-accepted FS units must have at least two rows.")
+    }
+    c(p1[1L], p2[1L])
+  })
+  all_unit_parents <- unlist(unit_parents, use.names = FALSE)
+  if (length(all_unit_parents) && anyDuplicated(all_unit_parents)) {
+    .validate_result_abort(
+      "reconstruction_parents", "Different family units must not share anonymous parent IDs."
+    )
+  }
+  invisible(TRUE)
+}
+
+.validate_recon_ped_part <- function(x) {
+  levels <- c("model_accepted_FS", "singleton_in_block", "singleton_unplaced", "unresolved")
+  if (any(!x$evidence_status %in% levels)) {
+    .validate_result_abort(
+      "evidence_status", "Partition evidence status must be one of the four family levels."
+    )
+  }
+  if (any((x$evidence_status == "model_accepted_FS") != (x$fs_status == "FS")) ||
+      any((x$evidence_status == "unresolved") != (x$fs_status == "UNRESOLVED"))) {
+    .validate_result_abort(
+      "reconstruction_status", "Partition evidence status is inconsistent with fs_status."
+    )
+  }
+  has_unit <- !is.na(x$source_group_id)
+  if (any(has_unit != (x$evidence_status != "unresolved"))) {
+    .validate_result_abort(
+      "reconstruction_parents", "Only rows with a family unit may have anonymous parents."
+    )
+  }
+  if (any(!has_unit & (!is.na(x$parent1_id) | !is.na(x$parent2_id) |
+                       !is.na(x$parent1_role) | !is.na(x$parent2_role)))) {
+    .validate_result_abort(
+      "reconstruction_parents", "Unresolved rows must have missing parents and missing roles."
+    )
+  }
+  .validate_recon_ped_units(x, which(has_unit))
+  invisible(TRUE)
+}
+
+.validate_recon_pedigree <- function(x) {
+  .validate_pedigree_extras(x, .pedigree_recon_columns)
+  .validate_recon_prefix(x)
+  if (any(!x$fs_status %in% c("FS", "NOT_ASSERTED", "UNRESOLVED")) ||
+      any(!x$hs_status %in% c("HS", "NOT_ASSERTED", "UNRESOLVED"))) {
+    .validate_result_abort("reconstruction_status", "The reconstruction status columns are inconsistent.")
+  }
   is_hs <- x$hs_status == "HS"
-  if (any(is_hs & is.na(x$source_hs_group_id)) ||
-      any(!is_hs & !is.na(x$source_hs_group_id))) {
+  if (any(is_hs & is.na(x$source_hs_group_id)) || any(!is_hs & !is.na(x$source_hs_group_id))) {
     .validate_result_abort(
       "source_hs_group_id",
       "An HS source group must be present exactly for HS rows; HS is not expanded into parents."
     )
+  }
+  mode <- attr(x, "family_source")
+  if (is.null(mode)) mode <- "fs_status"
+  if (!is.character(mode) || length(mode) != 1L || is.na(mode) ||
+      !mode %in% c("fs_status", "family_partition")) {
+    .validate_result_abort(
+      "family_source", "The family_source attribute must be 'fs_status' or 'family_partition'."
+    )
+  }
+  if (identical(mode, "fs_status")) {
+    .validate_recon_ped_fs(x)
+  } else {
+    .validate_recon_ped_part(x)
   }
   invisible(TRUE)
 }

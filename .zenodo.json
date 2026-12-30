@@ -1,7 +1,7 @@
 {
   "title": "sibswift: fast sibship reconstruction and parentage assignment from SNP data",
   "upload_type": "software",
-  "description": "sibswift is an R package for sibship reconstruction and parentage assignment from SNP dosage data in family-structured breeding populations, designed for breeding, quantitative-genetics, population-genetics, and conservation-genetics workflows. It supports assignment of genotyped individuals to registered families using parent records and reference siblings, candidate sire-by-dam parent-pair discovery, and reconstruction of anonymous full-sib and shared-parent groups from offspring-only data. Version 1.0.1 is a patch release over 1.0.0: it corrects single-parent family classification when reference siblings contribute no effective genotypic evidence, reports reference-check convergence and family readiness in assignment summaries, removes an unused kernel helper that triggered an Apple clang install warning on macOS, cleans an unused-variable warning in non-OpenMP builds, and hardens local package builds against stale rendered vignette artifacts. Public interfaces, assignment rules, and numerical results are unchanged. The package combines validated R interfaces with compiled C++ numerical kernels for the main scoring, reduction, pair, and split steps; pure-R reference paths remain available. Source code: https://github.com/luansheng/sibswift; documentation: https://luansheng.github.io/sibswift/; license: GPL-3.0-only. This record archives the sibswift 1.0.1 source package and GitHub release. It is not a CRAN release.",
+  "description": "sibswift is an R package for sibship reconstruction and parentage assignment from SNP dosage data in family-structured breeding populations, designed for breeding, quantitative-genetics, population-genetics, and conservation-genetics workflows. It supports assignment of genotyped individuals to registered families using parent records and reference siblings, candidate sire-by-dam parent-pair discovery, and reconstruction of anonymous full-sib and shared-parent groups from offspring-only data. Version 1.0.2 is a minor feature release over 1.0.1: offspring-only reconstruction now returns a required `family_partition` table separating run-local inferred family assignment (including singleton families) from public confirmation status, exported by `write_result_tables()` as `family_partition.csv` and covered by `result_dictionary()` and `validate_result_object()`; `as_pedigree()` for reconstruction gains `include_singleton_families` (default `TRUE`) to export anonymous parents for all resolved inferred family units or only for model-accepted FS groups when `FALSE`; and unsupported extra arguments to `as_pedigree()` now error explicitly rather than being silently ignored. Reconstruction likelihoods, search, and numerical results are unchanged. Older saved reconstruction objects missing the required `family_partition` component are rejected by `validate_result_object()`. The package combines validated R interfaces with compiled C++ numerical kernels for the main scoring, reduction, pair, and split steps; pure-R reference paths remain available. Source code: https://github.com/luansheng/sibswift; documentation: https://luansheng.github.io/sibswift/; license: GPL-3.0-only. This record archives the sibswift 1.0.2 source package and GitHub release. It is not a CRAN release.",
   "creators": [
     {
       "name": "Luan, Sheng",
@@ -32,10 +32,10 @@
       "scheme": "url"
     },
     {
-      "identifier": "https://github.com/luansheng/sibswift/releases/tag/v1.0.1",
+      "identifier": "https://github.com/luansheng/sibswift/releases/tag/v1.0.2",
       "relation": "isSupplementTo",
       "scheme": "url"
     }
   ],
-  "notes": "Source package archive for sibswift 1.0.1. Install with install.packages(\"sibswift_1.0.1.tar.gz\", repos = NULL, type = \"source\"), or from GitHub with pak::pak(\"luansheng/sibswift@v1.0.1\"). The package is not on CRAN."
+  "notes": "Source package archive for sibswift 1.0.2. Install with install.packages(\"sibswift_1.0.2.tar.gz\", repos = NULL, type = \"source\"), or from GitHub with pak::pak(\"luansheng/sibswift@v1.0.2\"). The package is not on CRAN."
 }

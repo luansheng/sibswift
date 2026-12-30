@@ -165,6 +165,18 @@ non-abstained HS blocks: hs_group_id and n_members. Group membership does
 not imply a pair-level test for every within-group pair. A lone
 model-accepted FS family does not create an HS group. Unresolved
 comparisons are never promoted to HS.}
+\item{family_partition}{Inferred family assignment units from the model
+partition: individual_id, inferred_family_id, family_sample_size,
+evidence_status and internal_block_id, in membership row order. Each
+resolved partition unit (including singleton families) receives a
+run-local \code{FAM-000001} identifier shared by its sampled members; internal
+block IDs cover non-abstained blocks including lone-FS blocks whose
+public hs_group_id may be empty. \code{evidence_status} is one of
+\code{model_accepted_FS}, \code{singleton_in_block}, \code{singleton_unplaced} or
+\code{unresolved}; it records evidence level rather than redefining family.
+\code{unresolved} rows have NA family ID, sample size and internal block ID.
+IDs are local to one run and are not pedigree confirmation or observed
+parent identities.}
 \item{pairs}{Canonical-ID-order id1, id2 and relation_status, or NULL.
 Status is FS, HS, NOT_ASSERTED or UNRESOLVED. An FS row means both
 individuals belong to the same model-accepted full-sib group; it is a

@@ -12,7 +12,7 @@ as_pedigree(x, ...)
 
 \method{as_pedigree}{default}(x, ...)
 
-\method{as_pedigree}{sibswift_fs_reconstruction}(x, prefix = "P", ...)
+\method{as_pedigree}{sibswift_fs_reconstruction}(x, prefix = "P", include_singleton_families = TRUE, ...)
 
 \method{as_pedigree}{sibswift_parent_pair_discovery}(x, allow_provisional = FALSE, ...)
 
@@ -22,12 +22,19 @@ as_pedigree(x, ...)
 \item{x}{A \code{sibswift_fs_reconstruction}, \code{sibswift_parent_pair_discovery} or
 \code{sibswift_reference_check} object.}
 
-\item{...}{Additional arguments passed to the source-specific method.}
+\item{...}{Additional arguments passed to the source-specific method. Arguments not
+accepted by that result class are rejected with an error rather than ignored.}
 
 \item{prefix}{An optional prefix for anonymous reconstruction parents. Use
 1-9 ASCII letters, digits or underscores. The default \code{"P"} produces short
 IDs such as \code{P000001}. A different short prefix can distinguish batches
 whose pedigrees may later be combined.}
+
+\item{include_singleton_families}{Logical, default \code{TRUE}. For offspring-only
+reconstruction results, \code{TRUE} exports every resolved inferred family unit
+in \code{family_partition} (including singleton families) with two anonymous
+parents; \code{FALSE} exports only model-accepted FS groups and leaves singleton
+and unresolved rows without invented parents.}
 
 \item{allow_provisional}{Logical. Candidate discovery requires
 \code{allow_provisional = TRUE} because \code{CANDIDATE} is not a parental
@@ -39,7 +46,8 @@ individual and these first eight columns: \code{individual_id}, \code{parent1_id
 \code{parent2_id}, \code{parent1_role}, \code{parent2_role}, \code{source_group_id},
 \code{pedigree_source} and \code{evidence_status}. Missing parents are \code{NA} in the R
 object. Attributes record the pedigree schema, package version, source
-class and, for reconstruction, the anonymous-ID prefix.
+class and, for reconstruction, the anonymous-ID prefix and \code{family_source}
+mode (\code{"family_partition"} or \code{"fs_status"}).
 }
 \description{
 Convert an offspring-only reconstruction, a candidate parent-pair discovery
@@ -58,16 +66,22 @@ parents have typed roles can be passed directly to software that interprets
 the first three columns as individual, sire and dam. A missing parent ID
 always has a missing role, is \code{NA} in R and is \code{0} in CSV.
 
-Reconstruction preserves membership order and expands only model-accepted
-FS groups into two deterministic anonymous parent slots. HS group IDs and
-statuses are retained in \code{source_hs_group_id}, \code{hs_status} and \code{fs_status},
-but HS blocks are not expanded into shared parents. \code{NOT_ASSERTED},
-\code{UNRESOLVED}, HS-only and singleton rows receive no invented FS parents.
-Anonymous IDs consist of \code{prefix} and a six-digit sequence number in FS
-group-table order, with two consecutive IDs per FS group. The default
-\code{P000001}, \code{P000002} format is always at most 15 characters. These IDs are
-local to one result; use distinct short prefixes when combining analyses.
-They must not be interpreted as observed parents or unrelated founders.
+Reconstruction preserves membership order. By default (\code{include_singleton_families = TRUE}) it expands every resolved unit of \code{family_partition} (including
+singleton families) into two deterministic anonymous parent slots sharing
+that unit's \code{inferred_family_id} in \code{source_group_id}; \code{unresolved} rows
+receive missing parents. With \code{include_singleton_families = FALSE} it expands only
+model-accepted FS groups into anonymous parents and leaves all other rows
+without parents. In both modes \code{evidence_status} records either the
+four-level \code{family_partition} evidence status or the three-level \code{fs_status}
+(matching the mode attribute \code{family_source}), \code{fs_status} and \code{hs_status}
+retain original membership status, and HS group IDs are kept only in
+\code{source_hs_group_id}; HS blocks are never expanded into shared parents.
+Anonymous IDs consist of \code{prefix} and a six-digit sequence number with two
+consecutive IDs per exported unit. The default \code{P000001}, \code{P000002} format
+is always at most 15 characters. These IDs are local to one result; use
+distinct short prefixes when combining analyses. They are model-inferred
+slots, not observed parents: two units with different anonymous parent
+pairs are not proven to come from unrelated founders.
 
 Candidate discovery retains every test individual only after explicit
 provisional export is enabled. Clean \code{CANDIDATE} rows retain their typed candidate

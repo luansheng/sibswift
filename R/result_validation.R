@@ -753,7 +753,8 @@ validate_result_object <- function(x) {
 .validate_recon_result <- function(x) {
   .validate_result_versions(x)
   required <- c(
-    "membership", "fs_groups", "hs_groups", "pairs", "diagnostics", "params"
+    "membership", "fs_groups", "hs_groups", "family_partition",
+    "pairs", "diagnostics", "params"
   )
   missing <- setdiff(required, names(x))
   if (length(missing)) {
@@ -774,6 +775,145 @@ validate_result_object <- function(x) {
   if (!is.null(x$pairs)) {
     .validate_recon_pairs(x$pairs, mem, x$params)
   }
+  .validate_family_partition(x$family_partition, x$membership)
+  invisible(NULL)
+}
+
+.validate_family_partition <- function(fp, membership) {
+  .validate_fp_columns(fp, membership)
+  .validate_fp_ids(fp)
+  .validate_fp_bijection(fp$inferred_family_id, fp$evidence_status, membership$fs_group_id)
+  invisible(NULL)
+}
+
+.validate_fp_group_rows <- function(rows, fp) {
+  sizes <- fp$family_sample_size[rows]
+  st <- fp$evidence_status[rows]
+  blks <- fp$internal_block_id[rows]
+  if (length(unique(sizes)) != 1L || unique(sizes) != length(rows) ||
+      length(unique(st)) != 1L || length(unique(blks)) != 1L) {
+    .validate_result_abort(
+      "family_partition$family_sample_size",
+      "Each inferred_family_id must have consistent size, status and block ID matching its row count."
+    )
+  }
+  if (st[1L] %in% c("singleton_in_block", "singleton_unplaced") && length(rows) != 1L) {
+    .validate_result_abort(
+      "family_partition$inferred_family_id",
+      "Each singleton family unit must contain exactly one individual."
+    )
+  }
+  if (identical(st[1L], "model_accepted_FS") && length(rows) < 2L) {
+    .validate_result_abort(
+      "family_partition$inferred_family_id",
+      "A model_accepted_FS family unit must contain at least two individuals."
+    )
+  }
+  invisible(NULL)
+}
+
+.validate_fp_bijection <- function(fam_ids, status, group_ids) {
+  conf_rows <- which(status == "model_accepted_FS")
+  conf_fam <- fam_ids[conf_rows]
+  conf_grp <- group_ids[conf_rows]
+  if (any(!nzchar(conf_grp)) || length(unique(conf_fam)) != length(unique(conf_grp))) {
+    .validate_result_abort(
+      "family_partition$inferred_family_id",
+      "Confirmed family IDs must map one-to-one to nonblank public fs_group_id values."
+    )
+  }
+  for (fid in unique(conf_fam)) {
+    if (length(unique(conf_grp[conf_fam == fid])) != 1L) {
+      .validate_result_abort(
+        "family_partition$inferred_family_id",
+        "Each inferred_family_id must map to at most one public fs_group_id."
+      )
+    }
+  }
+  for (gid in unique(conf_grp)) {
+    if (length(unique(conf_fam[conf_grp == gid])) != 1L) {
+      .validate_result_abort(
+        "family_partition$inferred_family_id",
+        "Each public fs_group_id must map to one inferred_family_id."
+      )
+    }
+  }
+  invisible(NULL)
+}
+
+.validate_fp_columns <- function(fp, membership) {
+  columns <- c(
+    "individual_id", "inferred_family_id", "family_sample_size",
+    "evidence_status", "internal_block_id"
+  )
+  .validate_result_frame(fp, "family_partition", columns)
+  if (!identical(names(fp), columns)) {
+    .validate_result_abort("family_partition", "Expected the five documented columns in order.")
+  }
+  .validate_no_list_columns(fp, "family_partition")
+  types <- c("character", "character", "integer", "character", "character")
+  .validate_result_column_types(fp, "family_partition", stats::setNames(types, columns))
+  if (!identical(fp$individual_id, membership$individual_id)) {
+    .validate_result_abort(
+      "family_partition$individual_id", "Must match membership individual_id in the same order."
+    )
+  }
+  levels <- c("model_accepted_FS", "singleton_in_block", "singleton_unplaced", "unresolved")
+  if (anyNA(fp$evidence_status) || any(!fp$evidence_status %in% levels)) {
+    .validate_result_abort(
+      "family_partition$evidence_status", "Must contain only the four documented family evidence levels."
+    )
+  }
+  if (any((fp$evidence_status == "model_accepted_FS") != (membership$fs_status == "FS")) ||
+      any((fp$evidence_status == "unresolved") != (membership$fs_status == "UNRESOLVED"))) {
+    .validate_result_abort("family_partition$evidence_status", "Inconsistent with public fs_status.")
+  }
+  in_blk <- fp$evidence_status == "singleton_in_block"
+  if (any(is.na(membership$reason[in_blk])) ||
+      any(membership$reason[in_blk] != "SINGLETON_WITHIN_BLOCK")) {
+    .validate_result_abort(
+      "family_partition$evidence_status",
+      "Block singletons must correspond to reason SINGLETON_WITHIN_BLOCK."
+    )
+  }
+  unplaced <- fp$evidence_status == "singleton_unplaced"
+  allowed_reason <- c("NO_SELECTED_BLOCK", "SINGLE_INDIVIDUAL")
+  if (any(!membership$reason[unplaced] %in% allowed_reason)) {
+    .validate_result_abort(
+      "family_partition$evidence_status",
+      "Unplaced singletons must correspond to unselected or single-individual reasons."
+    )
+  }
+  invisible(NULL)
+}
+
+.validate_fp_ids <- function(fp) {
+  has_fam <- !is.na(fp$inferred_family_id)
+  is_unres <- fp$evidence_status == "unresolved"
+  if (any(has_fam == is_unres) || any(is.na(fp$family_sample_size) != is_unres)) {
+    .validate_result_abort(
+      "family_partition$inferred_family_id",
+      "Only unresolved rows may have missing family assignment and sample size."
+    )
+  }
+  has_block <- !is.na(fp$internal_block_id)
+  expect_block <- fp$evidence_status %in% c("model_accepted_FS", "singleton_in_block")
+  if (any(has_block != expect_block)) {
+    .validate_result_abort(
+      "family_partition$internal_block_id",
+      "Internal block IDs are required exactly for block-assigned resolved units."
+    )
+  }
+  ids_present <- fp$inferred_family_id[has_fam]
+  if (any(!nzchar(ids_present)) || any(!nzchar(fp$internal_block_id[has_block]))) {
+    .validate_result_abort("family_partition$inferred_family_id", "Identifiers must be nonblank.")
+  }
+
+  fam_groups <- split(seq_len(nrow(fp))[has_fam], ids_present)
+  for (rows in fam_groups) {
+    .validate_fp_group_rows(rows, fp)
+  }
+
   invisible(NULL)
 }
 

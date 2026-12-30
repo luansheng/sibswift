@@ -799,6 +799,75 @@
   list(participants = participants, groups = groups)
 }
 
+.fs_family_partition_table <- function(core, input_to_canonical) {
+  # One family unit per resolved sub-family of non-abstained blocks plus each
+  # singleton outside non-abstained blocks. UNRESOLVED rows get no unit ID.
+  n <- nrow(core$membership)
+  evidence_status <- rep("unresolved", n)
+  unit_rows <- vector("list", n)
+  unit_status <- character(n)
+  unit_block <- rep(NA_character_, n)
+  in_any_block <- rep(FALSE, n)
+  for (b in core$blocks) {
+    in_any_block[b$members] <- TRUE
+  }
+  u_k <- 0L
+  add_unit <- function(idx, st, blk) {
+    u_k <<- u_k + 1L
+    unit_rows[[u_k]] <<- idx
+    unit_status[u_k] <<- st
+    unit_block[u_k] <<- blk
+  }
+  if (length(core$blocks)) {
+    non_abst <- which(!core$confirmation$abstained)
+    if (length(non_abst)) {
+      mins <- vapply(non_abst, function(i) min(core$blocks[[i]]$members), integer(1L))
+      block_order <- non_abst[order(mins, method = "radix")]
+      for (pos in seq_along(block_order)) {
+        bi <- block_order[pos]
+        b <- core$blocks[[bi]]
+        blk_id <- sprintf("BLK-%06d", pos)
+        f_order <- order(vapply(b$families, min, integer(1L)), method = "radix")
+        for (fi in f_order) {
+          idx <- b$families[[fi]]
+          fam_ok <- isTRUE(core$confirmation$family_status[[bi]][fi])
+          if (length(idx) >= 2L && fam_ok) {
+            add_unit(idx, "model_accepted_FS", blk_id)
+          } else if (length(idx) == 1L) {
+            add_unit(idx, "singleton_in_block", blk_id)
+          }
+        }
+      }
+    }
+  }
+  for (i in which(!in_any_block)) {
+    add_unit(i, "singleton_unplaced", NA_character_)
+  }
+  inferred_family_id <- rep(NA_character_, n)
+  family_sample_size <- rep(NA_integer_, n)
+  internal_block_id <- rep(NA_character_, n)
+  if (u_k > 0L) {
+    for (u in seq_len(u_k)) {
+      idx <- unit_rows[[u]]
+      inferred_family_id[idx] <- sprintf("FAM-%06d", u)
+      family_sample_size[idx] <- as.integer(length(idx))
+      evidence_status[idx] <- unit_status[u]
+      internal_block_id[idx] <- unit_block[u]
+    }
+  }
+  out <- data.frame(
+    individual_id = as.character(core$membership$individual_id),
+    inferred_family_id = inferred_family_id,
+    family_sample_size = family_sample_size,
+    evidence_status = evidence_status,
+    internal_block_id = internal_block_id,
+    stringsAsFactors = FALSE
+  )
+  out <- out[input_to_canonical, , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
 .fs_public_result <- function(prepared, core, pairs) {
   mem <- core$membership
   public <- data.frame(individual_id = mem$individual_id, fs_group_id = mem$fs_group_id,
@@ -834,6 +903,9 @@
   public$hs_status <- hs_status
   public <- public[prepared$params$input_to_canonical, , drop = FALSE]
   rownames(public) <- NULL
+  family_partition <- .fs_family_partition_table(
+    core, prepared$params$input_to_canonical
+  )
   # Pair construction must use the same relation-derived public states as
   # membership and pairs = "all".  Reorder the public rows back to the
   # canonical order used by prepared$ids and the pair index.
@@ -928,7 +1000,8 @@
   structure(list(
     schema_version = .sibswift_schema_version,
     package_version = .pkg_version(),
-    membership = public, fs_groups = fs_groups, hs_groups = hs_groups, pairs = pair_table,
+    membership = public, fs_groups = fs_groups, hs_groups = hs_groups,
+    family_partition = family_partition, pairs = pair_table,
     diagnostics = core$diagnostics, params = params
   ), class = "sibswift_fs_reconstruction")
 }
@@ -1134,6 +1207,18 @@
 #'     not imply a pair-level test for every within-group pair. A lone
 #'     model-accepted FS family does not create an HS group. Unresolved
 #'     comparisons are never promoted to HS.}
+#'   \item{family_partition}{Inferred family assignment units from the model
+#'     partition: individual_id, inferred_family_id, family_sample_size,
+#'     evidence_status and internal_block_id, in membership row order. Each
+#'     resolved partition unit (including singleton families) receives a
+#'     run-local `FAM-000001` identifier shared by its sampled members; internal
+#'     block IDs cover non-abstained blocks including lone-FS blocks whose
+#'     public hs_group_id may be empty. `evidence_status` is one of
+#'     `model_accepted_FS`, `singleton_in_block`, `singleton_unplaced` or
+#'     `unresolved`; it records evidence level rather than redefining family.
+#'     `unresolved` rows have NA family ID, sample size and internal block ID.
+#'     IDs are local to one run and are not pedigree confirmation or observed
+#'     parent identities.}
 #'   \item{pairs}{Canonical-ID-order id1, id2 and relation_status, or NULL.
 #'     Status is FS, HS, NOT_ASSERTED or UNRESOLVED. An FS row means both
 #'     individuals belong to the same model-accepted full-sib group; it is a

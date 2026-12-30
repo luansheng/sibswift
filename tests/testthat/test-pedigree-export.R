@@ -5,7 +5,7 @@
     fs_status = c("FS", "FS", "FS", "FS", "NOT_ASSERTED", "UNRESOLVED", "NOT_ASSERTED"),
     reason = c(
       "CONFIRMED_FS", "CONFIRMED_FS", "CONFIRMED_FS", "CONFIRMED_FS",
-      "SINGLE_INDIVIDUAL", "AMBIGUOUS", "SINGLE_INDIVIDUAL"
+      "SINGLETON_WITHIN_BLOCK", "AMBIGUOUS", "NO_SELECTED_BLOCK"
     ),
     hs_group_id = c("HSG-0001", "HSG-0001", "HSG-0001", "HSG-0001", "HSG-0001", "", ""),
     hs_status = c("HS", "HS", "HS", "HS", "HS", "UNRESOLVED", "NOT_ASSERTED"),
@@ -21,6 +21,23 @@
     ),
     hs_groups = data.frame(
       hs_group_id = "HSG-0001", n_members = 5L,
+      stringsAsFactors = FALSE
+    ),
+    family_partition = data.frame(
+      individual_id = c("001", "B", "C", "D", "E", "F", "G"),
+      inferred_family_id = c(
+        "FAM-000001", "FAM-000001", "FAM-000002", "FAM-000002",
+        "FAM-000003", NA_character_, "FAM-000004"
+      ),
+      family_sample_size = c(2L, 2L, 2L, 2L, 1L, NA_integer_, 1L),
+      evidence_status = c(
+        "model_accepted_FS", "model_accepted_FS", "model_accepted_FS",
+        "model_accepted_FS", "singleton_in_block", "unresolved", "singleton_unplaced"
+      ),
+      internal_block_id = c(
+        "BLK-000001", "BLK-000001", "BLK-000001", "BLK-000001",
+        "BLK-000001", NA_character_, NA_character_
+      ),
       stringsAsFactors = FALSE
     ),
     pairs = NULL,
@@ -146,9 +163,9 @@
   }
 })
 
-test_that("reconstruction exports deterministic short FS parents without expanding HS", {
+test_that("reconstruction without singleton families exports deterministic short FS parents", {
   fit <- .ped_recon_fixture()
-  ped <- as_pedigree(fit)
+  ped <- as_pedigree(fit, include_singleton_families = FALSE)
 
   expect_s3_class(ped, c("sibswift_pedigree", "data.frame"))
   expect_identical(names(ped)[1:8], c(
@@ -186,13 +203,13 @@ test_that("reconstruction exports deterministic short FS parents without expandi
     paste0("P", sprintf("%06d", 1:4))
   )
   expect_true(all(nchar(na.omit(c(ped$parent1_id, ped$parent2_id))) <= 15L))
-  expect_identical(ped, as_pedigree(fit))
+  expect_identical(ped, as_pedigree(fit, include_singleton_families = FALSE))
 })
 
 test_that("anonymous parent prefixes are optional, short and collision checked", {
   fit <- .ped_recon_fixture()
-  ped_a <- as_pedigree(fit, prefix = "A")
-  ped_b <- as_pedigree(fit, prefix = "B")
+  ped_a <- as_pedigree(fit, prefix = "A", include_singleton_families = FALSE)
+  ped_b <- as_pedigree(fit, prefix = "B", include_singleton_families = FALSE)
 
   parents_a <- sort(unique(na.omit(c(ped_a$parent1_id, ped_a$parent2_id))))
   parents_b <- sort(unique(na.omit(c(ped_b$parent1_id, ped_b$parent2_id))))
@@ -205,11 +222,14 @@ test_that("anonymous parent prefixes are optional, short and collision checked",
 
   collided <- fit
   collided$membership$individual_id[2] <- "P000001"
+  collided$family_partition$individual_id[2] <- "P000001"
   expect_error(as_pedigree(collided), "collide")
   expect_no_error(as_pedigree(collided, prefix = "Q"))
+  expect_no_error(as_pedigree(collided, prefix = "Q", include_singleton_families = FALSE))
   for (reserved in c("0", "*", "NA", "", " ")) {
     invalid <- fit
     invalid$membership$individual_id[1] <- reserved
+    invalid$family_partition$individual_id[1] <- reserved
     expect_error(as_pedigree(invalid))
   }
 })
@@ -419,4 +439,102 @@ test_that("the result dictionary covers every pedigree source column", {
     pedigree_dictionary$column == "parent1_id"
   ]
   expect_match(parent_na, "0 in the parent columns", fixed = TRUE)
+})
+
+
+test_that("as_pedigree defaults to include_singleton_families = TRUE and supports legacy mode", {
+  fit <- .ped_recon_fixture()
+  ped <- as_pedigree(fit)
+  expect_identical(attr(ped, "family_source"), "family_partition")
+  expect_identical(ped, as_pedigree(fit, include_singleton_families = TRUE))
+  expect_identical(ped$individual_id, fit$membership$individual_id)
+  expect_identical(validate_result_object(ped), ped)
+
+  # Six non-unresolved individuals (2+2+1+1 across 4 units) get parents.
+  has_parent <- !is.na(ped$source_group_id)
+  expect_identical(sum(has_parent), 6L)
+  expect_true(all(is.na(ped$parent1_id[!has_parent])))
+  expect_true(all(is.na(ped$source_hs_group_id[!has_parent & ped$hs_status != "HS"])))
+  expect_true(all(ped$parent1_role[has_parent] == "UNKNOWN"))
+  # Singletons E and G have their own distinct anonymous parents.
+  e_idx <- match("E", ped$individual_id)
+  g_idx <- match("G", ped$individual_id)
+  expect_false(ped$parent1_id[e_idx] %in% ped$parent1_id[g_idx])
+  expect_identical(ped$evidence_status[e_idx], "singleton_in_block")
+  expect_identical(ped$evidence_status[g_idx], "singleton_unplaced")
+  # Default mode exported by include_singleton_families = TRUE differs from include_singleton_families = FALSE on E.
+  legacy <- as_pedigree(fit, include_singleton_families = FALSE)
+  expect_true(is.na(legacy$parent1_id[e_idx]))
+  expect_false(is.na(ped$parent1_id[e_idx]))
+  expect_error(as_pedigree(fit, include_singleton_families = NA), "include_singleton_families")
+  expect_error(as_pedigree(fit, include_singleton_families = "yes"), "include_singleton_families")
+})
+
+test_that("as_pedigree family_source attribute and partition validator are strict", {
+  fit <- .ped_recon_fixture()
+  ped <- as_pedigree(fit)
+  invalid <- ped
+  attr(invalid, "family_source") <- NA_character_
+  expect_error(validate_result_object(invalid), "family_source")
+  invalid <- ped
+  attr(invalid, "family_source") <- c("family_partition", "fs_status")
+  expect_error(validate_result_object(invalid), "family_source")
+  invalid <- ped
+  attr(invalid, "family_source") <- "other"
+  expect_error(validate_result_object(invalid), "family_source")
+  invalid <- ped
+  attr(invalid, "family_source") <- "fs_status"
+  expect_error(validate_result_object(invalid), "reconstruction_")
+
+  # Missing attribute defaults to fs_status; partition content then fails.
+  no_attr <- ped
+  attr(no_attr, "family_source") <- NULL
+  expect_error(validate_result_object(no_attr), "reconstruction_")
+
+  # Corrupt partition-mode pedigrees.
+  bad <- ped
+  bad$source_group_id[1] <- "FAM-000002"
+  bad$parent1_id[1] <- bad$parent1_id[3]
+  bad$parent2_id[1] <- bad$parent2_id[3]
+  expect_error(validate_result_object(bad))
+
+  bad <- ped
+  bad$parent1_id[5] <- bad$parent1_id[1]
+  expect_error(validate_result_object(bad), "reconstruction_parents")
+
+  # Legacy mode object validates without attribute.
+  legacy <- as_pedigree(fit, include_singleton_families = FALSE)
+  attr(legacy, "family_source") <- NULL
+  expect_identical(validate_result_object(legacy), legacy)
+})
+
+test_that("partition pedigree rejects anonymous parents on unresolved rows", {
+  fit <- .ped_recon_fixture()
+  ped <- as_pedigree(fit)
+  u_row <- which(ped$evidence_status == "unresolved")[1L]
+  ped$parent1_id[u_row] <- "Q000001"
+  ped$parent2_id[u_row] <- "Q000002"
+  ped$parent1_role[u_row] <- "UNKNOWN"
+  ped$parent2_role[u_row] <- "UNKNOWN"
+  expect_error(validate_result_object(ped), "reconstruction_parents")
+})
+
+test_that("as_pedigree rejects extra ... arguments across result classes", {
+  recon <- as_pedigree(.ped_recon_fixture(), include_singleton_families = FALSE)
+  expect_false(is.null(recon))
+  expect_error(
+    as_pedigree(.ped_recon_fixture(), allow_provisional = TRUE),
+    "Unsupported argument"
+  )
+  expect_error(
+    as_pedigree(.ped_recon_fixture(), foo = 123),
+    "Unsupported argument"
+  )
+  disc <- .pedigree_discovery_fixture()
+  expect_error(
+    as_pedigree(disc, allow_provisional = TRUE, include_singleton_families = TRUE),
+    "Unsupported argument"
+  )
+  ref <- .pedigree_reference_fixture()
+  expect_error(as_pedigree(ref, prefix = "Q"), "Unsupported argument")
 })

@@ -57,16 +57,25 @@ ped_fs <- as_pedigree(fit_fs)
 ped_fs
 ```
 
-The default `prefix = "P"` generates `P000001`, `P000002` and so on in FS
-group-table order. Each ID contains one prefix and six digits, so it never
-exceeds 15 characters. The IDs are local to one result. Use different short
-prefixes only when combining analyses; no prefix argument is needed for a
-single dataset. Collisions with visible analysis identifiers stop the conversion.
+The default `prefix = "P"` generates `P000001`, `P000002` and so on in family
+unit order. Each ID contains one prefix and six digits, so it never exceeds 15
+characters. The IDs are local to one result. Use different short prefixes only
+when combining analyses; no prefix argument is needed for a single dataset.
+Collisions with visible analysis identifiers stop the conversion.
 
-Only model-accepted FS rows receive two anonymous parents. HS group and status
-columns are preserved, but HS blocks are not expanded into shared parents. In
-particular, HS-only singletons and `NOT_ASSERTED` or `UNRESOLVED` rows do not
-receive invented FS parents. The output does not claim a unique HS pedigree.
+By default (`include_singleton_families = TRUE`), `as_pedigree()` on a reconstruction expands
+every resolved `family_partition` unit, including singleton family units, into
+its own anonymous parent pair and sets `evidence_status` to the four-level
+`family_partition` status (`model_accepted_FS`, `singleton_in_block`,
+`singleton_unplaced`, `unresolved`). `unresolved` rows receive no parents. The
+R attribute `family_source` is `"family_partition"` (it is not a CSV column).
+Setting `include_singleton_families = FALSE` restores the model-accepted FS view:
+`evidence_status` equals `fs_status`, and only `FS` rows receive parents.
+
+In both modes, HS group and status columns are preserved, but HS blocks are
+not expanded into shared parents. The output does not claim a unique HS pedigree,
+observed parents, or proven unrelatedness between units with different anonymous
+parent pairs.
 
 ## Candidate parent-pair discovery
 

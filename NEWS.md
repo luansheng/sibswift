@@ -1,3 +1,31 @@
+# Changes in version 1.0.2
+
+## New features
+
+* `reconstruct_sibships()` now returns a `family_partition` table (`individual_id`,
+  `inferred_family_id`, `family_sample_size`, `evidence_status`,
+  `internal_block_id`) that gives every resolved model-partition family unit —
+  including singleton families — its own anonymous `FAM-000001` style assignment
+  ID, with evidence levels kept separate from `fs_status`. `inferred_family_id`
+  is `NA` for `unresolved` rows. `write_result_tables()` writes
+  `family_partition.csv`, `result_dictionary()` and `validate_result_object()`
+  cover the new table, and `family_partition` is now a required component of
+  reconstruction results (older saved reconstruction objects missing this
+  required table are rejected by `validate_result_object()`).
+
+* `as_pedigree()` for offspring-only reconstruction gains
+  `include_singleton_families` (default `TRUE`). The default exports all resolved
+  `family_partition` units (including singleton families) with anonymous
+  `UNKNOWN`-role parent pairs; `include_singleton_families = FALSE` keeps the
+  previous model-accepted FS-only expansion. The mode is recorded in the R
+  attribute `family_source` (not a CSV column), and pedigree validator rules
+  enforce the corresponding invariants.
+
+* `as_pedigree()` methods for offspring-only reconstruction, candidate
+  parent-pair discovery and reference check now reject unsupported extra
+  arguments passed through `...` with an explicit error instead of silently
+  ignoring arguments meant for another result class.
+
 # Changes in version 1.0.1
 
 ## Bug fixes

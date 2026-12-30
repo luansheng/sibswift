@@ -421,7 +421,7 @@ test_that("write_result_tables writes the reconstruction tables", {
     names(files),
     c(
       "membership.csv", "full_sib_groups.csv", "shared_parent_groups.csv",
-      "pairs.csv", "run_summary.csv"
+      "family_partition.csv", "pairs.csv", "run_summary.csv"
     )
   )
   membership <- utils::read.csv(
@@ -700,4 +700,50 @@ test_that("the reference audit matches registered IDs across storage layouts", {
   expect_identical(audit$families$family_id, full$reference_check$families$family_id)
   expect_true(all(audit$families$family_id %in% sim$parents$family_id))
   expect_gt(summary(full)$n_scored_families, audit$n_scored)
+})
+
+
+test_that("family_partition dictionary and export failure atomicity hold", {
+  sim <- .rc_sim()
+  recon <- .rc_recon(sim, pairs = "none")
+  dict <- result_dictionary()
+  sub <- dict[
+    dict$result_class == "sibswift_fs_reconstruction" & dict$table == "family_partition",
+    ,
+    drop = FALSE
+  ]
+  expect_setequal(sub$column, names(recon$family_partition))
+  expect_false(any(is.na(sub$description) | !nzchar(sub$description)))
+  expect_false(any(is.na(sub$na_meaning) | !nzchar(sub$na_meaning)))
+
+  directory <- withr::local_tempdir()
+  files <- write_result_tables(recon, directory)
+  expect_true("family_partition.csv" %in% names(files))
+  back <- utils::read.csv(
+    files[["family_partition.csv"]], check.names = FALSE, stringsAsFactors = FALSE
+  )
+  expect_identical(names(back), names(recon$family_partition))
+  expect_identical(nrow(back), nrow(recon$family_partition))
+
+  # Old-style object missing family_partition must fail before touching files,
+  # leaving pre-existing files byte-identical for both overwrite settings.
+  for (mode in c("drop_name", "null_value")) {
+    old <- recon
+    if (mode == "drop_name") {
+      old$family_partition <- NULL
+    } else {
+      old["family_partition"] <- list(NULL)
+    }
+    d <- withr::local_tempdir()
+    marker <- file.path(d, "family_partition.csv")
+    unrelated <- file.path(d, "keep_me.txt")
+    writeLines("OLD_CONTENT", marker)
+    writeLines("UNRELATED", unrelated)
+    for (ov in c(FALSE, TRUE)) {
+      expect_error(write_result_tables(old, d, overwrite = ov), "family_partition")
+    }
+    expect_identical(readLines(marker), "OLD_CONTENT")
+    expect_identical(readLines(unrelated), "UNRELATED")
+    expect_setequal(list.files(d), c("family_partition.csv", "keep_me.txt"))
+  }
 })

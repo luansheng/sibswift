@@ -16,7 +16,7 @@
 #' @details Assignment results write `assignments.csv`, `top_candidates.csv`,
 #'   `reference_families.csv`, `rejection_reasons.csv` and `run_summary.csv`.
 #'   Reconstruction results write `membership.csv`, `full_sib_groups.csv`,
-#'   `shared_parent_groups.csv`, `pairs.csv` (when pairs are present) and
+#'   `shared_parent_groups.csv`, `family_partition.csv`, `pairs.csv` (when pairs are present) and
 #'   `run_summary.csv`. A no-pairs reconstruction never writes `pairs.csv`; a
 #'   stale `pairs.csv` in the target directory is treated as an existing target
 #'   when `overwrite = FALSE` and removed when `overwrite = TRUE`. Discovery
@@ -143,7 +143,8 @@ write_result_tables <- function(x, directory, overwrite = FALSE) {
   tables <- list(
     membership = x$membership,
     full_sib_groups = x$fs_groups,
-    shared_parent_groups = x$hs_groups
+    shared_parent_groups = x$hs_groups,
+    family_partition = x$family_partition
   )
   if (!is.null(x$pairs)) {
     tables$pairs <- x$pairs

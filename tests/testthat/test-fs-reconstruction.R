@@ -27,7 +27,7 @@ test_that("the unified public API preserves science across pair choices", {
   expect_s3_class(results[[1]], "sibswift_fs_reconstruction")
   expect_identical(names(results[[1]]), c(
     "schema_version", "package_version", "membership", "fs_groups",
-    "hs_groups", "pairs", "diagnostics", "params"
+    "hs_groups", "family_partition", "pairs", "diagnostics", "params"
   ))
   expect_identical(
     names(results[[1]]$membership),
@@ -302,18 +302,26 @@ test_that("single individuals and zero-group results have stable empty types", {
 test_that("HS projection requires confirmed pairs and never promotes unresolved comparisons", {
   g <- matrix(rep(c(0L, 1L, 2L), 4L), 3L, dimnames = list(c("A", "B", "C"), paste0("M", 1:4)))
   prepared <- .fs_prepare(g, stats::setNames(rep(.5, 4L), colnames(g)), list())
+  b1 <- list(members = 1:2, nb = 2L, kb = 2L, families = list(1L, 2L))
+  b2 <- list(members = 3L, nb = 1L, kb = 1L, families = list(3L))
   core <- list(
     membership = data.frame(
-      individual_id = c("A", "B", "C"), fs_group_id = c("FSG-0001", "", ""),
+      individual_id = c("A", "B", "C"), fs_group_id = c("", "", ""),
       hs_group_id = c("HSG-0001", "HSG-0001", "HSG-0002"),
-      fs_status = c("FS", "U", "UNRESOLVED"), hs_status = c("HS", "HS", "UNRESOLVED"),
+      fs_status = c("U", "U", "UNRESOLVED"), hs_status = c("HS", "HS", "UNRESOLVED"),
       stringsAsFactors = FALSE
     ),
     relations = c("HS", "UNRESOLVED", "UNRESOLVED"), pair_index = .fs_pair_index(3L),
-    reasons = c("CONFIRMED_FS", "SINGLETON_WITHIN_BLOCK", "BLOCK_ABSTAINED"),
-    blocks = list(), confirmation = list(block_status = list()), diagnostics = list()
+    reasons = c("SINGLETON_WITHIN_BLOCK", "SINGLETON_WITHIN_BLOCK", "BLOCK_ABSTAINED"),
+    blocks = list(b1, b2),
+    confirmation = list(
+      abstained = c(FALSE, TRUE), family_status = list(c(TRUE, TRUE), TRUE),
+      block_status = list(list(margin = 0), list(margin = 0))
+    ),
+    diagnostics = list()
   )
   x <- .fs_public_result(prepared, core, "fs_hs")
+  expect_identical(validate_result_object(x), x)
   expect_identical(x$pairs, data.frame(id1 = "A", id2 = "B", relation_status = "HS", stringsAsFactors = FALSE))
   expect_identical(x$hs_groups, data.frame(hs_group_id = "HSG-0001", n_members = 2L, stringsAsFactors = FALSE))
   expect_identical(x$membership$hs_status, c("HS", "HS", "UNRESOLVED"))
@@ -637,4 +645,190 @@ test_that("reconstruction uses the supplied error rate and evaluates distinct co
   expect_identical(native$params$native_status$components$pair$fallback, NA_character_)
   expect_identical(native$membership, explicit$membership)
   expect_identical(native$pairs, explicit$pairs)
+})
+
+
+test_that("family_partition separates family assignment from confirmation", {
+  g <- .fs_test_genotype()
+  scopes <- c("fs", "fs_hs", "none", "all")
+  fits <- lapply(scopes, function(sc) {
+    reconstruct_sibships(g, pairs = sc, verbose = FALSE, n_cores = 1L)
+  })
+  fp <- fits[[1]]$family_partition
+  expect_identical(names(fp), c(
+    "individual_id", "inferred_family_id", "family_sample_size",
+    "evidence_status", "internal_block_id"
+  ))
+  expect_identical(fp$individual_id, fits[[1]]$membership$individual_id)
+  for (f in fits[-1L]) expect_identical(f$family_partition, fp)
+
+  mem <- fits[[1]]$membership
+  conf <- mem$fs_status == "FS"
+  expect_true(all(!is.na(fp$inferred_family_id[conf])))
+  # Public FSG and inferred family ID form a strict bijection on FS rows.
+  conf_fp <- unique(fp[conf, c("inferred_family_id")])
+  expect_length(conf_fp, nrow(fits[[1]]$fs_groups))
+
+  # Two different singleton rows never share one family ID.
+  sgl <- fp$evidence_status %in% c("singleton_in_block", "singleton_unplaced")
+  sgl_ids <- fp$inferred_family_id[sgl]
+  expect_identical(anyDuplicated(sgl_ids), 0L)
+  expect_true(all(fp$family_sample_size[sgl] == 1L))
+
+  # Permuting input rows permutes family_partition identically to membership.
+  perm <- rev(seq_len(nrow(g)))
+  pfit <- reconstruct_sibships(g[perm, , drop = FALSE], pairs = "none", verbose = FALSE, n_cores = 1L)
+  expect_identical(
+    pfit$family_partition,
+    fp[match(pfit$membership$individual_id, fp$individual_id), ] |>
+      `rownames<-`(NULL)
+  )
+})
+
+.fp_edge_core <- function(pairs = "none") {
+  ids <- sprintf("E%02d", seq_len(8L))
+  g <- matrix(rep(c(0L, 1L, 2L), length.out = 8L * 30L), 8L, 30L,
+              dimnames = list(ids, sprintf("M%02d", 1:30)))
+  prepared <- .fs_prepare(g, stats::setNames(rep(0.5, 30L), colnames(g)), list(),
+                          pairs = pairs, n_cores = 1L)
+  # Block 1 (non-abstained): singleton row 1 + failed family rows 2:3 (public HSG empty).
+  b1 <- list(members = 1:3, nb = 3L, kb = 2L, families = list(1L, 2:3))
+  # Block 2 (non-abstained): confirmed pair rows 4:5, lone-FS block (public hs_group_id empty).
+  b2 <- list(members = 4:5, nb = 2L, kb = 1L, families = list(4:5))
+  # Block 3 (abstained): unresolved pair rows 6:7.
+  b3 <- list(members = 6:7, nb = 2L, kb = 1L, families = list(6:7))
+  mem <- data.frame(
+    individual_id = ids,
+    fs_group_id = c("", "", "", "FSG-0001", "FSG-0001", "", "", ""),
+    hs_group_id = c("H1", "H1", "H1", "H2", "H2", "H3", "H3", ""),
+    fs_status = c("U", "UNRESOLVED", "UNRESOLVED", "FS", "FS", "UNRESOLVED", "UNRESOLVED", "U"),
+    hs_status = c("HS", "HS", "HS", "HS", "HS", "UNRESOLVED", "UNRESOLVED", "U"),
+    stringsAsFactors = FALSE
+  )
+  core <- list(
+    membership = mem,
+    relations = NULL, pair_index = NULL,
+    reasons = c(
+      "SINGLETON_WITHIN_BLOCK", "FAMILY_FAIL", "FAMILY_FAIL", "CONFIRMED_FS",
+      "CONFIRMED_FS", "BLOCK_FAIL", "BLOCK_FAIL", "NO_SELECTED_BLOCK"
+    ),
+    blocks = list(b1, b2, b3),
+    confirmation = list(
+      abstained = c(FALSE, FALSE, TRUE),
+      family_status = list(c(TRUE, FALSE), TRUE, FALSE),
+      block_status = list(
+        list(margin = 20, all_fam_margins = c(NA_real_, NA_real_)),
+        list(margin = 30, all_fam_margins = 25),
+        list(margin = NA_real_, all_fam_margins = NA_real_)
+      )
+    ),
+    diagnostics = list()
+  )
+  list(prepared = prepared, core = core)
+}
+
+.fp_edge_core_result <- function(pairs = "none") {
+  x <- .fp_edge_core(pairs)
+  .fs_public_result(x$prepared, x$core, pairs)
+}
+
+test_that("family_partition handles edge blocks without splitting unresolved candidates", {
+  res <- .fp_edge_core_result()
+  expect_identical(validate_result_object(res), res)
+  fp <- res$family_partition
+  # Row 1: block singleton with public HSG hidden ("").
+  expect_identical(res$membership$hs_group_id[1], "")
+  expect_identical(fp$evidence_status[1], "singleton_in_block")
+  expect_identical(fp$inferred_family_id[1], "FAM-000001")
+  expect_false(is.na(fp$internal_block_id[1]))
+  # Rows 2:3: unresolved candidate family is not split into singleton FAM IDs.
+  expect_true(all(fp$evidence_status[2:3] == "unresolved"))
+  expect_true(all(is.na(fp$inferred_family_id[2:3])))
+  # Lone FS block has public hs_group_id "" but non-NA internal_block_id.
+  expect_identical(res$membership$hs_group_id[4:5], c("", ""))
+  expect_true(all(fp$evidence_status[4:5] == "model_accepted_FS"))
+  expect_false(any(is.na(fp$internal_block_id[4:5])))
+  # Row 8: unplaced singleton gets its own family ID and NA block ID.
+  expect_identical(fp$evidence_status[8], "singleton_unplaced")
+  expect_identical(fp$family_sample_size[8], 1L)
+  expect_true(is.na(fp$internal_block_id[8]))
+
+  one <- reconstruct_sibships(
+    matrix(c(0L, 1L, 2L), 1L, dimnames = list("S1", c("M1", "M2", "M3"))),
+    population_af = c(M1 = 0.5, M2 = 0.5, M3 = 0.5), verbose = FALSE, n_cores = 1L
+  )
+  expect_identical(nrow(one$family_partition), 1L)
+  expect_identical(one$family_partition$evidence_status, "singleton_unplaced")
+  expect_identical(one$family_partition$family_sample_size, 1L)
+  expect_false(is.na(one$family_partition$inferred_family_id))
+  expect_identical(validate_result_object(one), one)
+})
+
+test_that("family_partition validator rejects broken assignments and legacy missing field", {
+  res <- .fp_edge_core_result()
+  no_fp <- res
+  no_fp$family_partition <- NULL
+  expect_error(validate_result_object(no_fp), "family_partition")
+
+  cases <- list()
+  bad <- res
+  bad$family_partition$family_sample_size[4] <- 5L
+  cases[[length(cases) + 1L]] <- bad
+  bad <- res
+  bad$family_partition$inferred_family_id[2] <- "FAM-000099"
+  cases[[length(cases) + 1L]] <- bad
+  bad <- res
+  bad$family_partition$inferred_family_id[1] <- bad$family_partition$inferred_family_id[8]
+  cases[[length(cases) + 1L]] <- bad
+  bad <- res
+  bad$family_partition <- bad$family_partition[rev(seq_len(nrow(bad$family_partition))), ]
+  cases[[length(cases) + 1L]] <- bad
+  bad <- res
+  bad$family_partition$evidence_status[8] <- "other"
+  cases[[length(cases) + 1L]] <- bad
+  bad <- res
+  fp_size_num <- as.numeric(bad$family_partition$family_sample_size)
+  bad$family_partition$family_sample_size <- fp_size_num
+  cases[[length(cases) + 1L]] <- bad
+  bad <- res
+  bad$family_partition$extra <- 1L
+  cases[[length(cases) + 1L]] <- bad
+  for (obj in cases) expect_error(validate_result_object(obj), "family_partition")
+})
+
+test_that("family_partition rejects same-status singleton sharing and order stays fixed", {
+  # Same-status block singletons sharing one family ID must be rejected.
+  res <- .fp_edge_core_result()
+  bad <- res
+  # Make row 8 a block singleton in the same internal block as row 1.
+  bad$family_partition$evidence_status[8] <- "singleton_in_block"
+  bad$family_partition$internal_block_id[8] <- bad$family_partition$internal_block_id[1]
+  bad$family_partition$inferred_family_id[8] <- bad$family_partition$inferred_family_id[1]
+  bad$family_partition$family_sample_size[1] <- 2L
+  bad$family_partition$family_sample_size[8] <- 2L
+  bad$membership$reason[8] <- "SINGLETON_WITHIN_BLOCK"
+  expect_error(validate_result_object(bad), "family_partition")
+
+  # Same for singleton_unplaced units sharing one family ID (both size 2, block NA).
+  res2 <- reconstruct_sibships(.fs_test_genotype(), pairs = "none", verbose = FALSE, n_cores = 1L)
+  fp2 <- res2$family_partition
+  u_idx <- which(fp2$evidence_status == "singleton_unplaced")
+  if (length(u_idx) >= 2L) {
+    b2 <- res2
+    b2$family_partition$inferred_family_id[u_idx[2]] <-
+      b2$family_partition$inferred_family_id[u_idx[1]]
+    b2$family_partition$family_sample_size[u_idx] <- 2L
+    expect_error(validate_result_object(b2), "family_partition")
+  }
+
+  # Reversing block order and family order in core does not change FAM/BLK labels.
+  x <- .fp_edge_core()
+  out1 <- .fs_family_partition_table(x$core, seq_len(nrow(x$core$membership)))
+  core_rev <- x$core
+  core_rev$blocks <- rev(core_rev$blocks)
+  core_rev$confirmation$abstained <- rev(core_rev$confirmation$abstained)
+  core_rev$confirmation$family_status <- rev(core_rev$confirmation$family_status)
+  core_rev$confirmation$block_status <- rev(core_rev$confirmation$block_status)
+  out2 <- .fs_family_partition_table(core_rev, seq_len(nrow(x$core$membership)))
+  expect_identical(out1, out2)
 })
