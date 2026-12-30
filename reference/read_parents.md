@@ -55,7 +55,7 @@ write.csv(
   row.names = FALSE
 )
 parents <- read_parents(tmp, geno)
-#> ℹ Reading parents file: /tmp/RtmpNiIcmI/file188f62928b31.csv
+#> ℹ Reading parents file: /tmp/RtmpzeKRQR/file1b3a297143a0.csv
 #> ✔ Read 1 candidate family
 parents$FAM1$sire_id
 #> [1] "SIRE1"
